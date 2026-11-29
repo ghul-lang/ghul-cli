@@ -213,9 +213,10 @@ looks for them.
   project and picks its target - where a project lists both and none is
   named, `ghul build`/`ghul run` choose wasm on a machine with no .NET,
   since that is the one it can build, and otherwise leave it to the loader
-  to ask which was meant - and `PROJECT_SCAFFOLD` writes a new project for
-  the target it is handed, which is wasm on a machine with no .NET and
-  dotnet otherwise, so `ghul new` starts something that can build.
+  to ask which was meant - and `PROJECT_SCAFFOLD` writes a new project listing
+  the targets it is handed, which `default_targets` makes llvm then wasm
+  where ghul-llvm is released for the machine and wasm then llvm elsewhere,
+  so a bare build of a new project is native wherever it can be.
   `SOURCE_SET` expands its source globs,
   `COMPILER_ARGUMENTS` is the one place the compiler's argument list is
   built (editors reuse it), and `PROJECT_BUILD` runs the compiler through

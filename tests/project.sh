@@ -293,13 +293,19 @@ fi
 
 echo "project: ghul new creates a project that builds and runs on wasm..." >&2
 (cd "$scratch" && dotnet "$cli" new scaffolded 2>/dev/null) || fail "ghul new failed"
-grep -q '"targets": \["wasm", "llvm"\]' "$scratch/scaffolded/ghul-project.json" || fail "ghul new did not list wasm then llvm: $(cat "$scratch/scaffolded/ghul-project.json")"
+# ghul-llvm is released for Linux on x64 and arm64, where a new project lists
+# llvm first so a bare build is native; elsewhere it lists wasm first.
+case "$(uname -s)-$(uname -m)" in
+    Linux-x86_64|Linux-aarch64) new_targets='"targets": \["llvm", "wasm"\]' ;;
+    *) new_targets='"targets": \["wasm", "llvm"\]' ;;
+esac
+grep -q "$new_targets" "$scratch/scaffolded/ghul-project.json" || fail "ghul new did not list the targets in this machine's order: $(cat "$scratch/scaffolded/ghul-project.json")"
 [[ -f "$scratch/scaffolded/.gitignore" ]] || fail "ghul new wrote no .gitignore"
 grep -q '"compiler": ">=' "$scratch/scaffolded/ghul-project.json" || fail "ghul new wrote no compiler floor"
 ! grep -q '"ghul-core"' "$scratch/scaffolded/ghul-project.json" || fail "ghul new wrote a ghul-core declaration"
 grep -q '"ghul-runtime": { "version": ">=' "$scratch/scaffolded/ghul-project.json" || fail "ghul new wrote no ghul-runtime floor"
 grep -q '"ghul-llvm": ">=' "$scratch/scaffolded/ghul-project.json" || fail "ghul new wrote no ghul-llvm floor for a project with an llvm target"
-out="$(cd "$scratch/scaffolded" && dotnet "$cli" run 2>/dev/null)" || fail "ghul run of a new project failed on wasm"
+out="$(cd "$scratch/scaffolded" && dotnet "$cli" run --target wasm 2>/dev/null)" || fail "ghul run of a new project failed on wasm"
 check "$out" "hello" "new project output on wasm"
 
 echo "project: ghul test runs a new project's first test on wasm..." >&2

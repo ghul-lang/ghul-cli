@@ -259,9 +259,11 @@ Only `name` is required. The keys are:
   `Ghul.ENVIRONMENT.program_version`; a build passes it to the compiler as
   `--version`, and `--version <version>` on the command line overrides it.
 - `targets`: the targets the project may be built for, `wasm` and `llvm`, most
-  preferred first. `ghul new` writes `["wasm", "llvm"]` unless `--target`
-  names others. A build takes the first target listed that the machine can
-  build, so that project builds for wasm unless llvm is named. A manifest that lists `dotnet` is refused, with a message pointing at
+  preferred first. `ghul new` writes `["llvm", "wasm"]` on Linux x64 and
+  arm64, where ghul-llvm is released, and `["wasm", "llvm"]` elsewhere, unless
+  `--target` names others. A build takes the first target listed that the
+  machine can build, so a project builds natively on Linux and for wasm
+  elsewhere unless `--target` names the other. A manifest that lists `dotnet` is refused, with a message pointing at
   the .NET SDK.
 - `requires`: the oldest compiler release the project was written with, as a
   range. `ghul new` writes a floor (`>=`) for the release in use when it ran.
@@ -596,19 +598,22 @@ cannot have, is an error naming the value. A compiler given as a command, by
 manifest does not choose the host. `GHUL_COMPILER_HOST` is ignored, with a
 warning naming the option and the key that replaced it.
 
-### hello world on WebAssembly
+### hello world
 
 `ghul new` creates a project, then `ghul run` builds and runs it:
 
 ```sh
 ghul new hello
 cd hello
-ghul run      # builds into out/wasm/ and runs it under Node.js
+ghul run      # on Linux, builds into out/llvm/ and runs the executable
 ```
 
-`ghul new`'s `--target` takes `wasm` or `llvm`, or both separated by a comma,
-and defaults to `wasm,llvm`: a build is for wasm, and `ghul run --target llvm`
-builds the same project natively where the machine can.
+`ghul new`'s `--target` takes `wasm` or `llvm`, or both separated by a comma.
+On Linux x64 and arm64, where ghul-llvm is released, it defaults to
+`llvm,wasm`: a build is native, and `ghul run --target wasm` builds the same
+project for WebAssembly and runs it under Node.js. Elsewhere it defaults to
+`wasm,llvm`, and a build is for wasm. An existing manifest keeps the order it
+lists.
 The new directory holds the manifest, `ghul-project.json`; `src/main.ghul`,
 whose entry writes `hello`; and a `.gitignore` for `out/`. A directory that
 already exists and is not empty is refused. The program is:

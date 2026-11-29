@@ -20,6 +20,20 @@ namespace Ghul.Project is
     /// manifest, a source file whose entry writes `hello`, and a
     /// `.gitignore` for the build output.
     class PROJECT_SCAFFOLD is
+        /// The targets `ghul new` lists where `--target` names none, most
+        /// preferred first: llvm then wasm where the machine builds native
+        /// executables, so a build is native there, and wasm then llvm
+        /// elsewhere.
+        ///
+        /// - builds_native: whether the machine is one ghul-llvm is
+        ///   released for
+        default_targets(builds_native: bool) -> ARRAY[BuildTarget] static =>
+            if builds_native then
+                [BuildTarget.LLVM, BuildTarget.WASM]
+            else
+                [BuildTarget.WASM, BuildTarget.LLVM]
+            fi
+
         /// Parses `NAME [--target <target>[,<target>...]]`, taking
         /// `default_targets` where no `--target` is given.
         ///

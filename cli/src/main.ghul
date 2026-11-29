@@ -510,7 +510,7 @@ namespace Ghul.Cli is
     si
 
     cmd_new(rest: Collections.List[string]) -> int is
-        let parsed = Ghul.Project.PROJECT_SCAFFOLD.parse(rest, [Ghul.Project.BuildTarget.WASM, Ghul.Project.BuildTarget.LLVM])
+        let parsed = Ghul.Project.PROJECT_SCAFFOLD.parse(rest, Ghul.Project.PROJECT_SCAFFOLD.default_targets(LLVM_TOOLCHAIN.triple()?))
 
         if let (problem): ERROR = parsed then
             LOG.say("{problem}")
