@@ -170,6 +170,15 @@ namespace Ghul.Project is
 
             add(["--target", target_name(target)])
 
+            // What the manifest passes as written, after the named options:
+            // one a line in an editor's response file, since an option and
+            // its value can't be told apart from two options. Only the
+            // project being built gives these; a library's own are not read,
+            // since its sources compile inside this build.
+            for option in options.compiler_options_for(target) do
+                add([option])
+            od
+
             // The loader that runs a wasm executable ships with the core
             // library's sources, in the ghul-core tree the runtime library
             // carries. Where it is missing it is still passed, so the
