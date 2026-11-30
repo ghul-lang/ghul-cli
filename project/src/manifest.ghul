@@ -174,7 +174,35 @@ namespace Ghul.Project is
         reflection: string?,
         parallel_gc: bool,
         dynamic_link: bool
-    ) is si
+    ) is
+        // `compiler-options`: options the compiler is given as written, after
+        // the named ones, for every target.
+        compiler_options: Collections.List[string] public
+
+        // `wasm.compiler-options`: options given after `compiler_options` on
+        // a wasm build alone.
+        wasm_compiler_options: Collections.List[string] public
+
+        // `llvm.compiler-options`: options given after `compiler_options` on
+        // an llvm build alone.
+        llvm_compiler_options: Collections.List[string] public
+
+        init(..) is
+            compiler_options = Collections.LIST[string]()
+            wasm_compiler_options = Collections.LIST[string]()
+            llvm_compiler_options = Collections.LIST[string]()
+        si
+
+        // The options given as written on a build for `target`: those for
+        // every target, then that target's own.
+        compiler_options_for(target: BuildTarget) -> Collections.List[string] is
+            let result = Collections.LIST[string](compiler_options)
+
+            result.add_range(if target == BuildTarget.WASM then wasm_compiler_options else llvm_compiler_options fi)
+
+            return result
+        si
+    si
 
     // Where a library comes from: a git repository at a tag or a branch,
     // or a directory already on disk. A dependency with both a `git` and

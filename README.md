@@ -281,6 +281,17 @@ Only `name` is required. The keys are:
   effect on a dotnet build, where the .NET runtime describes every type.
 - `diagnostics`: the options that change only what is reported: `suppress`,
   `warn-as-error`, `warn` and `warn-as-hint`, each a list of diagnostic names.
+- `compiler-options`, `wasm.compiler-options` and `llvm.compiler-options`: an
+  escape hatch for a compiler option ghul-cli has no key for, such as an
+  experimental one. Each is a list of arguments passed to the compiler as
+  written, after the options above: `compiler-options` on every build, then
+  the target's own list on that target's builds, so `"compiler-options":
+  ["--union-variance"]` turns that option on everywhere. Builds, tests, runs
+  and the editor all get them. The compiler reports an option it does not
+  know. `-o`, `--output`, `--target`, `--library`, `--library-source`, `-A` and
+  `--analyse` are refused, since ghul-cli sets them itself. Only the project
+  being built passes its lists: a library's are not read, because its
+  sources compile inside the project's build.
 - `wasm` and `llvm`: what only that target reads. `wasm.engine` chooses what
   runs the module (see "engines and global defaults"). `llvm.optimise` is the
   default optimisation level, and `llvm.requires` names the oldest `ghul-llvm`

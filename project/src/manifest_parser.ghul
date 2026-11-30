@@ -55,6 +55,10 @@ namespace Ghul.Project is
                 _requires(section, "llvm.requires", PROJECT_TOOLS.LLVM, tools)
             fi
             let options = _options(root, optimise, parallel_gc, dynamic_link)
+
+            options.compiler_options = _compiler_options(root, "compiler-options")
+            options.wasm_compiler_options = _compiler_options(wasm, "wasm.compiler-options")
+            options.llvm_compiler_options = _compiler_options(llvm, "llvm.compiler-options")
             let dependencies = _dependencies(root)
             let test = _test(root)
 
@@ -270,6 +274,32 @@ namespace Ghul.Project is
 
             return entries
         si
+
+        // Options the compiler is given as written, under `compiler-options`
+        // in `section`, or none where the section or the key is absent. The
+        // compiler reports an option it does not know. Those that say what
+        // ghul-cli builds, from what and to where are refused: ghul-cli sets
+        // them itself and reads what the build writes where it put it.
+        _compiler_options(section: JsonElement?, name: string) -> Collections.List[string] is
+            let value: JsonElement mut
+
+            if !section? \/ !section.try_get_property("compiler-options", value ref) then
+                return LIST[string]()
+            fi
+
+            let options = _string_list_option(name, value)
+
+            for option in options do
+                if _reserved_options() |> Ghul.Pipes.any(reserved => reserved =~ option) then
+                    _report(name, "'{option}' is set by ghul-cli itself; it decides the output, the target, whether the project is a library, the libraries compiled in and analysis mode")
+                fi
+            od
+
+            return options
+        si
+
+        _reserved_options() -> ARRAY[string] static =>
+            ["-o", "--output", "--target", "--library", "--library-source", "-A", "--analyse"]
 
         // `name` decides what the compiler calls the project, so it is
         // checked more tightly than any other key: lowercase letters,
@@ -691,9 +721,9 @@ namespace Ghul.Project is
         _target_section(root: JsonElement, key: string, known: ARRAY[string]) -> JsonElement? =>
             _section(root, key, known)
 
-        _wasm_keys() -> ARRAY[string] static => ["engine", "externs"]
+        _wasm_keys() -> ARRAY[string] static => ["compiler-options", "engine", "externs"]
 
-        _llvm_keys() -> ARRAY[string] static => ["collector", "library-paths", "libraries", "link", "link-mode", "native", "optimise", "requires"]
+        _llvm_keys() -> ARRAY[string] static => ["collector", "compiler-options", "library-paths", "libraries", "link", "link-mode", "native", "optimise", "requires"]
 
         // The native code the llvm and wasm sections bring: the object files,
         // archives, libraries and library directories an llvm build links
@@ -1006,6 +1036,7 @@ namespace Ghul.Project is
         _top_level_keys() -> Collections.LIST[string] static is
             let keys = LIST[string]()
 
+            keys.add("compiler-options")
             keys.add("dependencies")
             keys.add("diagnostics")
             keys.add("kind")

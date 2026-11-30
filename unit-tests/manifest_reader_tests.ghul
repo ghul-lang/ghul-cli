@@ -35,6 +35,8 @@ namespace Ghul.Cli.Tests is
             "}}"
 
     EXPLICIT_FALSE: string static => "{{\"name\": \"app\", \"language\": {{\"global-namespace\": false}}}}"
+    COMPILER_OPTIONS: string static => "{{\"name\": \"app\", \"compiler-options\": [\"--union-variance\"], \"wasm\": {{\"compiler-options\": [\"--define\", \"WASM\"]}}, \"llvm\": {{\"compiler-options\": [\"--llvm-only\"]}}}}"
+    RESERVED_COMPILER_OPTION: string static => "{{\"name\": \"app\", \"llvm\": {{\"compiler-options\": [\"-o\", \"elsewhere\"]}}}}"
 
     DEFAULT: string static => "{{\"name\": \"small\"}}"
     NO_NAME: string static => "{{\"version\": \"0.1.0\"}}"
@@ -452,6 +454,26 @@ namespace Ghul.Cli.Tests is
             assert options.define.count == 0;
             assert options.suppress.count == 0;
             assert options.warn_as_error.count == 0;
+            assert options.compiler_options.count == 0;
+            assert options.wasm_compiler_options.count == 0;
+            assert options.llvm_compiler_options.count == 0;
+        si
+
+        @Test()
+        compiler_options__are_read_for_every_target_and_for_each_target() is
+            let options = (_read(COMPILER_OPTIONS)!).options
+
+            assert options.compiler_options.count == 1 /\ options.compiler_options[0] =~ "--union-variance";
+            assert options.wasm_compiler_options.count == 2 /\ options.wasm_compiler_options[1] =~ "WASM";
+            assert options.llvm_compiler_options.count == 1 /\ options.llvm_compiler_options[0] =~ "--llvm-only";
+        si
+
+        @Test()
+        a_compiler_option_ghul_cli_sets_itself__is_a_problem_naming_it() is
+            let problems = _problems(RESERVED_COMPILER_OPTION)
+
+            assert problems.count == 1;
+            assert problems[0].contains("llvm.compiler-options") /\ problems[0].contains("-o") else problems[0];
         si
 
         @Test()

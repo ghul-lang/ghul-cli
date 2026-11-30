@@ -80,6 +80,10 @@ namespace Ghul.Project is
                     options.parallel_gc,
                     options.dynamic_link)
 
+            test_options.compiler_options = options.compiler_options
+            test_options.wasm_compiler_options = options.wasm_compiler_options
+            test_options.llvm_compiler_options = options.llvm_compiler_options
+
             let test_manifest =
                 MANIFEST(
                     "{manifest.name}-tests",
