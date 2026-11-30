@@ -115,6 +115,10 @@ namespace Ghul.Project is
                 add(["--global-namespace"])
             fi
 
+            if options.union_variance then
+                add(["--union-variance"])
+            fi
+
             if options.default_use.count > 0 then
                 add(["--default-use", string.join(",", options.default_use)])
             fi

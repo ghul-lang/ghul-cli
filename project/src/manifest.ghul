@@ -174,7 +174,16 @@ namespace Ghul.Project is
         reflection: string?,
         parallel_gc: bool,
         dynamic_link: bool
-    ) is si
+    ) is
+        // `language.union-variance`: whether a union's variance converts one
+        // instantiation to another (the compiler's experimental
+        // `--union-variance`). False unless the manifest sets it.
+        union_variance: bool
+
+        init(.., union_variance: bool) is
+            self.union_variance = union_variance
+        si
+    si
 
     // Where a library comes from: a git repository at a tag or a branch,
     // or a directory already on disk. A dependency with both a `git` and

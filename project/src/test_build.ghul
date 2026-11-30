@@ -78,7 +78,8 @@ namespace Ghul.Project is
                     options.optimise,
                     reflection,
                     options.parallel_gc,
-                    options.dynamic_link)
+                    options.dynamic_link,
+                    options.union_variance)
 
             let test_manifest =
                 MANIFEST(

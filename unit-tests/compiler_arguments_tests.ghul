@@ -119,6 +119,22 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        union_variance_is_passed_only_when_true() is
+            let options =
+                MANIFEST_OPTIONS(
+                    null, false, LIST[string](), LIST[string](), LIST[string](), LIST[string](), LIST[string](), LIST[string](),
+                    null, null, false, false, true)
+
+            _same(
+                "--union-variance --target wasm",
+                _joined(COMPILER_ARGUMENTS.options(_manifest(ManifestKind.PROGRAM, options), BuildTarget.WASM, _no_libraries())))
+
+            _same(
+                "--target wasm",
+                _joined(COMPILER_ARGUMENTS.options(_manifest(ManifestKind.PROGRAM, _plain_options()), BuildTarget.WASM, _no_libraries())))
+        si
+
+        @Test()
         global_namespace_is_passed_only_when_true() is
             _same(
                 "--global-namespace --target wasm",

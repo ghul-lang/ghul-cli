@@ -35,6 +35,7 @@ namespace Ghul.Cli.Tests is
             "}}"
 
     EXPLICIT_FALSE: string static => "{{\"name\": \"app\", \"language\": {{\"global-namespace\": false}}}}"
+    UNION_VARIANCE: string static => "{{\"name\": \"app\", \"language\": {{\"union-variance\": true}}}}"
 
     DEFAULT: string static => "{{\"name\": \"small\"}}"
     NO_NAME: string static => "{{\"version\": \"0.1.0\"}}"
@@ -452,6 +453,14 @@ namespace Ghul.Cli.Tests is
             assert options.define.count == 0;
             assert options.suppress.count == 0;
             assert options.warn_as_error.count == 0;
+            assert !options.union_variance;
+        si
+
+        @Test()
+        union_variance_set_true__reads_as_true() is
+            let options = (_read(UNION_VARIANCE)!).options
+
+            assert options.union_variance;
         si
 
         @Test()

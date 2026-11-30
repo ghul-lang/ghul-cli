@@ -279,6 +279,11 @@ Only `name` is required. The keys are:
   for reflection: `none`, the default; `roots`, the types marked
   `@reflected()` and those their descriptions reach; or `all`. It has no
   effect on a dotnet build, where the .NET runtime describes every type.
+  `union-variance`, experimental and false unless set, passes the compiler
+  `--union-variance`, under which a union's variance converts one
+  instantiation to another (a `Result[Cat, E]` is a `Result[Animal, E]`).
+  Once the compiler converts by default, the key is still accepted and has no
+  effect.
 - `diagnostics`: the options that change only what is reported: `suppress`,
   `warn-as-error`, `warn` and `warn-as-hint`, each a list of diagnostic names.
 - `wasm` and `llvm`: what only that target reads. `wasm.engine` chooses what

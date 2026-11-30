@@ -626,8 +626,9 @@ namespace Ghul.Project is
             let warn mut = LIST[string]()
             let warn_as_hint mut = LIST[string]()
             let reflection: string? mut = null
+            let union_variance mut = false
 
-            if let language = _section(root, "language", ["underscore-access", "global-namespace", "default-use", "define", "reflection"]) then
+            if let language = _section(root, "language", ["underscore-access", "global-namespace", "default-use", "define", "reflection", "union-variance"]) then
                 for member in language.enumerate_object() do
                     let key = "language.{member.name}"
 
@@ -641,6 +642,8 @@ namespace Ghul.Project is
                         define = _string_list_option(key, member.value)
                     elif member.name =~ "reflection" then
                         reflection = _reflection(key, member.value)
+                    elif member.name =~ "union-variance" then
+                        union_variance = _option_boolean(key, member.value)
                     fi
                 od
             fi
@@ -661,7 +664,7 @@ namespace Ghul.Project is
                 od
             fi
 
-            return MANIFEST_OPTIONS(underscore_access, global_namespace, default_use, define, suppress, warn_as_error, warn, warn_as_hint, optimise, reflection, parallel_gc, dynamic_link)
+            return MANIFEST_OPTIONS(underscore_access, global_namespace, default_use, define, suppress, warn_as_error, warn, warn_as_hint, optimise, reflection, parallel_gc, dynamic_link, union_variance)
         si
 
         // The object under `key`, with its keys checked against `known`, or
