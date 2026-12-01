@@ -335,6 +335,7 @@ namespace Ghul.Cli is
         out.write_line("       ghul test [--target <name>] [--debug] [--optimise <0-3>] [-- runner args...]")
         out.write_line("       ghul project response-file --output <path> [--source-globs <path>] [--target <name>] [--compiler-host <host>]")
         out.write_line("       ghul project compiler [--json] [--compiler-host <host>]")
+        out.write_line("       ghul project show")
         out.write_line("       ghul install <compiler|wasmtime|node|llvm>")
         out.write_line("       ghul update [--check]")
         out.write_line("       ghul cache clear")
@@ -461,11 +462,23 @@ namespace Ghul.Cli is
 
         let text = File.read_all_text(path!)
 
-        let outcome = Ghul.Project.MANIFEST_READER.read(text, path!)
+        // Checked as a build reads it, with any collection's defaults
+        // applied; the edit below is made to the project's own text.
+        let effective = Ghul.Project.MANIFEST_INHERITANCE.apply(path!, text)
+
+        if !effective.text? then
+            for message in effective.problems do
+                LOG.say(message)
+            od
+
+            return 1
+        fi
+
+        let outcome = Ghul.Project.MANIFEST_READER.read(effective.text, path!)
 
         if let problems: Ghul.Project.ReadOutcome.PROBLEMS = outcome then
             for problem in problems.problems do
-                LOG.say(problem.describe())
+                LOG.say(effective.describe(problem))
             od
 
             return 1
@@ -2004,14 +2017,50 @@ namespace Ghul.Cli is
         return version!
     si
 
+    // `ghul project show`: the manifest in this directory as a build reads
+    // it, with the defaults of any collection above it applied, as JSON on
+    // standard output. Fails, saying why, where it cannot be read.
+    cmd_project_show(say: (string) -> void) -> int is
+        let read = Ghul.Project.PROJECT_LOADER.read_manifest(Directory.get_current_directory())
+
+        if !read.manifest? then
+            for message in read.messages do
+                say(message)
+            od
+
+            return 1
+        fi
+
+        let path = Ghul.Project.MANIFEST_LOCATION.find_in(Path.get_full_path(Directory.get_current_directory()))
+
+        if !path? then
+            return 1
+        fi
+
+        let effective = Ghul.Project.PROJECT_LOADER.effective_manifest(path)
+
+        if let collection = effective.collection then
+            Std.error.write_line("ghul: with the defaults of {collection}")
+        fi
+
+        Std.out.write_line(effective.text ?? "")
+
+        return 0
+    si
+
     // `ghul project response-file` and `ghul project compiler`: what an
     // editor reads to analyse a project the way its build compiles it.
     cmd_project_tool(rest: Collections.List[string]) -> int is
         let say = (message: string) -> void => LOG.say("{message}")
 
+        if rest.count == 1 /\ rest[0] =~ "show" then
+            return cmd_project_show(say)
+        fi
+
         if rest.count < 1 \/ (rest[0] !~ "response-file" /\ rest[0] !~ "compiler") then
             Std.error.write_line("usage: ghul project response-file --output <path> [--source-globs <path>] [--target <name>] [--compiler-host <host>]")
             Std.error.write_line("       ghul project compiler [--json] [--compiler-host <host>]")
+            Std.error.write_line("       ghul project show")
             return 1
         fi
 

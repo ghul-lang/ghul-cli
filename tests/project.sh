@@ -95,6 +95,29 @@ if err="$(cd "$library" && dotnet "$cli" run 2>&1 >/dev/null)"; then
 fi
 [[ "$err" == *"ghul: shapes is a library, which cannot be run"* ]] || fail "unexpected message for running a library: $err"
 
+echo "project: a project under a collection takes its defaults..." >&2
+collection="$scratch/collection"
+mkdir -p "$collection/hello-there"
+cat > "$collection/ghul-project.json" <<'JSON'
+{
+    "kind": "collection",
+    "defaults": {
+        "targets": ["wasm"],
+        "sources": ["*.ghul"],
+        "dependencies": { "ghul-runtime": { "version": ">=0.0.0" } }
+    }
+}
+JSON
+echo '{}' > "$collection/hello-there/ghul-project.json"
+cat > "$collection/hello-there/hello.ghul" <<'GHUL'
+IO.Std.write_line("hello from a collection")
+GHUL
+out="$(cd "$collection/hello-there" && dotnet "$cli" run 2>/dev/null)"
+check "$out" "hello from a collection" "a project under a collection"
+shown="$(cd "$collection/hello-there" && dotnet "$cli" project show 2>/dev/null)"
+[[ "$shown" == *'"name": "hello-there"'* && "$shown" == *'"version": ">=0.0.0"'* ]] ||
+    fail "unexpected ghul project show output: $shown"
+
 echo "project: a manifest with a problem fails with the problem..." >&2
 broken="$scratch/broken"
 mkdir -p "$broken/src"

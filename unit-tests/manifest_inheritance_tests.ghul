@@ -1,0 +1,294 @@
+namespace Ghul.Cli.Tests is
+    use IO
+
+    use Ghul.Project.MANIFEST
+    use Ghul.Project.MANIFEST_INHERITANCE
+    use Ghul.Project.MANIFEST_READER
+    use Ghul.Project.PROJECT_LOADER
+    use Ghul.Project.ReadOutcome
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    @TestClass()
+    class MANIFEST_INHERITANCE_TESTS is
+        init() is si
+
+        COLLECTION: string static =>
+            "{{ \"kind\": \"collection\", \"defaults\": {{ \"targets\": [\"llvm\"], \"sources\": [\"*.ghul\"], \"dependencies\": {{ \"ghul-runtime\": {{ \"version\": \"61.0.1\" }}, \"ghul-raster\": {{ \"git\": \"https://github.com/ghul-lang/ghul-raster\", \"version\": \"1.1.14\" }} }}, \"diagnostics\": {{ \"suppress\": [\"file-private-function\"] }} }} }}"
+
+        _root() -> string is
+            let root = Path.join([Path.get_temp_path(), "ghul-cli-tests-{System.Guid.new_guid().to_string("N")}"])
+
+            Directory.create_directory(root)
+
+            return root
+        si
+
+        _write(directory: string, text: string) -> string is
+            Directory.create_directory(directory)
+
+            let path = Path.combine(directory, "ghul-project.json")
+
+            File.write_all_text(path, text)
+
+            return path
+        si
+
+        // A collection at the root with COLLECTION's defaults, and a
+        // project under it in `app` reading `text`.
+        _project(text: string) -> string is
+            let root = _root()
+
+            _write(root, COLLECTION)
+
+            let app = Path.combine(root, "app")
+
+            _write(app, text)
+
+            return app
+        si
+
+        _read(directory: string) -> MANIFEST is
+            let read = PROJECT_LOADER.read_manifest(directory)
+
+            assert read.manifest? else "expected a manifest: {string.join("; ", read.messages)}";
+
+            return read.manifest!
+        si
+
+        _messages(directory: string) -> string is
+            let read = PROJECT_LOADER.read_manifest(directory)
+
+            assert !read.manifest? else "expected the manifest to be refused";
+
+            return string.join("\n", read.messages)
+        si
+
+        @Test()
+        an_empty_project_under_a_collection__takes_its_defaults_and_its_folders_name() is
+            let manifest = _read(_project("{{}}"))
+
+            assert manifest.name =~ "app";
+            assert manifest.targets.count == 1;
+            assert manifest.sources[0] =~ "*.ghul";
+            assert manifest.dependencies.count == 2;
+            assert manifest.options.suppress |> Ghul.Pipes.any(s => s =~ "file-private-function");
+        si
+
+        @Test()
+        a_projects_own_value__wins_over_the_defaults() is
+            let manifest = _read(_project("{{ \"name\": \"other\", \"sources\": [\"src/*.ghul\"] }}"))
+
+            assert manifest.name =~ "other";
+            assert manifest.sources.count == 1;
+            assert manifest.sources[0] =~ "src/*.ghul";
+        si
+
+        @Test()
+        objects__merge_key_by_key() is
+            let manifest = _read(_project("{{ \"dependencies\": {{ \"ghul-runtime\": {{ \"version\": \"62.0.0\" }} }} }}"))
+
+            assert manifest.dependencies.count == 2;
+            assert manifest.dependencies.contains_key("ghul-raster");
+            assert "{manifest.dependencies["ghul-runtime"]}".contains("62.0.0");
+        si
+
+        @Test()
+        a_list__replaces_the_inherited_one_whole() is
+            let manifest = _read(_project("{{ \"diagnostics\": {{ \"suppress\": [\"redundant-semicolon\"] }} }}"))
+
+            assert manifest.options.suppress.count == 1;
+            assert manifest.options.suppress[0] =~ "redundant-semicolon";
+        si
+
+        @Test()
+        a_null__removes_an_inherited_key() is
+            let manifest = _read(_project("{{ \"dependencies\": {{ \"ghul-raster\": null }} }}"))
+
+            assert manifest.dependencies.count == 1;
+            assert !manifest.dependencies.contains_key("ghul-raster");
+        si
+
+        @Test()
+        a_path_in_the_defaults__is_relative_to_the_collection() is
+            let root = _root()
+
+            _write(root, "{{ \"kind\": \"collection\", \"defaults\": {{ \"targets\": [\"llvm\"], \"dependencies\": {{ \"shared\": {{ \"path\": \"libs/shared\" }} }}, \"llvm\": {{ \"library-paths\": [\"native\"] }} }} }}")
+
+            let app = Path.combine([root, "group", "app"])
+
+            _write(app, "{{ \"dependencies\": {{ \"ghul-runtime\": {{ \"version\": \"61.0.1\" }} }} }}")
+
+            let manifest = _read(app)
+
+            assert cast Ghul.Project.DEPENDENCY.PATH(manifest.dependencies["shared"]).path =~ Path.combine([root, "libs", "shared"]);
+            assert manifest.native.library_paths[0] =~ Path.combine(root, "native");
+        si
+
+        @Test()
+        inherit_false__takes_nothing_from_the_collection() is
+            let messages = _messages(_project("{{ \"inherit\": false }}"))
+
+            assert messages.contains("name: a name is required");
+        si
+
+        @Test()
+        inherit_that_is_not_a_boolean__is_a_problem() is
+            let messages = _messages(_project("{{ \"inherit\": \"no\" }}"))
+
+            assert messages.contains("inherit: the value is not a boolean");
+        si
+
+        @Test()
+        a_program_between_the_project_and_the_collection__ends_the_search() is
+            let root = _root()
+
+            _write(root, COLLECTION)
+            _write(Path.combine(root, "outer"), "{{ \"name\": \"outer\", \"targets\": [\"wasm\"] }}")
+
+            let inner = Path.combine([root, "outer", "inner"])
+
+            _write(inner, "{{ \"name\": \"inner\", \"targets\": [\"wasm\"] }}")
+
+            assert !MANIFEST_INHERITANCE.find_collection(inner)?;
+            assert _read(inner).dependencies.count == 0;
+        si
+
+        @Test()
+        a_directory_holding_git__ends_the_search() is
+            let root = _root()
+
+            _write(root, COLLECTION)
+
+            let repository = Path.combine(root, "repository")
+
+            Directory.create_directory(Path.combine(repository, ".git"))
+
+            let app = Path.combine(repository, "app")
+
+            _write(app, "{{ \"name\": \"app\", \"targets\": [\"wasm\"] }}")
+
+            assert !MANIFEST_INHERITANCE.find_collection(app)?;
+        si
+
+        @Test()
+        a_git_file__ends_the_search_as_a_worktree_has_one() is
+            let root = _root()
+
+            _write(root, COLLECTION)
+
+            let worktree = Path.combine(root, "worktree")
+
+            Directory.create_directory(worktree)
+            File.write_all_text(Path.combine(worktree, ".git"), "gitdir: elsewhere")
+
+            assert !MANIFEST_INHERITANCE.find_collection(Path.combine(worktree, "app"))?;
+        si
+
+        @Test()
+        a_collection_at_the_repositorys_root__is_found() is
+            let root = _root()
+
+            Directory.create_directory(Path.combine(root, ".git"))
+            _write(root, COLLECTION)
+
+            let app = Path.combine([root, "group", "app"])
+
+            _write(app, "{{}}")
+
+            assert MANIFEST_INHERITANCE.find_collection(app) =~ Path.combine(root, "ghul-project.json");
+        si
+
+        @Test()
+        the_nearest_collection__replaces_one_further_up() is
+            let root = _root()
+
+            _write(root, COLLECTION)
+            _write(Path.combine(root, "nested"), "{{ \"kind\": \"collection\", \"defaults\": {{ \"targets\": [\"wasm\"] }} }}")
+
+            let app = Path.combine([root, "nested", "app"])
+
+            _write(app, "{{}}")
+
+            let manifest = _read(app)
+
+            assert manifest.dependencies.count == 0;
+            assert manifest.sources.count == 0 \/ manifest.sources[0] !~ "*.ghul";
+        si
+
+        @Test()
+        an_inherited_value_that_is_wrong__is_reported_against_the_collection() is
+            let root = _root()
+            let collection = _write(root, "{{ \"kind\": \"collection\", \"defaults\": {{ \"targets\": [\"cobol\"] }} }}")
+            let app = Path.combine(root, "app")
+
+            _write(app, "{{}}")
+
+            assert _messages(app).contains("{collection}: defaults.targets: unknown target 'cobol'");
+        si
+
+        @Test()
+        a_projects_own_value_that_is_wrong__is_reported_against_the_project() is
+            let messages = _messages(_project("{{ \"targets\": [\"cobol\"] }}"))
+
+            assert messages.contains("ghul-project.json: targets: unknown target 'cobol'");
+            assert !messages.contains("defaults.targets");
+        si
+
+        @Test()
+        a_folder_name_that_is_not_a_name__asks_for_one() is
+            let root = _root()
+
+            _write(root, COLLECTION)
+
+            let app = Path.combine(root, "Not_A_Name")
+
+            _write(app, "{{}}")
+
+            assert _messages(app).contains("the folder name 'Not_A_Name' is not a valid name");
+        si
+
+        @Test()
+        a_collection_whose_defaults_name_a_project__is_refused() is
+            let root = _root()
+            let collection = _write(root, "{{ \"kind\": \"collection\", \"defaults\": {{ \"name\": \"everything\" }} }}")
+            let app = Path.combine(root, "app")
+
+            _write(app, "{{ \"targets\": [\"wasm\"] }}")
+
+            assert _messages(app).contains("{collection}: defaults.name: a project writes this for itself");
+        si
+
+        @Test()
+        a_collections_defaults_with_an_unknown_key__is_refused() is
+            let outcome = MANIFEST_READER.read("{{ \"kind\": \"collection\", \"defaults\": {{ \"colour\": \"blue\" }} }}", "ghul-project.json")
+
+            if let failed: ReadOutcome.PROBLEMS = outcome then
+                assert failed.problems |> Ghul.Pipes.any(p => p.describe() =~ "defaults.colour: unknown key");
+            else
+                assert false else "expected the collection to be refused";
+            fi
+        si
+
+        @Test()
+        a_workspace__holds_no_defaults() is
+            let outcome = MANIFEST_READER.read("{{ \"kind\": \"workspace\", \"members\": [\"a\"], \"defaults\": {{}} }}", "ghul-project.json")
+
+            if let accepted: ReadOutcome.OK = outcome then
+                assert false else "expected the workspace to be refused";
+            fi
+        si
+
+        @Test()
+        an_unknown_key_in_a_dependency__is_named_in_full() is
+            let outcome = MANIFEST_READER.read("{{ \"name\": \"app\", \"targets\": [\"wasm\"], \"dependencies\": {{ \"ghul-runtime\": {{ \"version\": \"61.0.1\", \"colour\": \"blue\" }} }} }}", "ghul-project.json")
+
+            if let failed: ReadOutcome.PROBLEMS = outcome then
+                assert failed.problems |> Ghul.Pipes.any(p => p.describe() =~ "dependencies.ghul-runtime.colour: unknown key");
+            else
+                assert false else "expected the manifest to be refused";
+            fi
+        si
+    si
+si

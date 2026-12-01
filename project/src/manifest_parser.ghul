@@ -37,6 +37,7 @@ namespace Ghul.Project is
             // malformed key does not hide the next one.
             let name = _name(root, kind)
             let version = _string_member(root, "version")
+            _inherit(root)
             let targets = _targets(root, kind)
             let sources = _sources(root)
             let tools = MAP[string, VERSION_RANGE]()
@@ -132,6 +133,9 @@ namespace Ghul.Project is
 
             if kind == ManifestKind.WORKSPACE then
                 keys.add("members")
+            else
+                keys.add("defaults")
+                _defaults(root)
             fi
 
             _check_keys(root, keys)
@@ -159,6 +163,44 @@ namespace Ghul.Project is
             manifest.members.add_range(members)
 
             return manifest
+        si
+
+        // A collection's `defaults`: an object of the keys a project
+        // manifest takes, less the ones each project has to write for
+        // itself. Only the keys are checked here; their values are read, and
+        // reported against this file, when a project under the collection
+        // is.
+        _defaults(root: JsonElement) is
+            let value: JsonElement mut
+
+            if !root.try_get_property("defaults", value ref) then
+                return
+            fi
+
+            if value.value_kind != JsonValueKind.OBJECT then
+                _report("defaults", "the value is not an object")
+                return
+            fi
+
+            let known = _top_level_keys()
+
+            for member in value.enumerate_object() do
+                if MANIFEST_INHERITANCE.NEVER_INHERITED |> Ghul.Pipes.any(k => k =~ member.name) then
+                    _report("defaults.{member.name}", "a project writes this for itself, so a collection's defaults can't hold it")
+                elif !known.contains(member.name) then
+                    _report("defaults.{member.name}", "unknown key")
+                fi
+            od
+        si
+
+        // `inherit`: false where a project under a collection takes none of
+        // its defaults. Read where the manifest is found; checked here.
+        _inherit(root: JsonElement) is
+            let value: JsonElement mut
+
+            if root.try_get_property("inherit", value ref) then
+                _option_boolean("inherit", value)
+            fi
         si
 
         // The projects a workspace lists, as paths or globs relative to its
@@ -504,9 +546,15 @@ namespace Ghul.Project is
         // Every problem, rather than the first, so one reading of the
         // manifest answers for the whole file.
         _check_keys(element: JsonElement, known: Collections.LIST[string]) is
+            _check_keys(element, known, "")
+        si
+
+        // `prefix` is the dotted key of the object `element` is, with its
+        // trailing dot, so each unknown key is named in full.
+        _check_keys(element: JsonElement, known: Collections.LIST[string], prefix: string) is
             for member in element.enumerate_object() do
                 if !known.contains(member.name) then
-                    _report(member.name, "unknown key")
+                    _report("{prefix}{member.name}", "unknown key")
                 fi
             od
         si
@@ -533,7 +581,7 @@ namespace Ghul.Project is
             // The compiler's library has a repository of its own, so a
             // declaration of it may be only a version.
             if !has_git /\ !has_path /\ _default_repository(name)? then
-                _check_keys(value, _git_keys())
+                _check_keys(value, _git_keys(), "dependencies.{name}.")
 
                 return _git_dependency(name, value, _default_repository(name)!)
             fi
@@ -552,12 +600,12 @@ namespace Ghul.Project is
             // it turned out to be: a `version` says nothing about where a
             // directory on disk came from.
             if has_path then
-                _check_keys(value, _path_keys())
+                _check_keys(value, _path_keys(), "dependencies.{name}.")
 
                 return _path_dependency(name, path_value)
             fi
 
-            _check_keys(value, _git_keys())
+            _check_keys(value, _git_keys(), "dependencies.{name}.")
 
             if git_value.value_kind != JsonValueKind.STRING then
                 _report("dependencies.{name}.git", "the value is not a string")
@@ -1039,6 +1087,7 @@ namespace Ghul.Project is
             keys.add("compiler-options")
             keys.add("dependencies")
             keys.add("diagnostics")
+            keys.add("inherit")
             keys.add("kind")
             keys.add("language")
             keys.add("llvm")

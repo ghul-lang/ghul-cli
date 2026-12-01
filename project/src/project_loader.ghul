@@ -35,11 +35,18 @@ namespace Ghul.Project is
                 return (manifest = null, messages = messages)
             fi
 
-            let outcome = MANIFEST_READER.read(File.read_all_text(manifest_path), manifest_path)
+            let effective = effective_manifest(manifest_path)
+
+            if !effective.text? then
+                messages.add_range(effective.problems)
+                return (manifest = null, messages = messages)
+            fi
+
+            let outcome = MANIFEST_READER.read(effective.text, manifest_path)
 
             if let problems: ReadOutcome.PROBLEMS = outcome then
                 for problem in problems.problems do
-                    messages.add("{MANIFEST_LOCATION.FILE_NAME}: {problem.describe()}")
+                    messages.add(effective.describe(problem))
                 od
 
                 return (manifest = null, messages = messages)
@@ -57,6 +64,14 @@ namespace Ghul.Project is
         si
 
         _warned_dotnet: bool static
+
+        /// The manifest at `manifest_path` with the defaults of the
+        /// collection above it applied, as MANIFEST_INHERITANCE describes:
+        /// what a build reads.
+        ///
+        /// - manifest_path: the project's `ghul-project.json`
+        effective_manifest(manifest_path: string) -> EFFECTIVE_MANIFEST static =>
+            MANIFEST_INHERITANCE.apply(manifest_path, File.read_all_text(manifest_path))
 
         /// The project in `directory`, built for `target_name`.
         ///
