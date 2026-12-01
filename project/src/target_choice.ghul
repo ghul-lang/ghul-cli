@@ -16,7 +16,7 @@ namespace Ghul.Project is
     ///
     /// - target: the target chosen, where one was
     /// - reason: the one line a build reports, where the target was taken
-    ///   because dotnet could not be built here, or null
+    ///   because one listed before it could not be built here, or null
     /// - problem: why no target could be chosen
     class CHOSEN_TARGET(target: BuildTarget?, reason: string?, problem: string?);
 
@@ -45,10 +45,6 @@ namespace Ghul.Project is
             availability: TargetAvailability
         ) -> CHOSEN_TARGET static is
             if let name: string = named then
-                if BUILD_TARGETS.is_dotnet(name) then
-                    return CHOSEN_TARGET(null, null, BUILD_TARGETS.DOTNET_UNSUPPORTED)
-                fi
-
                 for target in listed do
                     if BUILD_TARGETS.name(target) =~ name then
                         return CHOSEN_TARGET(target, null, null)
@@ -102,10 +98,6 @@ namespace Ghul.Project is
         for_script(named: string?, availability: TargetAvailability) -> CHOSEN_TARGET static is
 
             if let name: string = named then
-                if BUILD_TARGETS.is_dotnet(name) then
-                    return CHOSEN_TARGET(null, null, BUILD_TARGETS.DOTNET_UNSUPPORTED)
-                fi
-
                 if let target = BUILD_TARGETS.named(name) then
                     return CHOSEN_TARGET(target, null, null)
                 fi

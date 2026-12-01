@@ -540,41 +540,90 @@ namespace Ghul.Cli.Tests is
             assert problems[0].contains("targets");
         si
 
-        // A project made before ghul stopped building for dotnet lists it
-        // beside wasm; it reads with its other targets, flagged so the
-        // reader can say dotnet was ignored.
         @Test()
-        a_manifest_naming_dotnet_beside_other_targets__reads_with_its_other_targets() is
+        a_manifest_naming_dotnet_beside_other_targets__reads_them_in_order() is
             let manifest = _read(DOTNET_TARGET)!
 
+            assert manifest.targets.count == 2;
+            assert manifest.targets[0] == BuildTarget.DOTNET;
+            assert manifest.targets[1] == BuildTarget.WASM;
+        si
+
+        @Test()
+        a_manifest_naming_only_dotnet__reads() is
+            let manifest = _read(DOTNET_ONLY_TARGET)!
+
             assert manifest.targets.count == 1;
-            assert manifest.targets[0] == BuildTarget.WASM;
-            assert manifest.ignores_dotnet;
+            assert manifest.targets[0] == BuildTarget.DOTNET;
         si
 
         @Test()
-        a_manifest_naming_only_dotnet__is_a_problem() is
-            let problems = _problems(DOTNET_ONLY_TARGET)
-
-            assert problems.count == 1;
-            assert problems[0].contains("ghul does not build for dotnet") else problems[0];
-            assert problems[0].contains("list wasm or llvm instead") else problems[0];
-        si
-
-        @Test()
-        a_manifest_not_naming_dotnet__does_not_ignore_it() is
-            assert !_read("{{\"name\": \"app\", \"targets\": [\"wasm\"]}}")!.ignores_dotnet;
-        si
-
-        // ghul-runtime lists dotnet among its targets, being built for .NET by
-        // other means; a library is compiled in from source, so the entry is
-        // skipped rather than refused.
-        @Test()
-        a_library_naming_dotnet__reads_with_its_other_targets() is
+        a_library_naming_dotnet__reads_with_it() is
             let manifest = _read(LIBRARY_DOTNET_TARGET)!
 
-            assert manifest.targets.count == 1;
-            assert manifest.targets[0] == BuildTarget.WASM;
+            assert manifest.targets.count == 2;
+            assert manifest.targets[1] == BuildTarget.DOTNET;
+        si
+
+        @Test()
+        the_dotnet_section__gives_its_compiler_options_to_a_dotnet_build_alone() is
+            let manifest = _read("{{\"name\": \"app\", \"targets\": [\"dotnet\", \"wasm\"], \"dotnet\": {{ \"compiler-options\": [\"--x\"] }}}}")!
+
+            assert manifest.options.compiler_options_for(BuildTarget.DOTNET).count == 1;
+            assert manifest.options.compiler_options_for(BuildTarget.DOTNET)[0] =~ "--x";
+            assert manifest.options.compiler_options_for(BuildTarget.WASM).count == 0;
+        si
+
+        @Test()
+        invariant_globalization__is_off_unless_the_dotnet_section_turns_it_on() is
+            assert !_read(DOTNET_ONLY_TARGET)!.invariant_globalization;
+            assert _read("{{\"name\": \"app\", \"targets\": [\"dotnet\"], \"dotnet\": {{ \"invariant-globalization\": true }}}}")!.invariant_globalization;
+        si
+
+        // A .NET project file's package, project and framework references
+        // have no equivalent in a dotnet build here; asking for one is told
+        // where they can be had.
+        @Test()
+        a_dotnet_section_asking_for_packages__is_a_problem_saying_where_they_can_be_had() is
+            let problems = _problems("{{\"name\": \"app\", \"targets\": [\"dotnet\"], \"dotnet\": {{ \"packages\": {{ \"Microsoft.Data.Sqlite\": \"9.0.0\" }} }}}}")
+
+            assert problems.count == 1;
+            assert problems[0].contains("dotnet.packages") else problems[0];
+            assert problems[0].contains(Ghul.Project.BUILD_TARGETS.DOTNET_REFERENCES_UNSUPPORTED) else problems[0];
+        si
+
+        @Test()
+        a_dotnet_section_asking_for_a_framework__is_a_problem_saying_where_it_can_be_had() is
+            let problems = _problems("{{\"name\": \"app\", \"targets\": [\"dotnet\"], \"dotnet\": {{ \"frameworks\": [\"Microsoft.AspNetCore.App\"] }}}}")
+
+            assert problems.count == 1;
+            assert problems[0].contains(Ghul.Project.BUILD_TARGETS.DOTNET_REFERENCES_UNSUPPORTED) else problems[0];
+        si
+
+        @Test()
+        a_dependency_on_a_nuget_package__is_a_problem_saying_where_it_can_be_had() is
+            let problems = _problems("{{\"name\": \"app\", \"targets\": [\"dotnet\"], \"dependencies\": {{ \"sqlite\": {{ \"nuget\": \"Microsoft.Data.Sqlite\" }} }}}}")
+
+            assert problems.count == 1;
+            assert problems[0].contains("dependencies.sqlite.nuget") else problems[0];
+            assert problems[0].contains(Ghul.Project.BUILD_TARGETS.DOTNET_REFERENCES_UNSUPPORTED) else problems[0];
+        si
+
+        @Test()
+        an_unknown_key_in_the_dotnet_section__is_a_problem() is
+            let problems = _problems("{{\"name\": \"app\", \"targets\": [\"dotnet\"], \"dotnet\": {{ \"engine\": \"x\" }}}}")
+
+            assert problems.count == 1;
+            assert problems[0].contains("dotnet.engine") else problems[0];
+            assert problems[0].contains("unknown key") else problems[0];
+        si
+
+        @Test()
+        a_reference_given_as_a_compiler_option__is_a_problem() is
+            let problems = _problems("{{\"name\": \"app\", \"targets\": [\"dotnet\"], \"dotnet\": {{ \"compiler-options\": [\"--reference\"] }}}}")
+
+            assert problems.count == 1;
+            assert problems[0].contains("set by ghul-cli itself") else problems[0];
         si
 
         @Test()

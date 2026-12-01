@@ -94,8 +94,8 @@ under is the one on `PATH`, or the one `ghul install node` brought in.
 
 Which machines that covers follows from the builds that exist. `ghul` is a
 .NET tool except as its Linux x64 native archive, so a machine with no .NET at
-all is Linux x64 or arm64. `ghul` builds for wasm and, on Linux x64 and arm64, llvm; it does not
-build for .NET, which is the .NET SDK's job, with a `.ghulproj` and `dotnet build`.
+all is Linux x64 or arm64. `ghul` builds for wasm, for llvm on Linux x64 and
+arm64, and for dotnet where .NET is installed (see "builds for .NET").
 
 A script, `ghul script.ghul`, a `#!/usr/bin/env ghul` script or one read from
 standard input, runs wherever a target can be built for it: wasm, or the
@@ -258,13 +258,13 @@ Only `name` is required. The keys are:
 - `version`: the version the program is built as, which it reads as
   `Ghul.ENVIRONMENT.program_version`; a build passes it to the compiler as
   `--version`, and `--version <version>` on the command line overrides it.
-- `targets`: the targets the project may be built for, `wasm` and `llvm`, most
-  preferred first. `ghul new` writes `["llvm", "wasm"]` on Linux x64 and
+- `targets`: the targets the project may be built for, `wasm`, `llvm` and
+  `dotnet`, most preferred first. `ghul new` writes `["llvm", "wasm"]` on Linux x64 and
   arm64, where ghul-llvm is released, and `["wasm", "llvm"]` elsewhere, unless
   `--target` names others. A build takes the first target listed that the
   machine can build, so a project builds natively on Linux and for wasm
-  elsewhere unless `--target` names the other. A manifest that lists `dotnet` is refused, with a message pointing at
-  the .NET SDK.
+  elsewhere unless `--target` names the other. `dotnet` builds only where the
+  machine has .NET.
 - `requires`: the oldest compiler release the project was written with, as a
   range. `ghul new` writes a floor (`>=`) for the release in use when it ran.
   Tools are always the newest release, so a floor never holds a newer one
@@ -281,18 +281,23 @@ Only `name` is required. The keys are:
   effect on a dotnet build, where the .NET runtime describes every type.
 - `diagnostics`: the options that change only what is reported: `suppress`,
   `warn-as-error`, `warn` and `warn-as-hint`, each a list of diagnostic names.
-- `compiler-options`, `wasm.compiler-options` and `llvm.compiler-options`: an
+- `compiler-options`, `wasm.compiler-options`, `llvm.compiler-options` and
+  `dotnet.compiler-options`: an
   escape hatch for a compiler option ghul-cli has no key for, such as an
   experimental one. Each is a list of arguments passed to the compiler as
   written, after the options above: `compiler-options` on every build, then
   the target's own list on that target's builds, so `"compiler-options":
   ["--union-variance"]` turns that option on everywhere. Builds, tests, runs
   and the editor all get them. The compiler reports an option it does not
-  know. `-o`, `--output`, `--target`, `--library`, `--library-source`, `-A` and
-  `--analyse` are refused, since ghul-cli sets them itself. Only the project
+  know. `-o`, `--output`, `--target`, `--library`, `--library-source`, `-A`,
+  `--analyse`, `-a`, `--assembly`, `--reference` and
+  `--exclude-runtime-symbols` are refused, since ghul-cli sets them itself. Only the project
   being built passes its lists: a library's are not read, because its
   sources compile inside the project's build.
-- `wasm` and `llvm`: what only that target reads. `wasm.engine` chooses what
+- `dotnet.invariant-globalization`: `true` runs a dotnet program with
+  invariant globalization, so culture-sensitive formatting and comparison
+  behave the same on every machine. `false` is the default.
+- `wasm`, `llvm` and `dotnet`: what only that target reads. `wasm.engine` chooses what
   runs the module (see "engines and global defaults"). `llvm.optimise` is the
   default optimisation level, and `llvm.requires` names the oldest `ghul-llvm`
   release, as `requires` does the compiler's; `ghul new` writes it for a
@@ -727,6 +732,40 @@ code included, not only the project's own functions.
 ```sh
 ghul build --emit asm
 less out/llvm-asm/<name>.s
+```
+
+### builds for .NET
+
+A project that lists the `dotnet` target builds a .NET program into
+`out/dotnet/<name>.exe`, and `ghul run --target dotnet` runs it with `dotnet`.
+No .NET project file and no MSBuild are involved: the compiler is given the
+.NET base library's reference assemblies, found as the compiler finds them
+(the SDK's reference pack, or the runtime's own assemblies where only the
+runtime is installed), and the `ghul-runtime` assembly. Only the compiler that
+runs on .NET writes .NET assemblies, so a dotnet build always uses that one,
+whatever compiler host is configured for the other targets.
+
+The runtime stays an assembly on .NET rather than being compiled in. A
+dotnet build references the `ghul.runtime` package at the release the
+manifest's `ghul-runtime` dependency resolves to, taken from the NuGet
+packages folder where a .NET build has restored it, or downloaded into
+`~/.cache/ghul-cli/runtimes/<version>/` (`GHUL_RUNTIME_FEED` names another
+feed); the compiler's own runtime serves where it is that release, and where
+the dependency names a branch or a directory rather than a release. A program
+has the assembly copied beside it, and the `.runtimeconfig.json` the compiler
+writes. The other ghūl libraries the manifest names are compiled in from
+source, as on the other targets, and each has to list `dotnet`. A library
+builds to `out/dotnet/<name>.dll`.
+
+A dotnet build references nothing else. A manifest asking for a NuGet
+package, a project reference or a framework reference such as ASP.NET, under
+`dotnet.packages`, `dotnet.frameworks` or a dependency naming a `nuget`
+package, is refused: those programs are built with the .NET SDK from a
+`.ghulproj` and `dotnet build`.
+
+```sh
+ghul new hello --target dotnet
+cd hello && ghul run
 ```
 
 ### Rosetta Code solutions

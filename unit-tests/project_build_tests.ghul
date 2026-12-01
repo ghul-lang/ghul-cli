@@ -105,10 +105,11 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        a_named_dotnet_target_is_a_problem() is
-            let chosen = PROJECT_LOADER.choose_target(_targets([BuildTarget.WASM]), "dotnet")
+        a_named_dotnet_target_is_taken_where_the_manifest_lists_it() is
+            let chosen = PROJECT_LOADER.choose_target(_targets([BuildTarget.WASM, BuildTarget.DOTNET]), "dotnet")
 
-            assert (chosen.problem ?? "").contains("ghul does not build for dotnet")
+            assert !chosen.problem? else chosen.problem ?? ""
+            assert chosen.target == BuildTarget.DOTNET
         si
 
         @Test()
@@ -130,6 +131,8 @@ namespace Ghul.Cli.Tests is
             _same(IO.Path.combine(root, "wasm", "app.wasm"), PROJECT_BUILD.output_path(_project(ManifestKind.PROGRAM, BuildTarget.WASM), BUILD_MODE.release))
             _same(IO.Path.combine(root, "llvm", "app"), PROJECT_BUILD.output_path(_project(ManifestKind.PROGRAM, BuildTarget.LLVM), BUILD_MODE.release))
             _same(IO.Path.combine(root, "llvm", "app.ll"), PROJECT_BUILD.output_path(_project(ManifestKind.LIBRARY, BuildTarget.LLVM), BUILD_MODE.release))
+            _same(IO.Path.combine(root, "dotnet", "app.exe"), PROJECT_BUILD.output_path(_project(ManifestKind.PROGRAM, BuildTarget.DOTNET), BUILD_MODE.release))
+            _same(IO.Path.combine(root, "dotnet", "app.dll"), PROJECT_BUILD.output_path(_project(ManifestKind.LIBRARY, BuildTarget.DOTNET), BUILD_MODE.release))
         si
 
         @Test()
@@ -201,6 +204,39 @@ namespace Ghul.Cli.Tests is
             assert !command.problem?
             _same("/p/out/llvm/app", command.file_name)
             _same("a b", string.join(" ", command.arguments))
+        si
+
+        @Test()
+        a_dotnet_program_runs_under_dotnet() is
+            let command = PROJECT_RUN.command(_project(ManifestKind.PROGRAM, BuildTarget.DOTNET), "/p/out/dotnet/app.exe", LIST[string](["a"]), null)
+
+            assert !command.problem?
+            _same("dotnet", command.file_name)
+            _same("/p/out/dotnet/app.exe a", string.join(" ", command.arguments))
+        si
+
+        // A dotnet build compiles in the libraries the manifest names but
+        // references the runtime as an assembly, so it asks for no runtime
+        // library: a manifest naming none is not looked up at all.
+        @Test()
+        a_dotnet_build_compiles_in_no_runtime_library() is
+            let dependencies = MAP[string, DEPENDENCY]()
+
+            dependencies.add(RUNTIME_LIBRARY.NAME, DEPENDENCY.PATH("/nowhere/ghul-runtime"))
+
+            let manifest =
+                MANIFEST(
+                    "app", null, ManifestKind.PROGRAM, LIST[BuildTarget]([BuildTarget.DOTNET]), LIST[string](["src/**/*.ghul"]),
+                    MANIFEST_OPTIONS(null, false, LIST[string](), LIST[string](), LIST[string](), LIST[string](), LIST[string](), LIST[string](), null, null, false, false),
+                    dependencies, null, MAP[string, VERSION_RANGE]())
+            let project = LOADED_PROJECT(manifest, IO.Path.combine("/", "project"), BuildTarget.DOTNET)
+            let cache = LIBRARY_CACHE(IO.Path.combine(IO.Path.get_temp_path(), "ghul-unused-cache-{System.Guid.new_guid().to_string("N").substring(0, 8)}"))
+            let problems = LIST[string]()
+
+            let libraries = PROJECT_BUILD.libraries(project, cache, message => problems.add(message))
+
+            assert problems.count == 0 else string.join("; ", problems)
+            assert libraries? /\ libraries.count == 0
         si
 
         @Test()

@@ -1,0 +1,5 @@
+use IO.Std.write_line
+use Greeting.greet
+
+write_line(greet("every target"))
+write_line("{[1, 2, 3] |> Ghul.Pipes.map(x => x * 10) |> Ghul.Pipes.sum()} {(name = "pair", count = 2)}")

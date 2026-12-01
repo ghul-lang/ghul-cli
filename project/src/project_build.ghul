@@ -57,6 +57,8 @@ namespace Ghul.Project is
                     // A library build writes the module's text, and a program
                     // is a native executable.
                     if is_library then Path.join([directory, "{name}.ll"]) else Path.join([directory, name]) fi
+                when BuildTarget.DOTNET then
+                    if is_library then Path.join([directory, "{name}.dll"]) else Path.join([directory, "{name}.exe"]) fi
                 esac
         si
 
@@ -79,7 +81,9 @@ namespace Ghul.Project is
         si
         /// The source libraries a build of `project` compiles in: the
         /// runtime library, which carries the core sources too, and then
-        /// the libraries the manifest's own dependencies name. Null, with
+        /// the libraries the manifest's own dependencies name. A dotnet
+        /// build references the runtime as an assembly instead (see
+        /// `RUNTIME_ASSEMBLY`), so it compiles in only the others. Null, with
         /// the problem reported to `say`, where any of them cannot be found.
         ///
         /// - project: the project being built
@@ -97,14 +101,16 @@ namespace Ghul.Project is
                 return null
             fi
 
-            let runtime = RUNTIME_LIBRARY.find(project.manifest, project.directory, cache)
+            if project.target != BuildTarget.DOTNET then
+                let runtime = RUNTIME_LIBRARY.find(project.manifest, project.directory, cache)
 
-            if let (problem): Result.ERROR = runtime then
-                say(problem)
-                return null
+                if let (problem): Result.ERROR = runtime then
+                    say(problem)
+                    return null
+                fi
+
+                result.add(runtime!)
             fi
-
-            result.add(runtime!)
 
             let dependencies = DEPENDENCY_LIBRARIES.find(project.manifest, project.directory, cache, project.target)
 
@@ -172,8 +178,9 @@ namespace Ghul.Project is
         /// - project: the project to build
         /// - compiler: how the compiler is started
         /// - compiler_version: the compiler's version
-        /// - runtime_assembly: the runtime copied beside a `dotnet` build,
-        ///   where there is one
+        /// - runtime_assembly: the ghul-runtime the compiler carries, which a
+        ///   dotnet build references where the manifest names no release, or
+        ///   null
         /// - cache: where fetched libraries are kept
         /// - linker: the `ghul-llvm` executable an llvm build links with,
         ///   handed to the compiler as `GHUL_LLVM`, or null
@@ -199,8 +206,7 @@ namespace Ghul.Project is
         /// - project: the project to build
         /// - compiler: how the compiler is started
         /// - compiler_version: the compiler's version
-        /// - runtime_assembly: the runtime copied beside a `dotnet` build,
-        ///   where there is one
+        /// - runtime_assembly: the ghul-runtime the compiler carries, or null
         /// - cache: where fetched libraries are kept
         /// - linker: the `ghul-llvm` executable an llvm build links with, or
         ///   null
@@ -243,6 +249,12 @@ namespace Ghul.Project is
                 return 1
             fi
 
+            let references = dotnet_references(project, cache, runtime_assembly, say)
+
+            if project.target == BuildTarget.DOTNET /\ !references? then
+                return 1
+            fi
+
             let scratch = Path.join([Path.get_temp_path(), "ghul-build-{System.Environment.process_id}-{System.Guid.new_guid().to_string("N")}"])
 
             Directory.create_directory(scratch)
@@ -253,7 +265,7 @@ namespace Ghul.Project is
                 let module = Path.join([scratch, "module.ll"])
                 let compiled_to = if listing? then Path.join([scratch, project.manifest.name]) else output fi
 
-                let arguments = LIST[string](COMPILER_ARGUMENTS.for_build(project.manifest, project.target, compiled_in, native, mode, compiled_to, sources))
+                let arguments = LIST[string](COMPILER_ARGUMENTS.for_build(project.manifest, project.target, compiled_in, references, native, mode, compiled_to, sources))
 
                 if listing? then
                     arguments.add_range(["--llvm-output", module, "--llvm-no-link"])
@@ -269,6 +281,10 @@ namespace Ghul.Project is
 
                 if status == 0 /\ listing? then
                     return _write_listing(linker!, module, mode.level, listing, output, say)
+                fi
+
+                if status == 0 /\ project.target == BuildTarget.DOTNET /\ project.manifest.kind != ManifestKind.LIBRARY then
+                    return _finish_dotnet_program(project, output, references!, say)
                 fi
 
                 if status != 0 \/ project.target != BuildTarget.WASM \/ project.manifest.kind == ManifestKind.LIBRARY then
@@ -287,6 +303,98 @@ namespace Ghul.Project is
                 Directory.delete(scratch, true)
             yrt
         si
+
+        /// What a dotnet build of `project` references: the ghul-runtime
+        /// release its manifest declares, paired by `RUNTIME_ASSEMBLY`, and
+        /// the reference assemblies where the compiler cannot find the SDK's.
+        /// Null for any other target, and null with the problem reported to
+        /// `say` where the runtime cannot be found.
+        ///
+        /// - project: the project being built
+        /// - cache: where fetched libraries are kept
+        /// - bundled: the ghul-runtime the compiler carries, or null
+        /// - say: where a problem is reported
+        dotnet_references(project: LOADED_PROJECT, cache: LIBRARY_CACHE, bundled: string?, say: (string) -> void) -> DOTNET_REFERENCES? static is
+            if project.target != BuildTarget.DOTNET then
+                return null
+            fi
+
+            let runtime = RUNTIME_ASSEMBLY.find(project.manifest, cache, bundled)
+
+            if let (problem): Result.ERROR = runtime then
+                say(problem)
+                return null
+            fi
+
+            return DOTNET_REFERENCES(runtime!, REFERENCE_ASSEMBLIES.directory())
+        si
+
+        // Puts the runtime the program was compiled against beside it, and
+        // sets invariant globalization in the runtime configuration the
+        // compiler wrote where the manifest asks for it.
+        _finish_dotnet_program(project: LOADED_PROJECT, output: string, references: DOTNET_REFERENCES, say: (string) -> void) -> int static is
+            let directory = Path.get_directory_name(output)!
+
+            File.copy(references.runtime, Path.join([directory, RUNTIME_ASSEMBLY.FILE_NAME]), true)
+
+            if !project.manifest.invariant_globalization then
+                return 0
+            fi
+
+            let config = Path.join([directory, "{Path.get_file_name_without_extension(output)}.runtimeconfig.json"])
+
+            if !File.exists(config) then
+                say("the compiler wrote no {Path.get_file_name(config)} to set invariant globalization in")
+                return 1
+            fi
+
+            let document = use System.Text.Json.JsonDocument.parse(File.read_all_text(config), _)
+            let options: System.Text.Json.JsonElement mut
+
+            if !document.root_element.try_get_property("runtimeOptions", options ref) then
+                say("{Path.get_file_name(config)} has no runtimeOptions to set invariant globalization in")
+                return 1
+            fi
+
+            let buffer = IO.MemoryStream()
+            let writer = System.Text.Json.Utf8JsonWriter(buffer, _)
+
+            writer.write_start_object()
+            writer.write_start_object("runtimeOptions")
+
+            for property in options.enumerate_object() do
+                if property.name !~ "configProperties" then
+                    property.write_to(writer)
+                fi
+            od
+
+            writer.write_start_object("configProperties")
+
+            let properties: System.Text.Json.JsonElement mut
+
+            if options.try_get_property("configProperties", properties ref) then
+                for property in properties.enumerate_object() do
+                    if property.name !~ INVARIANT_GLOBALIZATION then
+                        property.write_to(writer)
+                    fi
+                od
+            fi
+
+            writer.write_boolean(INVARIANT_GLOBALIZATION, true)
+            writer.write_end_object()
+            writer.write_end_object()
+            writer.write_end_object()
+            writer.flush()
+
+            File.write_all_bytes(config, buffer.to_array())
+
+            return 0
+        si
+
+        // The runtime configuration property that turns on invariant
+        // globalization.
+        INVARIANT_GLOBALIZATION: string static => "System.Globalization.Invariant"
+
 
         /// Checks the C libraries an llvm program and the libraries it
         /// compiles in declare under `llvm.native`, as

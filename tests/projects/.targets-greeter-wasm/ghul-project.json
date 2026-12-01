@@ -1,0 +1,6 @@
+{
+    // a comment and a trailing comma, both of which a manifest may carry
+    "name": "greeter",
+    "targets": ["wasm"],
+    "dependencies": { "ghul-runtime": { "version": ">=0.0.0" } },
+}

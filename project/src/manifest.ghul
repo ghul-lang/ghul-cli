@@ -14,10 +14,10 @@ namespace Ghul.Project is
         host_wasm: string?,
         tools: Collections.Map[string, VERSION_RANGE]
     ) is
-        /// Whether a program's manifest lists dotnet beside the targets ghul
-        /// builds for, which ghul leaves out of its targets.
-        ignores_dotnet: bool public
-
+        /// Whether a dotnet build runs with invariant globalization, from the
+        /// dotnet section's `invariant-globalization`: culture-sensitive
+        /// formatting and comparison then behave the same on every machine.
+        invariant_globalization: bool public
 
         /// The members a `workspace` manifest lists, as paths or globs
         /// relative to its directory; empty for every other kind.
@@ -148,11 +148,12 @@ namespace Ghul.Project is
         LLVM
     si
 
-    // What a build produces, as a name a build asks for by. ghul builds for
-    // wasm and llvm; a .NET build is the .NET SDK's.
+    // What a build produces, as a name a build asks for by: a wasm module,
+    // a native executable, or a .NET assembly.
     enum BuildTarget is
         WASM,
-        LLVM
+        LLVM,
+        DOTNET
     si
 
     // The compiler options a manifest sets, one member per option. A
@@ -187,10 +188,15 @@ namespace Ghul.Project is
         // an llvm build alone.
         llvm_compiler_options: Collections.List[string] public
 
+        // `dotnet.compiler-options`: options given after `compiler_options`
+        // on a dotnet build alone.
+        dotnet_compiler_options: Collections.List[string] public
+
         init(..) is
             compiler_options = Collections.LIST[string]()
             wasm_compiler_options = Collections.LIST[string]()
             llvm_compiler_options = Collections.LIST[string]()
+            dotnet_compiler_options = Collections.LIST[string]()
         si
 
         // The options given as written on a build for `target`: those for
@@ -198,7 +204,12 @@ namespace Ghul.Project is
         compiler_options_for(target: BuildTarget) -> Collections.List[string] is
             let result = Collections.LIST[string](compiler_options)
 
-            result.add_range(if target == BuildTarget.WASM then wasm_compiler_options else llvm_compiler_options fi)
+            result.add_range(
+                case target
+                when BuildTarget.WASM then wasm_compiler_options
+                when BuildTarget.LLVM then llvm_compiler_options
+                when BuildTarget.DOTNET then dotnet_compiler_options
+                esac)
 
             return result
         si

@@ -1109,7 +1109,7 @@ namespace Ghul.Cli is
         return dependencies
     si
 
-    // Builds a script for wasm or llvm as a project of one source file,
+    // Builds a script for its target as a project of one source file,
     // cached by the script, the target, the compiler and every library and
     // tool the build used: the build's exit status, and on success the
     // project it was built as and its output.
@@ -1122,7 +1122,12 @@ namespace Ghul.Cli is
         let say = (message: string) -> void => LOG.say(message)
 
         // A script takes its compiler as a build does, with no floor.
-        let chosen = compiler_for(Collections.MAP[string, Ghul.Project.VERSION_RANGE](), Ghul.Project.BUILD_OVERRIDES.none(), null, say)
+        let chosen =
+            compiler_for(
+                Collections.MAP[string, Ghul.Project.VERSION_RANGE](),
+                Ghul.Project.BUILD_OVERRIDES.none(),
+                if target == Ghul.Project.BuildTarget.DOTNET then Ghul.Project.CompilerHost.DOTNET else null fi,
+                say)
 
         if !chosen? then
             return (exit_code = 1, project = null, output = "")
@@ -1157,6 +1162,18 @@ namespace Ghul.Cli is
         for library in libraries do
             key.append(" {library.name}@{library.version}")
         od
+
+        // A dotnet build references the runtime rather than compiling it in.
+        if target == Ghul.Project.BuildTarget.DOTNET then
+            let runtime = Ghul.Project.RUNTIME_ASSEMBLY.version(manifest, cache)
+
+            if let (error): ERROR = runtime then
+                say(error)
+                return (exit_code = 1, project = null, output = "")
+            fi
+
+            key.append(" {Ghul.Project.RUNTIME_LIBRARY.NAME}@{runtime! ?? compiler_version}")
+        fi
 
         let linker: string? mut = null
 
@@ -1202,7 +1219,7 @@ namespace Ghul.Cli is
                     let exit_code =
                         Ghul.Project.PROJECT_BUILD.build(
                             Ghul.Project.LOADED_PROJECT(manifest, scratch_dir, target),
-                            compiler, compiler_version, null, cache, linker, mode, say, extra, true)
+                            compiler, compiler_version, chosen!.runtime_assembly, cache, linker, mode, say, extra, true)
 
                     if exit_code != 0 then
                         Directory.delete(scratch_dir, true)
@@ -1727,19 +1744,23 @@ namespace Ghul.Cli is
         return 1
     si
 
-    // The compiler a project build uses, installed if need be, or null
-    // with the reason reported to `say`.
     // The compiler a project build runs, its version and the runtime
     // assembly beside it: the command `--compiler` gave, or one installed
     // for the project. Null, with the reason reported to `say`, where none
-    // can be had.
+    // can be had. Only the compiler that runs on .NET writes .NET
+    // assemblies, so a dotnet build takes that one whatever host is
+    // configured for the others.
     build_compiler(
         project: Ghul.Project.LOADED_PROJECT,
         overrides: Ghul.Project.BUILD_OVERRIDES,
         mode: Ghul.Project.BUILD_MODE,
         say: (string) -> void
     ) -> (compiler: Ghul.Project.COMPILER_PROCESS, version: string, runtime_assembly: string?)? =>
-        compiler_for(project.manifest.tools, overrides, null, say)
+        compiler_for(
+            project.manifest.tools,
+            overrides,
+            if project.target == Ghul.Project.BuildTarget.DOTNET then Ghul.Project.CompilerHost.DOTNET else null fi,
+            say)
 
     // The compiler a project is compiled or analysed with: the command
     // `--compiler` or `GHUL_COMPILER` gives, or else the first of the
@@ -2126,6 +2147,7 @@ namespace Ghul.Cli is
             if Ghul.Project.EDITOR_FILES.write(
                 project,
                 Ghul.Project.LIBRARY_CACHE.for_this_user(),
+                runtime_assembly,
                 options.output!,
                 options.source_globs,
                 say)

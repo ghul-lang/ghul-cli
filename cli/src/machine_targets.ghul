@@ -6,7 +6,9 @@ namespace Ghul.Cli is
     use Result.*
 
     /// What this machine can build for, as target selection asks it: llvm
-    /// where `ghul-llvm` is cached or can be fetched; and wasm wherever, so long as
+    /// where `ghul-llvm` is cached or can be fetched; dotnet where there is a
+    /// .NET host, which runs the compiler that builds for it and the program
+    /// it builds; and wasm wherever, so long as
     /// something can run the module when the build is to be run - the host
     /// the manifest, the machine's global defaults or the built-in default
     /// chooses, which is the same choice a run makes.
@@ -20,6 +22,12 @@ namespace Ghul.Cli is
         why_not(target: BuildTarget) -> Result[unit, string] =>
             case target
             when BuildTarget.LLVM then _why_not_llvm()
+            when BuildTarget.DOTNET then
+                if Host.HOST.has_dotnet() then
+                    OK(unit())
+                else
+                    ERROR("building for dotnet needs .NET, and none was found")
+                fi
             when BuildTarget.WASM then
                 // Building for wasm needs nothing beyond the compiler;
                 // running needs Node, or the wasmtime host where that is

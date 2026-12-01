@@ -113,7 +113,8 @@ looks for them.
   everything that starts the compiler. `HOST` asks the machine what it
   can run - the runtime identifier a release names its archives by, the
   .NET host on DOTNET_ROOT or PATH, and node - rather than taking any of
-  it from configuration. `REFERENCE_ASSEMBLIES` finds the
+  it from configuration. `REFERENCE_ASSEMBLIES` (which delegates to the
+  project package's) finds the
   reference assemblies to point the compiler at where the machine has no
   SDK ref pack, so a script compiles with only the .NET runtime
   installed. `HOST_SESSIONS.start` assembles one. `SERVER_BACKEND` compiles on one
@@ -222,7 +223,17 @@ looks for them.
   built (editors reuse it), and `PROJECT_BUILD` runs the compiler through
   a response file (`RESPONSE_FILE`) into `out/<target>/` (`out/<target>-debug/` with `--debug`); `PROJECT_RUN`
   runs the result with `dotnet`, or with `node` through the loader beside
-  a wasm module. `RUNTIME_LIBRARY` supplies ghul-runtime, the one library
+  a wasm module. A dotnet build compiles in no runtime library: it
+  references the `ghul.runtime` package's assembly at the release the
+  manifest declares (`RUNTIME_ASSEMBLY`: the NuGet packages folder, then a
+  download into the cache, with the compiler's own where no release is
+  named), passed as `DOTNET_REFERENCES` with `--exclude-runtime-symbols` and
+  `--reference`, plus `--sdk-ref-path` where `REFERENCE_ASSEMBLIES` finds no
+  SDK pack; the assembly is copied beside the program, and
+  `dotnet.invariant-globalization` is written into the runtimeconfig the
+  compiler leaves there. NuGet packages, project references and framework
+  references are refused with `BUILD_TARGETS.DOTNET_REFERENCES_UNSUPPORTED`.
+  `RUNTIME_LIBRARY` supplies ghul-runtime, the one library
   carrying both the core and the runtime sources, to a wasm build at the
   release the manifest declares, through `LIBRARY_CACHE` (a tag fetched by
   `GIT` into a read-only per-user cache entry, found again with no `git`
@@ -240,19 +251,20 @@ looks for them.
   `ghul project response-file` hands an editor (the build's option groups
   from `COMPILER_ARGUMENTS.option_groups`, one a line, and the manifest's
   globs) and the compiler command `ghul project compiler` prints, as one
-  line or, with `--json`, as a JSON array. The lockfile and dependencies for the
-  dotnet target are the tasks under ghul-lang/ghul#3211 still to come.
+  line or, with `--json`, as a JSON array.
 - `unit-tests/` — MSTest project covering the pure path/cache-key/
   runnable-by-default/stdin-marker/source-resolution logic.
 - `tests/project.sh` — end-to-end test of `ghul build`, `ghul run`, `ghul new`
   and the editor files under a scratch `HOME`: a library, a bad manifest,
-  a dependency refused for the dotnet target, an unlisted target, a missing manifest, the
+  a dotnet program and its editor response file, a NuGet package refused,
+  an unlisted target, a missing manifest, the
   `--library` and `--compiler` overrides and the wasm compiler minimum. It
-  then runs `tests/projects` with ghul-test against the CLI it built.
+  then runs `tests/projects` with ghul-test against the CLI it built, on
+  dotnet, wasm and, where there is a cc, llvm.
 - `tests/projects/` — ghul-test project tests (a `ghul-cli` build configuration; `tests/projects/ghul-project.json` marks the directory a collection so the fixtures are not one project): programs
-  for dotnet and wasm, one depending on the source library in
-  `tests/libraries`, and a build that fails, each with the output or
-  diagnostics expected of it.
+  for wasm, one listing dotnet, wasm and llvm that is built and run on
+  each, ones depending on the source library in `tests/libraries`, and a
+  build that fails, each with the output or diagnostics expected of it.
 - `tests/update.sh` — end-to-end test of `ghul update`, given a Native AOT
   `ghul`: installs it with `install.sh` from a release mirror on the file
   system, then checks `--check`, an already-current install, a checksum
