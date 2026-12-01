@@ -54,16 +54,8 @@ namespace Ghul.Project is
 
             let manifest = cast ReadOutcome.OK(outcome).manifest
 
-            if manifest.ignores_dotnet /\ !_warned_dotnet then
-                _warned_dotnet = true
-
-                IO.Std.error.write_line("ghul: warning: {MANIFEST_LOCATION.FILE_NAME}: ghul does not build for dotnet, so the dotnet target is ignored")
-            fi
-
             return (manifest = manifest, messages = messages)
         si
-
-        _warned_dotnet: bool static
 
         /// The manifest at `manifest_path` with the defaults of the
         /// collection above it applied, as MANIFEST_INHERITANCE describes:
@@ -146,10 +138,6 @@ namespace Ghul.Project is
             let listed = string.join(", ", targets |> Ghul.Pipes.map(t => COMPILER_ARGUMENTS.target_name(t)))
 
             if let name: string = target_name then
-                if BUILD_TARGETS.is_dotnet(name) then
-                    return (target = BuildTarget.WASM, problem = BUILD_TARGETS.DOTNET_UNSUPPORTED)
-                fi
-
                 for target in targets do
                     if COMPILER_ARGUMENTS.target_name(target) =~ name then
                         return (target = target, problem = null)

@@ -9,13 +9,14 @@ namespace Ghul.Project is
             case target
             when BuildTarget.WASM then "wasm"
             when BuildTarget.LLVM then "llvm"
+            when BuildTarget.DOTNET then "dotnet"
             esac
 
         /// The target spelled `spelling`, or null where no target is.
         ///
         /// - spelling: a target as the compiler and a manifest spell it
         named(spelling: string) -> BuildTarget? static is
-            for target in [BuildTarget.WASM, BuildTarget.LLVM] do
+            for target in [BuildTarget.WASM, BuildTarget.LLVM, BuildTarget.DOTNET] do
                 if spelling =~ name(target) then
                     return target
                 fi
@@ -25,16 +26,13 @@ namespace Ghul.Project is
         si
 
         /// Every target's name, separated by commas, for a message.
-        names: string static => "wasm, llvm"
+        names: string static => "wasm, llvm, dotnet"
 
-        /// Whether `spelling` names the dotnet target, which ghul does not
-        /// build for.
-        ///
-        /// - spelling: a target as a manifest or the command line spells it
-        is_dotnet(spelling: string) -> bool static => spelling =~ "dotnet"
-
-        /// What a manifest, `--target` or `GHUL_TARGET` naming dotnet is told.
-        DOTNET_UNSUPPORTED: string static =>
-            "ghul does not build for dotnet; for .NET, use the .NET SDK with a .ghulproj and dotnet build"
+        /// What a manifest asking a dotnet build for a NuGet package, a
+        /// project reference or a framework reference is told: a dotnet build
+        /// references the .NET base library and ghul-runtime, and compiles in
+        /// the ghūl source libraries the manifest names, and nothing else.
+        DOTNET_REFERENCES_UNSUPPORTED: string static =>
+            "a dotnet build references only the .NET base library and ghul-runtime; for NuGet packages, project references or framework references such as ASP.NET, build with the .NET SDK from a .ghulproj"
     si
 si

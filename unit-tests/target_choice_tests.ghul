@@ -66,11 +66,14 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        a_named_dotnet_target_is_a_problem() is
-            let chosen = TARGET_CHOICE.choose(_all, "dotnet", _MACHINE([BuildTarget.WASM]))
+        a_named_dotnet_target_is_taken_where_the_manifest_lists_it() is
+            let refused = TARGET_CHOICE.choose(_all, "dotnet", _MACHINE([BuildTarget.WASM]))
 
-            assert !chosen.target?
-            assert (chosen.problem ?? "").contains("ghul does not build for dotnet") else chosen.problem ?? "null"
+            assert refused.problem =~ "the manifest does not list the target dotnet; it lists wasm, llvm" else refused.problem ?? "null"
+
+            let chosen = TARGET_CHOICE.choose(LIST[BuildTarget]([BuildTarget.LLVM, BuildTarget.DOTNET]), "dotnet", _MACHINE([BuildTarget.WASM]))
+
+            assert chosen.target =~ BuildTarget.DOTNET else chosen.problem ?? "null"
         si
 
         @Test()
@@ -117,11 +120,11 @@ namespace Ghul.Cli.Tests is
             let unknown = TARGET_CHOICE.for_script("jvm", _MACHINE([BuildTarget.WASM]))
 
             assert !unknown.target?
-            assert unknown.problem =~ "GHUL_TARGET is 'jvm', which is not a target ghul builds: wasm, llvm" else unknown.problem ?? "null"
+            assert unknown.problem =~ "GHUL_TARGET is 'jvm', which is not a target ghul builds: wasm, llvm, dotnet" else unknown.problem ?? "null"
 
             let dotnet = TARGET_CHOICE.for_script("dotnet", _MACHINE([BuildTarget.WASM]))
 
-            assert dotnet.problem =~ BUILD_TARGETS.DOTNET_UNSUPPORTED else dotnet.problem ?? "null"
+            assert dotnet.target =~ BuildTarget.DOTNET else dotnet.problem ?? "null"
 
             let nothing = TARGET_CHOICE.for_script(null, _MACHINE([]))
 

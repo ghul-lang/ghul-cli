@@ -1,0 +1,147 @@
+namespace Ghul.Cli.Tests is
+    use Collections.LIST
+    use Collections.MAP
+
+    use IO.Directory
+    use IO.File
+    use IO.Path
+
+    use Ghul.Project.BuildTarget
+    use Ghul.Project.DEPENDENCY
+    use Ghul.Project.LIBRARY_CACHE
+    use Ghul.Project.MANIFEST
+    use Ghul.Project.MANIFEST_OPTIONS
+    use Ghul.Project.ManifestKind
+    use Ghul.Project.RUNTIME_ASSEMBLY
+    use Ghul.Project.RUNTIME_LIBRARY
+    use Ghul.Project.VERSION_RANGE
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    // Which ghul-runtime assembly a dotnet build references: the release the
+    // manifest declares, or the compiler's own where it declares none.
+    @TestClass()
+    class RUNTIME_ASSEMBLY_TESTS is
+        init() is si
+
+        _manifest(name: string, runtime: DEPENDENCY?) -> MANIFEST is
+            let dependencies = MAP[string, DEPENDENCY]()
+
+            if let declared = runtime then
+                dependencies.add(RUNTIME_LIBRARY.NAME, declared)
+            fi
+
+            return MANIFEST(
+                name, null, ManifestKind.PROGRAM,
+                LIST[BuildTarget]([BuildTarget.DOTNET]), LIST[string](["src/**/*.ghul"]),
+                MANIFEST_OPTIONS(null, false, LIST[string](), LIST[string](), LIST[string](), LIST[string](), LIST[string](), LIST[string](), null, null, false, false),
+                dependencies, null, MAP[string, VERSION_RANGE]())
+        si
+
+        _tagged(tag: string) -> DEPENDENCY => DEPENDENCY.GIT(RUNTIME_LIBRARY.repository(), tag, null, null, null)
+
+        _scratch() -> string is
+            let path = Path.combine(Path.get_temp_path(), "ghul-runtime-assembly-{System.Guid.new_guid().to_string("N")}")
+
+            Directory.create_directory(path)
+
+            return path
+        si
+
+        _problem[T](outcome: Result[T, string]) -> string =>
+            if let (problem): Result.ERROR = outcome then problem else "no problem" fi
+
+        _cache(scratch: string) -> LIBRARY_CACHE => LIBRARY_CACHE(Path.combine(scratch, "libraries"))
+
+        @Test()
+        a_tagged_runtime__is_that_release() is
+            let scratch = _scratch()
+
+            try
+                let version = RUNTIME_ASSEMBLY.version(_manifest("app", _tagged("v61.0.1")), _cache(scratch))
+
+                assert (version! ?? "") =~ "61.0.1" else "{version}"
+            finally
+                Directory.delete(scratch, true)
+            yrt
+        si
+
+        @Test()
+        a_runtime_on_a_path__names_no_release() is
+            let scratch = _scratch()
+
+            try
+                let version = RUNTIME_ASSEMBLY.version(_manifest("app", DEPENDENCY.PATH("../ghul-runtime")), _cache(scratch))
+
+                assert version? /\ !(version!)? else "{version}"
+            finally
+                Directory.delete(scratch, true)
+            yrt
+        si
+
+        @Test()
+        an_undeclared_runtime__is_a_problem() is
+            let scratch = _scratch()
+
+            try
+                let version = RUNTIME_ASSEMBLY.version(_manifest("app", null), _cache(scratch))
+
+                assert !version? else "{version}"
+            finally
+                Directory.delete(scratch, true)
+            yrt
+        si
+
+        @Test()
+        the_runtime_s_own_manifest__is_told_it_builds_for_dotnet_with_its_ghulproj() is
+            let scratch = _scratch()
+
+            try
+                let version = RUNTIME_ASSEMBLY.version(_manifest(RUNTIME_LIBRARY.NAME, null), _cache(scratch))
+
+                assert _problem(version).contains(".ghulproj") else _problem(version)
+            finally
+                Directory.delete(scratch, true)
+            yrt
+        si
+
+        @Test()
+        with_no_release_declared__the_compiler_s_own_runtime_is_referenced() is
+            let scratch = _scratch()
+
+            try
+                let found = RUNTIME_ASSEMBLY.find(_manifest("app", DEPENDENCY.PATH("../ghul-runtime")), _cache(scratch), "/c/ghul-runtime.dll")
+
+                assert (found!) =~ "/c/ghul-runtime.dll" else "{found}"
+
+                let missing = RUNTIME_ASSEMBLY.find(_manifest("app", DEPENDENCY.PATH("../ghul-runtime")), _cache(scratch), null)
+
+                assert _problem(missing).contains("declare a version") else _problem(missing)
+            finally
+                Directory.delete(scratch, true)
+            yrt
+        si
+
+        // A release already downloaded is found again with no network.
+        @Test()
+        a_release_already_downloaded__is_found_in_the_cache() is
+            let scratch = _scratch()
+
+            try
+                let cache = _cache(scratch)
+                let directory = RUNTIME_ASSEMBLY.directory(cache, "0.0.1-test")
+                let cached = Path.join([directory, RUNTIME_ASSEMBLY.FILE_NAME])
+
+                Directory.create_directory(directory)
+                File.write_all_text(cached, "")
+
+                let found = RUNTIME_ASSEMBLY.find(_manifest("app", _tagged("v0.0.1-test")), cache, null)
+
+                assert (found!) =~ cached else "{found}"
+            finally
+                Directory.delete(scratch, true)
+            yrt
+        si
+    si
+si

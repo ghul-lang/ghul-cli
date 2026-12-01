@@ -373,5 +373,52 @@ namespace Ghul.Cli.Tests is
             assert !_joined(wasm).contains("--native") else _joined(wasm)
             assert !_joined(library).contains("--native") else _joined(library)
         si
+
+        // A dotnet build sets aside the runtime the compiler carries for the
+        // one the manifest declares, and names the reference assemblies only
+        // where the compiler cannot find the SDK's.
+        @Test()
+        a_dotnet_build_references_the_paired_runtime_in_place_of_the_compiler_s_own() is
+            let manifest = _manifest(ManifestKind.PROGRAM, _plain_options())
+            let build =
+                COMPILER_ARGUMENTS.for_build(
+                    manifest, BuildTarget.DOTNET, _no_libraries(), Ghul.Project.DOTNET_REFERENCES("/r/ghul-runtime.dll", null),
+                    NATIVE_INPUTS.none, BUILD_MODE.release, "out/app.exe", LIST[string](["main.ghul"]))
+
+            _same("--target dotnet --exclude-runtime-symbols --reference /r/ghul-runtime.dll -o out/app.exe main.ghul", _joined(build))
+        si
+
+        @Test()
+        a_dotnet_build_names_the_reference_assemblies_where_it_is_given_them() is
+            let options = COMPILER_ARGUMENTS.options(
+                _manifest(ManifestKind.PROGRAM, _plain_options()), BuildTarget.DOTNET, _no_libraries(), Ghul.Project.DOTNET_REFERENCES("/r/ghul-runtime.dll", "/dotnet/shared/10.0.1"))
+
+            _same("--target dotnet --exclude-runtime-symbols --reference /r/ghul-runtime.dll --sdk-ref-path /dotnet/shared/10.0.1", _joined(options))
+        si
+
+        // References are what a dotnet build alone is given.
+        @Test()
+        references_are_passed_to_no_other_target() is
+            let wasm = COMPILER_ARGUMENTS.options(
+                _manifest(ManifestKind.PROGRAM, _plain_options()), BuildTarget.WASM, _no_libraries(), Ghul.Project.DOTNET_REFERENCES("/r/ghul-runtime.dll", null))
+
+            _same("--target wasm", _joined(wasm))
+        si
+
+        // .NET describes every type for reflection, so the option wasm and
+        // llvm read is not passed.
+        @Test()
+        a_dotnet_build_is_not_told_which_types_to_describe() is
+            let options = _joined(COMPILER_ARGUMENTS.options(_manifest(ManifestKind.PROGRAM, _built_options("all", false)), BuildTarget.DOTNET, _no_libraries()))
+
+            assert !options.contains("--rtti") else options
+        si
+
+        @Test()
+        a_dotnet_library_is_compiled_rather_than_only_checked() is
+            let options = _joined(COMPILER_ARGUMENTS.options(_manifest(ManifestKind.LIBRARY, _plain_options()), BuildTarget.DOTNET, _no_libraries()))
+
+            _same("--library --target dotnet", options)
+        si
     si
 si

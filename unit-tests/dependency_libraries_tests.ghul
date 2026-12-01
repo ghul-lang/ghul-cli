@@ -283,7 +283,7 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        a_dotnet_build_is_refused() is
+        a_dotnet_build_of_a_project_not_listing_dotnet__is_refused() is
             let scratch = _scratch()
 
             try
@@ -295,7 +295,7 @@ namespace Ghul.Cli.Tests is
 
                 let failed = cast LoadOutcome.FAILED(refused)
 
-                assert failed.messages |> Ghul.Pipes.any(m => m.contains("ghul does not build for dotnet"))
+                assert failed.messages |> Ghul.Pipes.any(m => m.contains("does not list the target dotnet"))
 
                 assert isa LoadOutcome.LOADED(PROJECT_LOADER.load(scratch, "wasm"))
             finally

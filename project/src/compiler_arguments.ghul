@@ -18,6 +18,18 @@ namespace Ghul.Project is
         si
     si
 
+    /// What a dotnet build references beyond the .NET base library: the
+    /// ghul-runtime assembly, at the version the manifest declares, and
+    /// where the base library's reference assemblies are, where the
+    /// compiler cannot find them for itself.
+    ///
+    /// - runtime: the ghul-runtime assembly the build references, and which
+    ///   is copied beside a program
+    /// - sdk_reference_path: the directory holding the base library's
+    ///   reference assemblies, or null where the compiler finds the .NET
+    ///   SDK's pack itself
+    class DOTNET_REFERENCES(runtime: string, sdk_reference_path: string?) is si
+
     /// The compiler's command line for building a project. This is the
     /// only place it is put together, so a build and an editor reading
     /// the project are given the same options.
@@ -42,8 +54,33 @@ namespace Ghul.Project is
             mode: BUILD_MODE,
             output: string,
             sources: Collections.List[string]
+        ) -> Collections.List[string] static =>
+            for_build(manifest, target, libraries, null, native, mode, output, sources)
+
+        /// The arguments that build `manifest` for `target` into `output`, as
+        /// the overload without `references` gives them, with what a dotnet
+        /// build references.
+        ///
+        /// - manifest: the project being built
+        /// - target: what the build produces
+        /// - libraries: source libraries compiled into the build
+        /// - references: what a dotnet build references, or null to leave the
+        ///   compiler's own choice
+        /// - native: the project's own native code, with absolute paths
+        /// - mode: how the build is made
+        /// - output: the file the compiler writes
+        /// - sources: the project's own source files
+        for_build(
+            manifest: MANIFEST,
+            target: BuildTarget,
+            libraries: Collections.List[SOURCE_LIBRARY],
+            references: DOTNET_REFERENCES?,
+            native: NATIVE_INPUTS,
+            mode: BUILD_MODE,
+            output: string,
+            sources: Collections.List[string]
         ) -> Collections.List[string] static is
-            let result = LIST[string](options(manifest, target, libraries))
+            let result = LIST[string](options(manifest, target, libraries, references))
 
             if mode.debug then
                 result.add("--debug")
@@ -78,10 +115,25 @@ namespace Ghul.Project is
             manifest: MANIFEST,
             target: BuildTarget,
             libraries: Collections.List[SOURCE_LIBRARY]
+        ) -> Collections.List[string] static =>
+            options(manifest, target, libraries, null)
+
+        /// The same arguments as the overload without `references`, with
+        /// what a dotnet build references.
+        ///
+        /// - manifest: the project being built
+        /// - target: what the build produces
+        /// - libraries: source libraries compiled into the build
+        /// - references: what a dotnet build references, or null
+        options(
+            manifest: MANIFEST,
+            target: BuildTarget,
+            libraries: Collections.List[SOURCE_LIBRARY],
+            references: DOTNET_REFERENCES?
         ) -> Collections.List[string] static is
             let result = LIST[string]()
 
-            for group in option_groups(manifest, target, libraries) do
+            for group in option_groups(manifest, target, libraries, references) do
                 for argument in group do
                     result.add(argument)
                 od
@@ -101,6 +153,23 @@ namespace Ghul.Project is
             manifest: MANIFEST,
             target: BuildTarget,
             libraries: Collections.List[SOURCE_LIBRARY]
+        ) -> Collections.List[Collections.List[string]] static =>
+            option_groups(manifest, target, libraries, null)
+
+        /// The same groups as the overload without `references`, with what a
+        /// dotnet build references: the paired ghul-runtime in place of the
+        /// one the compiler carries, and the reference assemblies where the
+        /// compiler cannot find them.
+        ///
+        /// - manifest: the project being built
+        /// - target: what the build produces
+        /// - libraries: source libraries compiled into the build
+        /// - references: what a dotnet build references, or null
+        option_groups(
+            manifest: MANIFEST,
+            target: BuildTarget,
+            libraries: Collections.List[SOURCE_LIBRARY],
+            references: DOTNET_REFERENCES?
         ) -> Collections.List[Collections.List[string]] static is
             let result = LIST[Collections.List[string]]()
             let options = manifest.options
@@ -140,8 +209,8 @@ namespace Ghul.Project is
             fi
 
             // wasm and llvm describe types for reflection themselves, so each
-            // build is told which to describe.
-            if let reflection = options.reflection then
+            // build is told which to describe; .NET describes every type.
+            if let reflection = options.reflection /\ target != BuildTarget.DOTNET then
                 add([if reflection =~ "all" then "--rtti" else "--rtti-roots" fi])
             fi
 
@@ -169,6 +238,17 @@ namespace Ghul.Project is
             fi
 
             add(["--target", target_name(target)])
+
+            // The compiler carries a ghul-runtime of its own release, which
+            // is set aside for the one the manifest declares.
+            if let dotnet = references /\ target == BuildTarget.DOTNET then
+                add(["--exclude-runtime-symbols"])
+                add(["--reference", dotnet.runtime])
+
+                if let path = dotnet.sdk_reference_path then
+                    add(["--sdk-ref-path", path])
+                fi
+            fi
 
             // What the manifest passes as written, after the named options:
             // one a line in an editor's response file, since an option and

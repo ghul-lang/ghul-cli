@@ -10,7 +10,6 @@ namespace Ghul.Project is
     // is not a manifest, so a walk that found any returns nothing.
     class MANIFEST_PARSER is
         _problems: Collections.LIST[MANIFEST_PROBLEM]
-        _ignored_dotnet: bool
 
         init() is
             _problems = LIST[MANIFEST_PROBLEM]()
@@ -44,6 +43,7 @@ namespace Ghul.Project is
             _requires(root, "requires", PROJECT_TOOLS.COMPILER, tools)
             let wasm = _target_section(root, "wasm", _wasm_keys())
             let llvm = _target_section(root, "llvm", _llvm_keys())
+            let dotnet = _dotnet_section(root)
             let host_wasm = _engine(wasm)
             let optimise = _optimise(llvm)
             let parallel_gc = _collector(llvm)
@@ -60,6 +60,7 @@ namespace Ghul.Project is
             options.compiler_options = _compiler_options(root, "compiler-options")
             options.wasm_compiler_options = _compiler_options(wasm, "wasm.compiler-options")
             options.llvm_compiler_options = _compiler_options(llvm, "llvm.compiler-options")
+            options.dotnet_compiler_options = _compiler_options(dotnet, "dotnet.compiler-options")
             let dependencies = _dependencies(root)
             let test = _test(root)
 
@@ -72,7 +73,7 @@ namespace Ghul.Project is
 
             let manifest = MANIFEST(name, version, kind, targets, sources, options, dependencies, host_wasm, tools)
 
-            manifest.ignores_dotnet = _ignored_dotnet
+            manifest.invariant_globalization = _invariant_globalization(dotnet)
             manifest.native = native
             manifest.test = test
 
@@ -333,7 +334,7 @@ namespace Ghul.Project is
 
             for option in options do
                 if _reserved_options() |> Ghul.Pipes.any(reserved => reserved =~ option) then
-                    _report(name, "'{option}' is set by ghul-cli itself; it decides the output, the target, whether the project is a library, the libraries compiled in and analysis mode")
+                    _report(name, "'{option}' is set by ghul-cli itself; it decides the output, the target, whether the project is a library, the libraries compiled in, the assemblies referenced and analysis mode")
                 fi
             od
 
@@ -341,7 +342,7 @@ namespace Ghul.Project is
         si
 
         _reserved_options() -> ARRAY[string] static =>
-            ["-o", "--output", "--target", "--library", "--library-source", "-A", "--analyse"]
+            ["-o", "--output", "--target", "--library", "--library-source", "-A", "--analyse", "-a", "--assembly", "--reference", "--exclude-runtime-symbols"]
 
         // `name` decides what the compiler calls the project, so it is
         // checked more tightly than any other key: lowercase letters,
@@ -578,6 +579,18 @@ namespace Ghul.Project is
             let has_git = value.try_get_property("git", git_value ref)
             let has_path = value.try_get_property("path", path_value ref)
 
+            // A dependency is a ghūl source library; one naming a NuGet
+            // package or a .NET project asks for something no build here
+            // can reference.
+            for key in ["nuget", "package", "project"] do
+                let ignored: JsonElement mut
+
+                if value.try_get_property(key, ignored ref) then
+                    _report("dependencies.{name}.{key}", BUILD_TARGETS.DOTNET_REFERENCES_UNSUPPORTED)
+                    return null
+                fi
+            od
+
             // The compiler's library has a repository of its own, so a
             // declaration of it may be only a version.
             if !has_git /\ !has_path /\ _default_repository(name)? then
@@ -770,6 +783,50 @@ namespace Ghul.Project is
             _section(root, key, known)
 
         _wasm_keys() -> ARRAY[string] static => ["compiler-options", "engine", "externs"]
+
+        // The dotnet section: its keys are checked here rather than by
+        // `_section`, so that a key asking for a NuGet package, a project
+        // reference or a framework reference is told why there is none.
+        _dotnet_section(root: JsonElement) -> JsonElement? is
+            let value: JsonElement mut
+
+            if !root.try_get_property("dotnet", value ref) then
+                return null
+            fi
+
+            if value.value_kind != JsonValueKind.OBJECT then
+                _report("dotnet", "the value is not an object")
+                return null
+            fi
+
+            for member in value.enumerate_object() do
+                if _dotnet_reference_keys() |> Ghul.Pipes.any(k => k =~ member.name) then
+                    _report("dotnet.{member.name}", BUILD_TARGETS.DOTNET_REFERENCES_UNSUPPORTED)
+                elif !(_dotnet_keys() |> Ghul.Pipes.any(k => k =~ member.name)) then
+                    _report("dotnet.{member.name}", "unknown key")
+                fi
+            od
+
+            return value
+        si
+
+        _dotnet_keys() -> ARRAY[string] static => ["compiler-options", "invariant-globalization"]
+
+        // Keys a .NET project file has an equivalent of, which a dotnet build
+        // here has no way to honour.
+        _dotnet_reference_keys() -> ARRAY[string] static =>
+            ["packages", "package-references", "project-references", "references", "frameworks", "framework-references"]
+
+        // Whether the dotnet section asks for invariant globalization.
+        _invariant_globalization(dotnet: JsonElement?) -> bool is
+            let value: JsonElement mut
+
+            if !dotnet? \/ !dotnet.try_get_property("invariant-globalization", value ref) then
+                return false
+            fi
+
+            return _option_boolean("dotnet.invariant-globalization", value)
+        si
 
         _llvm_keys() -> ARRAY[string] static => ["collector", "compiler-options", "library-paths", "libraries", "link", "link-mode", "native", "optimise", "requires"]
 
@@ -1042,11 +1099,6 @@ namespace Ghul.Project is
             return null
         si
 
-        // A library may list dotnet among its targets, being built for .NET by
-        // other means; ghul skips it there and compiles the library in from
-        // source. A program naming dotnet beside other targets has it
-        // skipped too, with a warning, and one naming nothing else is
-        // refused.
         _target_list(key: string, value: JsonElement, kind: ManifestKind) -> Collections.List[BuildTarget] is
             if value.value_kind != JsonValueKind.ARRAY then
                 _report(key, "the value is not a list")
@@ -1054,27 +1106,16 @@ namespace Ghul.Project is
             fi
 
             let targets = LIST[BuildTarget]()
-            let names_dotnet mut = false
 
             for entry in value.enumerate_array() do
                 if entry.value_kind != JsonValueKind.STRING then
                     _report(key, "an entry is not a string")
                 elif let target = BUILD_TARGETS.named(entry.get_string() ?? "") then
                     targets.add(target)
-                elif BUILD_TARGETS.is_dotnet(entry.get_string() ?? "") then
-                    names_dotnet = true
                 else
                     _report(key, "unknown target '{entry.get_string()}'")
                 fi
             od
-
-            if names_dotnet /\ kind != ManifestKind.LIBRARY then
-                if targets.count == 0 then
-                    _report(key, "{BUILD_TARGETS.DOTNET_UNSUPPORTED}; list wasm or llvm instead")
-                else
-                    _ignored_dotnet = true
-                fi
-            fi
 
             return targets
         si
@@ -1087,6 +1128,7 @@ namespace Ghul.Project is
             keys.add("compiler-options")
             keys.add("dependencies")
             keys.add("diagnostics")
+            keys.add("dotnet")
             keys.add("inherit")
             keys.add("kind")
             keys.add("language")

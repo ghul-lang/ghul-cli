@@ -1,0 +1,281 @@
+namespace Ghul.Project is
+    use IO.Directory
+    use IO.File
+    use IO.Path
+
+    use Result.*
+
+    /// The ghul-runtime assembly a dotnet build references and puts beside a
+    /// program: the `ghul.runtime` package's assembly at the version the
+    /// manifest's ghul-runtime dependency resolves to. On wasm and llvm the
+    /// runtime is compiled in from source; on .NET it stays an assembly.
+    class RUNTIME_ASSEMBLY is
+        /// The package the assembly is published in.
+        PACKAGE: string static => "ghul.runtime"
+
+        /// The assembly's file name.
+        FILE_NAME: string static => "ghul-runtime.dll"
+
+        /// The feed the package is downloaded from: `GHUL_RUNTIME_FEED` where
+        /// that is set, for a mirror or a test, and NuGet.org's flat
+        /// container otherwise.
+        feed() -> string static is
+            let named = System.Environment.get_environment_variable("GHUL_RUNTIME_FEED")
+
+            if named? /\ named.length > 0 then
+                return named
+            fi
+
+            return "https://api.nuget.org/v3-flatcontainer"
+        si
+
+        /// The ghul-runtime release `manifest` declares, without the leading
+        /// `v` of its tag, or null where it names no release: a dependency on
+        /// a branch or a directory. An error where it cannot be resolved, or
+        /// where the manifest is the runtime's own, which builds for .NET
+        /// from its .ghulproj.
+        ///
+        /// - manifest: the project being built
+        /// - cache: where fetched libraries are kept, which knows the tags
+        version(manifest: MANIFEST, cache: LIBRARY_CACHE) -> Result[string?, string] static is
+            if RUNTIME_LIBRARY.is_own(manifest) then
+                return ERROR("{RUNTIME_LIBRARY.NAME} builds for dotnet with the .NET SDK from its .ghulproj")
+            fi
+
+            let declared: DEPENDENCY mut
+
+            if !manifest.dependencies.try_get_value(RUNTIME_LIBRARY.NAME, declared ref) then
+                return ERROR("{RUNTIME_LIBRARY.NAME} must be declared in the manifest's dependencies")
+            fi
+
+            if let git: DEPENDENCY.GIT = declared then
+                if let range = git.version then
+                    let matched = LIBRARY_RESOLVER(cache).matching(RUNTIME_LIBRARY.NAME, git.url, range)
+
+                    if let (problem): ERROR = matched then
+                        return ERROR(problem)
+                    fi
+
+                    return OK(_without_v(matched!))
+                fi
+
+                if let tag: string = git.tag then
+                    return OK(_without_v(tag))
+                fi
+            fi
+
+            return OK(null)
+        si
+
+        /// The assembly a dotnet build of `manifest` references: the package's
+        /// at the declared release, taken from the NuGet packages folder or
+        /// this tool's cache where it is already there, and downloaded into
+        /// the cache otherwise. Where the manifest names no release, or the
+        /// compiler's own runtime is that release, the compiler's own.
+        ///
+        /// - manifest: the project being built
+        /// - cache: where fetched libraries are kept; downloaded runtimes are
+        ///   kept beside them
+        /// - bundled: the ghul-runtime the compiler carries, or null
+        find(manifest: MANIFEST, cache: LIBRARY_CACHE, bundled: string?) -> Result[string, string] static is
+            let declared = version(manifest, cache)
+
+            if let (problem): ERROR = declared then
+                return ERROR(problem)
+            fi
+
+            let wanted = declared!
+
+            if !wanted? then
+                if let own = bundled then
+                    return OK(own)
+                fi
+
+                return ERROR("{RUNTIME_LIBRARY.NAME} is declared with no release, and the compiler carries no {FILE_NAME}; declare a version for the dotnet target")
+            fi
+
+            if let own = bundled /\ _is_release(own, wanted) then
+                return OK(own)
+            fi
+
+            if let packaged = _in_packages_folder(wanted) then
+                return OK(packaged)
+            fi
+
+            let cached = Path.join([directory(cache, wanted), FILE_NAME])
+
+            if File.exists(cached) then
+                return OK(cached)
+            fi
+
+            return _download(wanted, cached)
+        si
+
+        /// Where a downloaded release's assembly is kept: `runtimes/<version>`
+        /// beside the library cache.
+        ///
+        /// - cache: where fetched libraries are kept
+        /// - version: the release
+        directory(cache: LIBRARY_CACHE, version: string) -> string static =>
+            Path.join([Path.get_directory_name(cache.root) ?? cache.root, "runtimes", version])
+
+        _without_v(tag: string) -> string static =>
+            if tag.starts_with("v") then tag.substring(1) else tag fi
+
+        // Whether the assembly at `path` is release `version`, read from its
+        // assembly version, which carries the release's three parts.
+        _is_release(path: string, version: string) -> bool static is
+            try
+                if let found = System.Reflection.AssemblyName.get_assembly_name(path).version then
+                    return "{found.major}.{found.minor}.{found.build}" =~ version
+                fi
+            catch e: Ghul.Exception
+                return false
+            yrt
+
+            return false
+        si
+
+        // The assembly in the NuGet packages folder, where a .NET build has
+        // restored that release: `NUGET_PACKAGES` where that is set, and
+        // `~/.nuget/packages` otherwise.
+        _in_packages_folder(version: string) -> string? static is
+            let named = System.Environment.get_environment_variable("NUGET_PACKAGES")
+            let home = System.Environment.get_environment_variable("HOME")
+
+            let root =
+                if named? /\ named.length > 0 then
+                    named
+                elif home? /\ home.length > 0 then
+                    Path.join([home, ".nuget", "packages"])
+                else
+                    null
+                fi
+
+            if !root? then
+                return null
+            fi
+
+            let lib = Path.join([root, PACKAGE, version, "lib"])
+
+            if !Directory.exists(lib) then
+                return null
+            fi
+
+            for framework in Directory.get_directories(lib) |> Ghul.Pipes.sort() |> Ghul.Pipes.list() do
+                let candidate = Path.join([framework, FILE_NAME])
+
+                if File.exists(candidate) then
+                    return candidate
+                fi
+            od
+
+            return null
+        si
+
+        // The package for `version`, read from the feed.
+        _package(version: string) -> Result[ARRAY[ubyte], string] static is
+            let url = "{feed()}/{PACKAGE}/{version}/{PACKAGE}.{version}.nupkg"
+
+            if url.starts_with("file://") then
+                let path = IO.Uri(url).local_path
+
+                if !File.exists(path) then
+                    return ERROR("{PACKAGE} {version} is not on the feed (no {url})")
+                fi
+
+                return OK(File.read_all_bytes(path))
+            fi
+
+            let client = System.Net.Http.HttpClient()
+
+            try
+                let answer = TRANSFER.get(client, url)
+
+                if let body = answer.body then
+                    return OK(body)
+                fi
+
+                return ERROR("{PACKAGE} {version} is not on the feed (HTTP {answer.status})")
+            catch e: Ghul.Exception
+                return ERROR("{PACKAGE} {version} could not be downloaded ({e.get_type().name})")
+            finally
+                client.dispose()
+            yrt
+        si
+
+        // Downloads the package for `version` and writes its assembly to
+        // `destination`, through a scratch file renamed into place, so a
+        // reader never sees half of one and two downloads racing each leave
+        // a whole one.
+        _download(version: string, destination: string) -> Result[string, string] static is
+            if version.contains("/") \/ version.contains("\\") \/ version.contains("..") then
+                return ERROR("{PACKAGE} {version} is not a version")
+            fi
+
+            let fetched = _package(version)
+
+            if let (problem): ERROR = fetched then
+                return ERROR(problem)
+            fi
+
+            let package = fetched!
+            let directory = Path.get_directory_name(destination)!
+
+            Directory.create_directory(directory)
+
+            let scratch = Path.join([directory, ".{FILE_NAME}-{System.Environment.process_id}-{System.Guid.new_guid().to_string("N")}"])
+
+            try
+                let zip = System.IO.Compression.ZipArchive(IO.MemoryStream(package))
+
+                try
+                    // The first framework's, by name, where the package
+                    // carries several.
+                    let entry: System.IO.Compression.ZipArchiveEntry? mut = null
+
+                    for candidate in zip.entries do
+                        let name = candidate.full_name
+
+                        if name.starts_with("lib/") /\ name.ends_with("/{FILE_NAME}") /\ (!entry? \/ string.compare_ordinal(name, entry.full_name) < 0) then
+                            entry = candidate
+                        fi
+                    od
+
+                    if !entry? then
+                        return ERROR("the {PACKAGE} {version} package carries no {FILE_NAME}")
+                    fi
+
+                    let input = entry.open()
+                    let output = File.create(scratch)
+
+                    try
+                        input.copy_to(output)
+                    finally
+                        output.close()
+                        input.close()
+                    yrt
+                finally
+                    zip.dispose()
+                yrt
+
+                try
+                    File.move(scratch, destination, false)
+                catch e: IO.IOException
+                    // Another build wrote the same release first.
+                    if !File.exists(destination) then
+                        return ERROR("{PACKAGE} {version} could not be written to {destination}")
+                    fi
+                yrt
+
+                return OK(destination)
+            catch e: IO.InvalidDataException
+                return ERROR("the {PACKAGE} {version} package could not be read")
+            finally
+                if File.exists(scratch) then
+                    File.delete(scratch)
+                fi
+            yrt
+        si
+    si
+si
