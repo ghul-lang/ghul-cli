@@ -143,6 +143,19 @@ out="$(cd "$dotnet_program" && dotnet "$cli" run 2>/dev/null)" || fail "ghul run
 grep -q '"System.Globalization.Invariant":true' "$dotnet_program/out/dotnet/dotnet-program.runtimeconfig.json" \
     || fail "invariant globalization is not set: $(cat "$dotnet_program/out/dotnet/dotnet-program.runtimeconfig.json")"
 
+echo "project: a {} project under a collection whose defaults list dotnet builds for dotnet..." >&2
+dotnet_collection="$scratch/dotnet-collection"
+mkdir -p "$dotnet_collection/member/src"
+cat > "$dotnet_collection/ghul-project.json" <<'JSON'
+{ "kind": "collection", "defaults": { "targets": ["dotnet"], "dependencies": { "ghul-runtime": { "version": ">=0.0.0" } }, "dotnet": { "invariant-globalization": true } } }
+JSON
+echo '{}' > "$dotnet_collection/member/ghul-project.json"
+printf 'IO.Std.write_line("from a collection member")\n' > "$dotnet_collection/member/src/main.ghul"
+out="$(cd "$dotnet_collection/member" && dotnet "$cli" run 2>/dev/null)" || fail "ghul run of a collection member for dotnet failed"
+[[ "$out" == "from a collection member" ]] || fail "unexpected output from a collection member built for dotnet: $out"
+grep -q '"System.Globalization.Invariant":true' "$dotnet_collection/member/out/dotnet/member.runtimeconfig.json" \
+    || fail "a collection's dotnet section did not reach its member's build"
+
 echo "project: an editor's response file for dotnet references the runtime the build pairs..." >&2
 (cd "$dotnet_program" && dotnet "$cli" project response-file --output "$scratch/dotnet.rsp") >&2 \
     || fail "ghul project response-file failed for a dotnet project"
