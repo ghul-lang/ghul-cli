@@ -129,26 +129,40 @@ if err="$(cd "$broken" && dotnet "$cli" build 2>&1)"; then
 fi
 [[ "$err" == *"ghul: ghul-project.json: name:"* ]] || fail "unexpected message for a bad manifest: $err"
 
-echo "project: a manifest listing dotnet is refused..." >&2
-dotnet_manifest="$scratch/dotnet-manifest"
-mkdir -p "$dotnet_manifest/src"
-cat > "$dotnet_manifest/ghul-project.json" <<'JSON'
-{ "name": "dotnet-manifest", "targets": ["dotnet"] }
+echo "project: a dotnet program builds with the runtime beside it, and runs..." >&2
+dotnet_program="$scratch/dotnet-program"
+mkdir -p "$dotnet_program/src"
+cat > "$dotnet_program/ghul-project.json" <<'JSON'
+{ "name": "dotnet-program", "targets": ["dotnet"], "dependencies": { "ghul-runtime": { "version": ">=0.0.0" } }, "dotnet": { "invariant-globalization": true } }
 JSON
-if err="$(cd "$dotnet_manifest" && dotnet "$cli" build 2>&1)"; then
-    fail "expected a manifest listing dotnet to fail"
-fi
-[[ "$err" == *"ghul does not build for dotnet"* ]] || fail "unexpected message for a dotnet manifest: $err"
+printf 'use default\nwrite_line("{[1, 2, 3] |> map(x => x * 2) |> sum()}")\n' > "$dotnet_program/src/main.ghul"
+out="$(cd "$dotnet_program" && dotnet "$cli" run 2>/dev/null)" || fail "ghul run of a dotnet program failed"
+[[ "$out" == "12" ]] || fail "unexpected output from a dotnet program: $out"
+[[ -f "$dotnet_program/out/dotnet/dotnet-program.exe" ]] || fail "a dotnet build wrote no out/dotnet/dotnet-program.exe"
+[[ -f "$dotnet_program/out/dotnet/ghul-runtime.dll" ]] || fail "a dotnet build put no ghul-runtime.dll beside the program"
+grep -q '"System.Globalization.Invariant":true' "$dotnet_program/out/dotnet/dotnet-program.runtimeconfig.json" \
+    || fail "invariant globalization is not set: $(cat "$dotnet_program/out/dotnet/dotnet-program.runtimeconfig.json")"
 
-echo "project: --target dotnet is refused..." >&2
-if err="$(cd "$program" && dotnet "$cli" build --target dotnet 2>&1)"; then
-    fail "expected --target dotnet to fail"
+echo "project: an editor's response file for dotnet references the runtime the build pairs..." >&2
+(cd "$dotnet_program" && dotnet "$cli" project response-file --output "$scratch/dotnet.rsp") >&2 \
+    || fail "ghul project response-file failed for a dotnet project"
+grep -qx -- "--exclude-runtime-symbols" "$scratch/dotnet.rsp" || fail "the dotnet response file does not set aside the compiler's runtime: $(cat "$scratch/dotnet.rsp")"
+grep -q -- "--reference .*ghul-runtime.dll" "$scratch/dotnet.rsp" || fail "the dotnet response file references no runtime: $(cat "$scratch/dotnet.rsp")"
+
+echo "project: a dotnet build asking for a NuGet package is refused, saying where one can be had..." >&2
+nuget_manifest="$scratch/nuget-manifest"
+mkdir -p "$nuget_manifest/src"
+cat > "$nuget_manifest/ghul-project.json" <<'JSON'
+{ "name": "nuget-manifest", "targets": ["dotnet"], "dotnet": { "packages": { "Microsoft.Data.Sqlite": "9.0.0" } } }
+JSON
+if err="$(cd "$nuget_manifest" && dotnet "$cli" build 2>&1)"; then
+    fail "expected a manifest asking for a NuGet package to fail"
 fi
-[[ "$err" == *"ghul does not build for dotnet"* ]] || fail "unexpected message for --target dotnet: $err"
-if err="$(cd "$scratch" && dotnet "$cli" new refused --target dotnet 2>&1)"; then
-    fail "expected ghul new --target dotnet to fail"
-fi
-[[ "$err" == *"ghul does not build for dotnet"* ]] || fail "unexpected message from ghul new --target dotnet: $err"
+[[ "$err" == *"build with the .NET SDK from a .ghulproj"* ]] || fail "unexpected message for a NuGet package: $err"
+
+echo "project: ghul new --target dotnet writes a project for dotnet..." >&2
+(cd "$scratch" && dotnet "$cli" new for-dotnet --target dotnet) >&2 || fail "ghul new --target dotnet failed"
+grep -q '"dotnet"' "$scratch/for-dotnet/ghul-project.json" || fail "ghul new --target dotnet wrote no dotnet target: $(cat "$scratch/for-dotnet/ghul-project.json")"
 
 echo "project: a target the manifest does not list is refused..." >&2
 if err="$(cd "$program" && dotnet "$cli" build --target llvm 2>&1)"; then
@@ -519,14 +533,20 @@ else
     echo "project: skipping the native link tests: they need Linux and a cc on the PATH" >&2
 fi
 
-echo "project: the programs under tests/projects build and print what they should..." >&2
+echo "project: the programs under tests/projects build and print what they should, for each target they list..." >&2
 # The runner takes its build from a configuration; this one names the CLI
-# just built, which only this script knows the path of.
+# just built, which only this script knows the path of. Each project is built
+# for every target here that its manifest lists; llvm links with a cc.
+if [[ "$(uname -s)" == Linux ]] && command -v cc >/dev/null; then
+    build_targets='["dotnet", "wasm", "llvm"]'
+else
+    build_targets='["dotnet", "wasm"]'
+fi
 cat > "$config" <<JSON
 {
     "default": "cli",
     "configurations": {
-        "cli": { "build": "ghul-cli", "ghul": "dotnet $cli" }
+        "cli": { "build": "ghul-cli", "ghul": "dotnet $cli", "build_targets": $build_targets }
     }
 }
 JSON
