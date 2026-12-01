@@ -1,0 +1,355 @@
+namespace Ghul.Project is
+    use Collections.LIST
+    use IO.Directory
+    use IO.File
+    use IO.Path
+    use System.Text.Json.JsonCommentHandling
+    use System.Text.Json.JsonDocument
+    use System.Text.Json.JsonDocumentOptions
+    use System.Text.Json.JsonElement
+    use System.Text.Json.JsonValueKind
+    use System.Text.Json.JsonWriterOptions
+    use System.Text.Json.Utf8JsonWriter
+
+    /// A project's manifest with its collection's defaults applied: the
+    /// text to read as the manifest, and what to say about each problem
+    /// reading it finds.
+    ///
+    /// - text: the manifest as the project's own keys and the inherited
+    ///   ones together describe it, or null where it cannot be put together
+    /// - collection: the collection manifest the defaults came from, or null
+    ///   where nothing was inherited
+    /// - problems: what is wrong with the collection manifest, already
+    ///   phrased for the user; empty unless `text` is null
+    class EFFECTIVE_MANIFEST(
+        text: string?,
+        collection: string?,
+        problems: Collections.List[string],
+        from_collection: Collections.List[string],
+        named_from_folder: string?
+    ) is
+        /// What to tell the user about `problem`, found reading `text`:
+        /// prefixed by the file the key it names was written in.
+        ///
+        /// - problem: one problem reading the effective manifest
+        describe(problem: MANIFEST_PROBLEM) -> string is
+            if let folder = named_from_folder then
+                if problem.key =~ "name" then
+                    return "{MANIFEST_LOCATION.FILE_NAME}: name: the folder name '{folder}' is not a valid name, so the manifest has to write one: {problem.message}"
+                fi
+            fi
+
+            if let path = collection then
+                if _is_inherited(problem.key) then
+                    return "{path}: defaults.{problem.describe()}"
+                fi
+            fi
+
+            return "{MANIFEST_LOCATION.FILE_NAME}: {problem.describe()}"
+        si
+
+        // Whether `key` names something only the collection wrote: the key
+        // itself, or a key above it, came from the defaults.
+        _is_inherited(key: string) -> bool =>
+            key.length > 0 /\ from_collection |> Ghul.Pipes.any(inherited => key =~ inherited \/ key.starts_with("{inherited}."))
+    si
+
+    /// Applies a collection's `defaults` to the projects under it.
+    ///
+    /// A project inherits from the nearest `ghul-project.json` above its own
+    /// directory, and only when that manifest is a collection. Any other
+    /// manifest found first, a `.git` entry, or the root of the file system
+    /// ends the search with nothing inherited. Only one collection is ever
+    /// applied: a collection inside another replaces it.
+    ///
+    /// The project's own keys win. Objects merge key by key, so a project
+    /// can change one dependency's version and keep the rest; any other value,
+    /// a list included, replaces the inherited one whole. A `null` removes an
+    /// inherited key, and `"inherit": false` takes nothing from the
+    /// collection. A project under a collection that writes no `name` is
+    /// named after its folder.
+    class MANIFEST_INHERITANCE is
+        /// The keys a collection's defaults can't hold: each says what a
+        /// project is, which it has to say for itself.
+        NEVER_INHERITED: ARRAY[string] static => ["name", "kind", "version", "members", "inherit", "defaults"]
+
+        /// The effective manifest of the project whose manifest, at
+        /// `manifest_path`, reads `text`.
+        ///
+        /// - manifest_path: where the project's manifest is
+        /// - text: what it reads
+        apply(manifest_path: string, text: string) -> EFFECTIVE_MANIFEST static is
+            let none = LIST[string]()
+
+            let parsed = _parse(text)
+
+            if !parsed? then
+                // Not something to merge into; reading it reports why.
+                return EFFECTIVE_MANIFEST(text, null, none, none, null)
+            fi
+
+            let use project = parsed
+
+            if project.root_element.value_kind != JsonValueKind.OBJECT then
+                return EFFECTIVE_MANIFEST(text, null, none, none, null)
+            fi
+
+            let root = project.root_element
+
+            if _opts_out(root) \/ _is_container(root) then
+                return EFFECTIVE_MANIFEST(text, null, none, none, null)
+            fi
+
+            let project_directory = Path.get_directory_name(Path.get_full_path(manifest_path))
+
+            if !project_directory? then
+                return EFFECTIVE_MANIFEST(text, null, none, none, null)
+            fi
+
+            let collection_path = find_collection(project_directory)
+
+            if !collection_path? then
+                return EFFECTIVE_MANIFEST(text, null, none, none, null)
+            fi
+
+            let collection_text = File.read_all_text(collection_path)
+            let outcome = MANIFEST_READER.read(collection_text, collection_path)
+
+            if let failed: ReadOutcome.PROBLEMS = outcome then
+                let problems = LIST[string]()
+
+                for problem in failed.problems do
+                    problems.add("{collection_path}: {problem.describe()}")
+                od
+
+                return EFFECTIVE_MANIFEST(null, collection_path, problems, none, null)
+            fi
+
+            let collection_parsed = _parse(collection_text)
+
+            if !collection_parsed? then
+                return EFFECTIVE_MANIFEST(text, null, none, none, null)
+            fi
+
+            let use collection = collection_parsed
+            let defaults: JsonElement mut
+
+            if !collection.root_element.try_get_property("defaults", defaults ref) then
+                return EFFECTIVE_MANIFEST(text, null, none, none, null)
+            fi
+
+            let from_collection = LIST[string]()
+            let has_name: JsonElement mut
+            let folder = Path.get_file_name(project_directory)
+            let named_from_folder = if root.try_get_property("name", has_name ref) then null else folder fi
+
+            let use buffer = IO.MemoryStream()
+            let writer_options: JsonWriterOptions mut = _
+            writer_options.indented = true
+
+            // Read by people through `ghul project show` as well as by the
+            // parser: a range is written `>=1.2.0`, not `>=1.2.0`.
+            writer_options.encoder = System.Text.Encodings.Web.JavaScriptEncoder.unsafe_relaxed_json_escaping
+
+            let use writer = Utf8JsonWriter(buffer, writer_options)
+
+            writer.write_start_object()
+
+            if let name = named_from_folder then
+                writer.write_string("name", name)
+            fi
+
+            _merge(writer, defaults, root, "", Path.get_directory_name(collection_path) ?? "", from_collection)
+
+            writer.write_end_object()
+            writer.flush()
+
+            return EFFECTIVE_MANIFEST(
+                Text.Encoding.utf8.get_string(buffer.to_array()),
+                collection_path,
+                none,
+                from_collection,
+                named_from_folder)
+        si
+
+        /// The collection manifest the project in `project_directory`
+        /// inherits from, or null where it inherits from none.
+        ///
+        /// - project_directory: the directory holding the project's manifest
+        find_collection(project_directory: string) -> string? static is
+            let directory mut = Path.get_full_path(project_directory)
+
+            do
+                if _ends_the_search(directory) then
+                    return null
+                fi
+
+                let parent = Path.get_directory_name(directory)
+
+                if !parent? then
+                    return null
+                fi
+
+                directory = parent
+
+                if let found = MANIFEST_LOCATION.find_in(directory) then
+                    if _names_a_collection(found) then
+                        return found
+                    fi
+
+                    return null
+                fi
+            od
+        si
+
+        // A repository's root is as far up as a project looks: the search
+        // ends at a directory holding `.git`, whether a directory or the file
+        // a worktree has.
+        _ends_the_search(directory: string) -> bool static is
+            let git = Path.combine(directory, ".git")
+
+            return Directory.exists(git) \/ File.exists(git)
+        si
+
+        _names_a_collection(path: string) -> bool static is
+            let parsed = _parse(File.read_all_text(path))
+
+            if !parsed? then
+                return false
+            fi
+
+            let use document = parsed
+
+            if document.root_element.value_kind != JsonValueKind.OBJECT then
+                return false
+            fi
+
+            let kind: JsonElement mut
+
+            return
+                document.root_element.try_get_property("kind", kind ref) /\
+                kind.value_kind == JsonValueKind.STRING /\
+                kind.get_string() =~ "collection"
+        si
+
+        _opts_out(root: JsonElement) -> bool static is
+            let inherit: JsonElement mut
+
+            return root.try_get_property("inherit", inherit ref) /\ inherit.value_kind == JsonValueKind.FALSE
+        si
+
+        _is_container(root: JsonElement) -> bool static is
+            let kind: JsonElement mut
+
+            if !root.try_get_property("kind", kind ref) \/ kind.value_kind != JsonValueKind.STRING then
+                return false
+            fi
+
+            let text = kind.get_string()
+
+            return text =~ "collection" \/ text =~ "workspace"
+        si
+
+        // Writes the members of `inherited` and `own` merged: own members
+        // win, two objects merge member by member, and an own `null` drops
+        // the member. Each member written from `inherited` alone is recorded
+        // in `from_collection` under its dotted key.
+        _merge(writer: Utf8JsonWriter, inherited: JsonElement, own: JsonElement, prefix: string, collection_directory: string, from_collection: LIST[string]) static is
+            for member in inherited.enumerate_object() do
+                let mine: JsonElement mut
+                let key = "{prefix}{member.name}"
+
+                if !own.try_get_property(member.name, mine ref) then
+                    writer.write_property_name(member.name)
+                    _write_inherited(writer, key, member.value, collection_directory)
+                    from_collection.add(key)
+                elif mine.value_kind == JsonValueKind.OBJECT /\ member.value.value_kind == JsonValueKind.OBJECT then
+                    writer.write_property_name(member.name)
+                    writer.write_start_object()
+                    _merge(writer, member.value, mine, "{key}.", collection_directory, from_collection)
+                    writer.write_end_object()
+                fi
+            od
+
+            for member in own.enumerate_object() do
+                let theirs: JsonElement mut
+
+                if member.value.value_kind == JsonValueKind.NULL then
+                    continue
+                fi
+
+                if inherited.try_get_property(member.name, theirs ref) /\
+                    theirs.value_kind == JsonValueKind.OBJECT /\
+                    member.value.value_kind == JsonValueKind.OBJECT
+                then
+                    continue
+                fi
+
+                writer.write_property_name(member.name)
+                member.value.write_to(writer)
+            od
+        si
+
+        // Writes `value`, inherited at dotted `key`, with every path in it
+        // made absolute against the collection's directory, since the
+        // project reading it resolves paths against its own.
+        _write_inherited(writer: Utf8JsonWriter, key: string, value: JsonElement, collection_directory: string) static is
+            if value.value_kind == JsonValueKind.OBJECT then
+                writer.write_start_object()
+
+                for member in value.enumerate_object() do
+                    writer.write_property_name(member.name)
+                    _write_inherited(writer, "{key}.{member.name}", member.value, collection_directory)
+                od
+
+                writer.write_end_object()
+            elif !_is_path(key) then
+                value.write_to(writer)
+            elif value.value_kind == JsonValueKind.STRING then
+                writer.write_string_value(Path.get_full_path(Path.combine(collection_directory, value.get_string() ?? "")))
+            elif value.value_kind == JsonValueKind.ARRAY then
+                writer.write_start_array()
+
+                for entry in value.enumerate_array() do
+                    if entry.value_kind == JsonValueKind.STRING then
+                        writer.write_string_value(Path.get_full_path(Path.combine(collection_directory, entry.get_string() ?? "")))
+                    else
+                        entry.write_to(writer)
+                    fi
+                od
+
+                writer.write_end_array()
+            else
+                value.write_to(writer)
+            fi
+        si
+
+        // Whether the value at dotted `key` is a path or a list of paths:
+        // a path dependency's `path`, and the files the llvm and wasm
+        // sections link with.
+        _is_path(key: string) -> bool static is
+            if key =~ "llvm.link" \/ key =~ "llvm.library-paths" \/ key =~ "wasm.externs" then
+                return true
+            fi
+
+            let parts = key.split(['.'])
+
+            return
+                (parts.count == 3 /\ parts[0] =~ "dependencies" /\ parts[2] =~ "path") \/
+                (parts.count == 4 /\ parts[0] =~ "test" /\ parts[1] =~ "dependencies" /\ parts[3] =~ "path")
+        si
+
+        _parse(text: string) -> JsonDocument? static is
+            let options: JsonDocumentOptions mut = _
+
+            options.comment_handling = JsonCommentHandling.SKIP
+            options.allow_trailing_commas = true
+
+            try
+                return JsonDocument.parse(text, options)
+            catch e: System.Text.Json.JsonException
+                return null
+            yrt
+        si
+    si
+si

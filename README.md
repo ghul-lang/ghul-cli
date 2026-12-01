@@ -139,7 +139,7 @@ ghul rosetta <task>[/<part>] [<directory>]  # fetch a Rosetta Code solution as a
 ghul build [--target <name>] [--debug] [--optimise <0-3>] [--emit <asm|ll>] [overrides]  # build the project in this directory
 ghul run [--target <name>] [--debug] [--optimise <0-3>] [overrides] [-- args...]  # build, then run it
 ghul test [--target <name>] [--debug] [--optimise <0-3>] [--capture] [overrides] [-- runner args...]  # build the project with its tests, then run them
-ghul project response-file|compiler         # what editors read (see below)
+ghul project response-file|compiler|show    # what editors read; show prints the manifest a build reads
 ghul install <compiler|wasmtime|node|llvm>  # install or update a component
 ghul update [--check]                     # update ghul and every installed tool to the newest release
 ghul cache clear                            # empty the compiled-script cache
@@ -459,10 +459,57 @@ of one, such as a directory of examples or test cases:
 }
 ```
 
-Neither carries `targets`, `sources` or `dependencies`, and `name` is optional.
-An editor does not analyse the contents of a collection as one project, and a
-project nested inside any other manifest's directory belongs to the nearest
-manifest above it.
+Neither carries `targets`, `sources` or `dependencies` of its own, and `name`
+is optional. An editor does not analyse the contents of a collection as one
+project, and a project nested inside any other manifest's directory belongs to
+the nearest manifest above it.
+
+### settings shared by a collection
+
+A collection's `defaults` holds settings every project under it takes, so they
+are written once rather than in each project:
+
+```json
+{
+    "kind": "collection",
+    "defaults": {
+        "targets": ["llvm", "wasm"],
+        "sources": ["*.ghul"],
+        "dependencies": { "ghul-runtime": { "version": ">=61.0.1" } },
+        "diagnostics": { "warn-as-error": ["null-deref"] }
+    }
+}
+```
+
+`defaults` takes any key a project's manifest takes except `name`, `kind`,
+`version`, `members` and `inherit`, which each project writes for itself. A
+project under the collection that writes no `name` is named after its folder,
+so its manifest can be just `{}`. The manifest is still needed: it is what
+makes the folder a project.
+
+A project takes the defaults of the nearest `ghul-project.json` above its own
+directory, and only when that manifest is a collection. Any other manifest
+found first, a directory holding `.git`, or the root of the file system ends
+the search with nothing taken. Only one collection applies: a collection
+nested inside another replaces it rather than adding to it.
+
+The project's own settings win:
+
+- an object, such as `dependencies` or `diagnostics`, merges key by key, so a
+  project can change one dependency and keep the others;
+- any other value, a list included, replaces the inherited one whole: a
+  project that writes `suppress` writes the whole list;
+- `null` removes an inherited key: `"dependencies": { "ghul-raster": null }`;
+- `"inherit": false` takes nothing from the collection.
+
+Paths in the defaults, such as a dependency's `path`, are relative to the
+collection's directory; `sources` globs are relative to each project's. A
+problem in an inherited setting is reported against the collection's file, as
+`defaults.<key>`. `ghul project show` prints a project's manifest with the
+defaults applied, as a build reads it.
+
+The manifest of a dependency is read as it is written: a library takes no
+defaults from the project that uses it.
 
 ## engines and global defaults
 
@@ -718,6 +765,7 @@ way its build compiles it, rather than for building it:
 ```sh
 ghul project response-file --output <path> [--source-globs <path>] [--target <name>] [--compiler-host <host>]
 ghul project compiler [--json] [--compiler-host <host>]
+ghul project show
 ```
 
 `ghul project response-file` writes the options a build passes the compiler,
@@ -748,6 +796,14 @@ editor passes its own setting, and `auto` leaves the choice to the
 configuration and then to `ghul`.
 
 Both report a manifest's problems on standard error and exit non-zero.
+
+`ghul project show` prints the manifest in the current directory as a build
+reads it, with the defaults of any collection above it applied (see
+[settings shared by a collection](#settings-shared-by-a-collection)), as JSON
+on standard output, and names the collection it took them from on standard
+error. A tool that needs a project's settings reads them from here, or through
+the `ghul.project` library's `PROJECT_LOADER.read_manifest`, rather than
+parsing `ghul-project.json` itself.
 
 ## the REPL
 
