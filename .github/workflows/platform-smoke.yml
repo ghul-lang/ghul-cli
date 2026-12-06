@@ -1,0 +1,54 @@
+name: Platform smoke test
+
+# Installs the published release with install.sh and uses it, as a user with
+# neither .NET nor Node.js does first, on each platform whose archive is built
+# away from Linux. A release build checks its own archive before publishing
+# it; this checks what users get from the published release in the meantime,
+# when Node, the runner image or a fetched compiler moves under it.
+on:
+  schedule:
+  - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: Install and use the release on macOS
+    runs-on: macos-latest
+
+    timeout-minutes: 15
+
+    steps:
+    - uses: actions/checkout@v7
+
+    # The home is under /var/folders, which is a symlink to
+    # /private/var/folders, as a user's temporary directory is. The PATH holds
+    # neither the runner's .NET nor its Node, so install.sh fetches a private
+    # Node and ghul uses it.
+    - name: Install the latest release and make and run a project with it
+      shell: bash
+      run: |
+        set -euo pipefail
+        scratch="$(mktemp -d)"
+        home="${scratch}/home"
+        mkdir -p "${home}"
+
+        clean() { env -i HOME="${home}" PATH="${home}/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin" "$@"; }
+
+        clean sh ./install.sh
+
+        ghul="${home}/.local/bin/ghul"
+        clean "${ghul}" --version
+
+        cd "${scratch}"
+        clean "${ghul}" new hello
+        cd hello
+        out="$(clean "${ghul}" run)"
+        echo "${out}"
+
+        if ! printf '%s' "${out}" | grep -qi 'hello'; then
+          echo "the program printed '${out}'" >&2
+          exit 1
+        fi

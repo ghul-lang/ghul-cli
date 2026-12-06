@@ -468,10 +468,133 @@ jobs:
           ghul-cli-linux-arm64.tar.gz
           ghul-cli-linux-arm64.tar.gz.sha256
 
-  # Waits for the arm64 archive but does not need it: a release goes out with
-  # whatever the arm64 job produced.
+  # The same tool for macOS on Apple silicon, built on a macOS runner because
+  # Native AOT builds on the operating system it is for. The archive holds the
+  # tool alone: ghul fetches the wasm-built compiler and runs it under Node.
+  # As with arm64, the job may fail without failing the run, and the release
+  # then goes out without this archive. It also runs for a pull request from a
+  # branch whose name holds `platform-archive`, so a change to it can be tried
+  # before a release depends on it.
+  aot_release_archive_macos:
+    name: Build the Native AOT archive for macOS
+    needs: [version]
+    runs-on: macos-latest
+
+    continue-on-error: true
+
+    timeout-minutes: 30
+
+    if: ${{ github.event_name != 'pull_request' || contains(github.head_ref, 'platform-archive') }}
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Set up .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: '10.0.x'
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version: '24'
+
+    - name: Restore local tools
+      run: dotnet tool restore
+
+    - name: Build the tool with Native AOT
+      shell: bash
+      run: |
+        set -euo pipefail
+        dotnet publish cli/ghul-cli.ghulproj -c Release -r osx-arm64 \
+          -p:PublishAot=true \
+          -p:Version=${{ needs.version.outputs.package }} \
+          -o build
+
+        mv build/ghul-cli build/ghul
+        rm -rf build/ghul-cli.dSYM build/ghul-cli.dbg
+
+    - name: Check the tool reports this release's version
+      shell: bash
+      run: |
+        set -euo pipefail
+        reported="$(build/ghul --version 2>&1 | head -n 1)"
+        echo "${reported}"
+
+        if ! printf '%s' "${reported}" | grep -q -- "${{ needs.version.outputs.package }}"; then
+          echo "the tool reports '${reported}'; expected version ${{ needs.version.outputs.package }}" >&2
+          exit 1
+        fi
+
+    - name: Test ghul update
+      shell: bash
+      run: ./tests/update.sh build/ghul
+
+    - name: Check the archive is self-contained
+      shell: bash
+      run: |
+        set -euo pipefail
+
+        if otool -L build/ghul | grep -qiE 'libcoreclr|libhostfxr|libhostpolicy'; then
+          echo "build/ghul links a .NET runtime library:" >&2
+          otool -L build/ghul >&2
+          exit 1
+        fi
+
+        actual="$(cd build && find . -type f | sed 's|^\./||' | sort)"
+
+        if [ "${actual}" != "ghul" ]; then
+          echo "the payload is not the tool alone:" >&2
+          printf '%s\n' "${actual}" >&2
+          exit 1
+        fi
+
+    # What a Mac user does first: a project made by the tool, and its program
+    # built by the wasm-built compiler under Node and run, with nothing of
+    # .NET on the path. The scratch directory is under /var/folders, which is
+    # a symlink to /private/var/folders, as a user's temporary directory is.
+    - name: Make and run a project with the tool
+      shell: bash
+      run: |
+        set -euo pipefail
+        scratch="$(mktemp -d)"
+        home="${scratch}/home"
+        mkdir -p "${home}"
+
+        ghul="${PWD}/build/ghul"
+        node_directory="$(dirname "$(command -v node)")"
+        cd "${scratch}"
+
+        run() { env -i HOME="${home}" PATH="${node_directory}:/usr/bin:/bin" "${ghul}" "$@"; }
+
+        run new hello
+        cd hello
+        out="$(run run)"
+        echo "${out}"
+
+        if ! printf '%s' "${out}" | grep -qi 'hello'; then
+          echo "the program printed '${out}'" >&2
+          exit 1
+        fi
+
+    - name: Pack the archive
+      shell: bash
+      run: |
+        set -euo pipefail
+        tar -czf ghul-cli-osx-arm64.tar.gz -C build ghul
+        shasum -a 256 ghul-cli-osx-arm64.tar.gz >ghul-cli-osx-arm64.tar.gz.sha256
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: aot-archive-osx-arm64
+        path: |
+          ghul-cli-osx-arm64.tar.gz
+          ghul-cli-osx-arm64.tar.gz.sha256
+
+  # Waits for the arm64 and macOS archives but does not need them: a release
+  # goes out with whatever those jobs produced.
   create_release:
-    needs: [version, publish_package, aot_release_archive, aot_release_archive_arm64]
+    needs: [version, publish_package, aot_release_archive, aot_release_archive_arm64, aot_release_archive_macos]
     name: Create release
     runs-on: ubuntu-latest
 
@@ -506,12 +629,24 @@ jobs:
         name: aot-archive-arm64
         path: aot
 
+    # Absent where the macOS job did not succeed.
+    - name: Download the Native AOT archive for macOS
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        name: aot-archive-osx-arm64
+        path: aot
+
     - name: Create changelog
       run: |
         git log -1 --format="%s%n%n%b%n%n" >changelog.txt
         if [ ! -f aot/ghul-cli-linux-arm64.tar.gz ]; then
           echo "::warning::this release has no Native AOT archive for linux-arm64"
           printf '%s\n\n' "This release has no ghul-cli archive for linux-arm64: its arm64 build did not succeed. install.sh installs the newest release that has one." >>changelog.txt
+        fi
+        if [ ! -f aot/ghul-cli-osx-arm64.tar.gz ]; then
+          echo "::warning::this release has no Native AOT archive for osx-arm64"
+          printf '%s\n\n' "This release has no ghul-cli archive for osx-arm64: its macOS build did not succeed. install.sh installs the newest release that has one." >>changelog.txt
         fi
 
     - name: Create a release
@@ -522,6 +657,10 @@ jobs:
         if [ -f aot/ghul-cli-linux-arm64.tar.gz ]; then
           arm64=(./aot/ghul-cli-linux-arm64.tar.gz ./aot/ghul-cli-linux-arm64.tar.gz.sha256)
         fi
+        macos=()
+        if [ -f aot/ghul-cli-osx-arm64.tar.gz ]; then
+          macos=(./aot/ghul-cli-osx-arm64.tar.gz ./aot/ghul-cli-osx-arm64.tar.gz.sha256)
+        fi
         gh release create "${{ needs.version.outputs.tag }}" \
           ./nupkg/ghul.cli.${{ needs.version.outputs.package }}.nupkg \
           ./nupkg/ghul.repl.${{ needs.version.outputs.package }}.nupkg \
@@ -531,6 +670,7 @@ jobs:
           ./aot/ghul-cli-linux-x64.tar.gz \
           ./aot/ghul-cli-linux-x64.tar.gz.sha256 \
           "${arm64[@]}" \
+          "${macos[@]}" \
           ./aot/ghul-cli-install.sh \
           ./aot/ghul-cli-install.sh.sha256 \
           --title "${{ needs.version.outputs.tag }}" \
