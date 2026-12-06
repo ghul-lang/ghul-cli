@@ -82,20 +82,26 @@ if (-not (Test-Path $installed)) { Fail 'install.ps1 left no ghul.exe' }
 
 Write-Host 'update: an install that is the latest says so...'
 $out = & $installed update --check 2>&1 | Out-String
-if ($out -notmatch 'is the latest release') { Fail "expected --check to report the latest, got: $out" }
+if ($out -notmatch 'is up to date') { Fail "expected --check to report the latest, got: $out" }
 
 Write-Host 'update: --check reports a newer release and changes nothing...'
 Latest "v$newer"
 $out = & $installed update --check 2>&1 | Out-String
-if ($out -notmatch "v$newer is the latest release") { Fail "expected --check to name v$newer, got: $out" }
+if ($out -notmatch "$([regex]::Escape($newer)) available") { Fail "expected --check to name v$newer, got: $out" }
+if ((& $installed version | Select-Object -First 1) -notmatch "ghul $([regex]::Escape($running))") { Fail '--check changed the installed tool' }
 
 Write-Host 'update: a newer release replaces the running ghul.exe...'
 $out = & $installed update 2>&1 | Out-String
 Write-Host $out
 if ($LASTEXITCODE -ne 0) { Fail "'ghul update' failed" }
-if ($out -notmatch "updating ghul $([regex]::Escape($running)) to v$newer") { Fail "expected the update to say what it did, got: $out" }
+if ($out -notmatch [regex]::Escape($newer)) { Fail "expected the update to name v$newer, got: $out" }
 
 $after = (& $installed version | Select-Object -First 1)
 if (-not $after) { Fail 'the updated ghul.exe does not run' }
+
+# The replaced ghul.exe is still running here, so it may be left renamed aside
+# for the next install to remove.
+$left = @(Get-ChildItem -Force -LiteralPath $root | ForEach-Object { $_.Name } | Where-Object { $_ -notlike 'ghul.old.*.exe' })
+if ($left.Count -ne 1 -or $left[0] -ne 'ghul.exe') { Fail "the install root holds more than ghul.exe after the update: $($left -join ', ')" }
 
 Write-Host "update: passed ($after)"

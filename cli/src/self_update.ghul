@@ -29,6 +29,13 @@ namespace Ghul.Cli is
         EXECUTABLE: string static =>
             if System.OperatingSystem.is_windows() then "ghul.exe" else "ghul" fi
 
+        // Whether `name` is a file an install script leaves in the install
+        // root: the executable, or on Windows an earlier executable renamed
+        // aside while it was running, which the next install removes.
+        _installed_file(name: string) -> bool static =>
+            name =~ EXECUTABLE \/
+            (System.OperatingSystem.is_windows() /\ name.starts_with("ghul.old.") /\ name.ends_with(".exe"))
+
         /// The command that updates ghul-cli where it was installed as a
         /// .NET tool.
         TOOL_UPDATE_COMMAND: string static => "dotnet tool update -g ghul.cli"
@@ -66,7 +73,7 @@ namespace Ghul.Cli is
             fi
 
             for entry in Directory.get_file_system_entries(root) do
-                if Path.get_file_name(entry) !~ EXECUTABLE then
+                if !_installed_file(Path.get_file_name(entry)!) then
                     return ERROR("{root} holds more than the ghul executable, so it was not installed by an install script")
                 fi
             od
