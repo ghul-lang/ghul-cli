@@ -1,0 +1,57 @@
+name: Platform investigation
+
+# Investigation only, on this branch: Native AOT ghul on Windows and macOS,
+# run with no .NET and no Node on the PATH. Never merged.
+on:
+  push:
+    branches: [ghul-coder/platform-smoke]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+
+jobs:
+  investigate:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - os: windows-latest
+          rid: win-x64
+        - os: macos-latest
+          rid: osx-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: '10.0.x'
+
+    - name: Restore local tools
+      run: dotnet tool restore
+
+    - name: Update the local ghul.compiler to the latest published
+      run: dotnet tool update --local ghul.compiler
+
+    - name: Build the tool with Native AOT
+      shell: bash
+      run: dotnet publish cli/ghul-cli.ghulproj -c Release -r ${{ matrix.rid }} -p:PublishAot=true -o build
+
+    - name: Investigate (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      run: tests/investigate/platform.sh build/ghul-cli
+
+    - name: Investigate (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: ./tests/investigate/platform.ps1 build/ghul-cli.exe
