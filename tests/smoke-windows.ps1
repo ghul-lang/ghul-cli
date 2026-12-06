@@ -27,8 +27,17 @@ si
 '@
 
 Write-Host 'smoke: first run (install + compile)...'
-$out = (dotnet $cli $script world | Out-String).Trim()
+$installLog = Join-Path $scratch 'first-run.err'
+$out = (dotnet $cli $script world 2> $installLog | Out-String).Trim()
 Check $out 'hello, world' 'first run output'
+
+# With .NET on Windows, as everywhere without an llvm-built compiler, the
+# built-in choice is the wasm-built compiler.
+$installed = Get-Content -Raw -LiteralPath $installLog
+if ($installed -notmatch [regex]::Escape('ghul.compiler (wasm)')) {
+    Write-Error "smoke: expected the first run to install the wasm-built compiler, got: $installed"
+    exit 1
+}
 
 Write-Host 'smoke: second run (cache hit)...'
 $out = (dotnet $cli $script again | Out-String).Trim()
