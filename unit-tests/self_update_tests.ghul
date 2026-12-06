@@ -56,6 +56,14 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        archive_name__is_a_zip_for_windows_and_a_tarball_elsewhere() is
+            assert SELF_UPDATE.archive_name("win-x64") =~ "ghul-cli-win-x64.zip"
+            assert SELF_UPDATE.archive_name("win-arm64") =~ "ghul-cli-win-arm64.zip"
+            assert SELF_UPDATE.archive_name("osx-arm64") =~ "ghul-cli-osx-arm64.tar.gz"
+            assert SELF_UPDATE.archive_name("linux-x64") =~ "ghul-cli-linux-x64.tar.gz"
+        si
+
+        @Test()
         matches_checksum__accepts_sha256sum_output_in_either_case() is
             let content = _bytes("echo hello\n")
             let line = _sha256_line(content, "ghul-cli-install.sh")
