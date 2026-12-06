@@ -134,6 +134,19 @@ grep -q "installing v$running, the newest release built for $rid" "$scratch/fall
     || fail "expected install.sh to say it installs v$running, got: $(cat "$scratch/fallback.out")"
 "$scratch/fallback/ghul" version | grep -q "ghul $running" || fail "the fallback install is not ghul $running"
 
+echo "update: install.sh finds the latest release from its page when the API refuses..." >&2
+latest "v$running"
+mkdir -p "$mirror/page/releases/tag"
+touch "$mirror/page/releases/tag/v$running"
+GHUL_CLI_API="file://$scratch/refused" GHUL_CLI_LATEST="file://$mirror/page/releases/tag/v$running" \
+    sh "$repo_root/install.sh" --dir "$scratch/no-api" > "$scratch/no-api.out" 2>&1 || {
+    cat "$scratch/no-api.out" >&2
+    fail "install.sh could not install with the API refusing"
+}
+grep -q "reading the latest release from its page" "$scratch/no-api.out" \
+    || fail "expected install.sh to say it read the release page, got: $(cat "$scratch/no-api.out")"
+"$scratch/no-api/ghul" version | grep -q "ghul $running" || fail "the install made without the API is not ghul $running"
+
 latest "v$newer"
 
 echo "update: --check reports a newer release and changes nothing..." >&2

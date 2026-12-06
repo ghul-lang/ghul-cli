@@ -62,19 +62,31 @@ highest installed is the one used.
 
 ### without .NET
 
+On Linux and macOS:
+
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ghul-lang/ghul-cli/main/install.sh | sh
 ```
 
+On Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/ghul-lang/ghul-cli/main/install.ps1 | iex
+```
+
 This installs `ghul` as a native executable, built with .NET Native AOT, which
-needs nothing installed but the C library: no .NET runtime and no SDK. It is
-built for Linux on x64 and on arm64, a Raspberry Pi 4 or 5 among them. The
+needs no .NET runtime and no SDK. It is built for Linux on x64 and on arm64, a
+Raspberry Pi 4 or 5 among them, for macOS on Apple silicon, and for Windows on
+x64 and on arm64. The
 archive holds the tool alone, so the compiler is never out of date with it:
 the first build fetches one into the compiler cache above: the compiler
 built for llvm by default on Linux, and the wasm-built compiler under Node
-elsewhere. The tool goes into `~/.local/opt/ghul`, linked
-from `~/.local/bin/ghul`. `sh install.sh --help` lists the options, and
-`--dry-run` reports what it would do.
+elsewhere. On Linux and macOS the tool goes into `~/.local/opt/ghul`, linked
+from `~/.local/bin/ghul`; on Windows it goes into `%LOCALAPPDATA%\ghul`, which
+is added to the user's `PATH`. `sh install.sh --help` and `install.ps1 --help`
+list the options, and `--dry-run` reports what either would do. Each finds the
+latest release through the GitHub API, and where the API refuses, as it can for
+an address that has made too many requests, through the release page instead.
 
 `ghul update` updates it in place.
 
@@ -92,9 +104,9 @@ needs no Node to run. Elsewhere it is the wasm-built one, run by Node: a
 single archive every release publishes for every platform. The Node it runs
 under is the one on `PATH`, or the one `ghul install node` brought in.
 
-Which machines that covers follows from the builds that exist. `ghul` is a
-.NET tool except as its Linux x64 native archive, so a machine with no .NET at
-all is Linux x64 or arm64. `ghul` builds for wasm, for llvm on Linux x64 and
+Which machines that covers follows from the builds that exist. A machine with
+no .NET at all is one the native archive is built for: Linux on x64 or arm64,
+macOS on Apple silicon, or Windows on x64 or arm64. `ghul` builds for wasm, for llvm on Linux x64 and
 arm64, and for dotnet where .NET is installed (see "builds for .NET").
 
 A script, `ghul script.ghul`, a `#!/usr/bin/env ghul` script or one read from
@@ -216,8 +228,9 @@ archive, where its arm64 build did not succeed: there `ghul update` says so and
 keeps the installed `ghul`, and `install.sh` installs the newest release that
 has one. `GHUL_CLI_API` and `GHUL_CLI_RELEASES` name a mirror, as they do for
 `install.sh`, and `GHUL_CLI_RELEASES_INDEX` names the list of recent releases
-`install.sh` looks through. Everything `ghul` says about its own work begins
-`ghul: `.
+`install.sh` looks through. `GHUL_CLI_LATEST` names the page that redirects to
+the latest release, read where the API refuses. Everything `ghul` says about
+its own work begins `ghul: `.
 
 A `-` in place of the script reads the source from standard input. This
 works for running and for compiling:

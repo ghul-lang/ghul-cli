@@ -80,6 +80,22 @@ if ($LASTEXITCODE -ne 0) { Write-Host $out; Fail 'install.ps1 could not install 
 $installed = Join-Path $root 'ghul.exe'
 if (-not (Test-Path $installed)) { Fail 'install.ps1 left no ghul.exe' }
 
+Write-Host 'update: install.ps1 finds the latest release from its page when the API refuses...'
+$page = Join-Path $mirror "page\releases\tag\v$running"
+New-Item -ItemType Directory -Path (Split-Path -Parent $page) -Force | Out-Null
+Set-Content -Path $page -Value ''
+$noApi = Join-Path $scratch 'no-api'
+$savedApi = $env:GHUL_CLI_API
+$env:GHUL_CLI_API = 'file:///' + ((Join-Path $scratch 'refused') -replace '\\', '/')
+$env:GHUL_CLI_LATEST = 'file:///' + ($page -replace '\\', '/')
+$out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repoRoot 'install.ps1') --dir $noApi --no-node 2>&1 | Out-String
+$code = $LASTEXITCODE
+$env:GHUL_CLI_API = $savedApi
+Remove-Item Env:GHUL_CLI_LATEST
+if ($code -ne 0) { Write-Host $out; Fail 'install.ps1 could not install with the API refusing' }
+if ($out -notmatch 'reading the latest release from its page') { Fail "expected install.ps1 to say it read the release page, got: $out" }
+if ((& (Join-Path $noApi 'ghul.exe') version | Select-Object -First 1) -notmatch "ghul $([regex]::Escape($running))") { Fail "the install made without the API is not ghul $running" }
+
 Write-Host 'update: an install that is the latest says so...'
 $out = & $installed update --check 2>&1 | Out-String
 if ($out -notmatch 'is up to date') { Fail "expected --check to report the latest, got: $out" }
