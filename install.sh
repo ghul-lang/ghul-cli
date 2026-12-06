@@ -148,9 +148,12 @@ esac
 if command -v curl >/dev/null 2>&1; then
     fetch() { curl -fsSL "$1" -o "$2"; }
     fetch_to_stdout() { curl -fsSL "$1"; }
+    # The URL a request ends at once redirects are followed.
+    final_url() { curl -fsSLI -o /dev/null -w '%{url_effective}' "$1"; }
 elif command -v wget >/dev/null 2>&1; then
     fetch() { wget -qO "$2" "$1"; }
     fetch_to_stdout() { wget -qO- "$1"; }
+    final_url() { wget -q --spider -S "$1" 2>&1 | sed -n 's/^ *[Ll]ocation: *//p' | tail -n 1; }
 else
     fail "neither curl nor wget was found; one of them is needed to download ghul-cli"
 fi
@@ -173,15 +176,28 @@ api="${GHUL_CLI_API:-https://api.github.com/repos/${REPOSITORY}}"
 # The recent releases, newest first, to find one built for this platform where
 # the latest is not.
 releases_index="${GHUL_CLI_RELEASES_INDEX:-${api}/releases?per_page=30}"
+# The page GitHub redirects to the latest release's own page, whose last path
+# segment is its tag. Reading it takes no API call, so it still answers where
+# the API refuses an address that has used up its unauthenticated allowance.
+latest_page="${GHUL_CLI_LATEST:-https://github.com/${REPOSITORY}/releases/latest}"
 
 if [ "${version}" = "latest" ]; then
     say "looking up the latest ${REPOSITORY} release..."
     # The tag, read out of the release rather than parsed out of a header.
-    body="$(fetch_to_stdout "${api}/releases/latest")" || fail "the latest release could not be read"
+    body="$(fetch_to_stdout "${api}/releases/latest" 2>/dev/null)" || body=""
     # Split on the double quotes rather than matching them inside a quoted
     # string: a " inside "..." ends it, so a sed script written that way
     # unbalances the quoting.
-    version=$(printf '%s' "${body}" | grep '"tag_name"' | head -n 1 | cut -d'"' -f4)
+    version=$(printf '%s' "${body}" | grep '"tag_name"' | head -n 1 | cut -d'"' -f4) || version=""
+
+    if [ -z "${version}" ]; then
+        say "the GitHub API did not answer; reading the latest release from its page instead..."
+        page="$(final_url "${latest_page}" 2>/dev/null)" || page=""
+
+        case "${page}" in
+            */releases/tag/?*) version="${page##*/}" ;;
+        esac
+    fi
 
     if [ -z "${version}" ]; then
         fail "the latest release of ${REPOSITORY} could not be read"

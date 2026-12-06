@@ -101,6 +101,11 @@ switch ($architecture) {
 $downloads = if ($env:GHUL_CLI_RELEASES) { $env:GHUL_CLI_RELEASES } else { "https://github.com/$repository/releases/download" }
 $api = if ($env:GHUL_CLI_API) { $env:GHUL_CLI_API } else { "https://api.github.com/repos/$repository" }
 
+# The page GitHub redirects to the latest release's own page, whose last path
+# segment is its tag. Reading it takes no API call, so it still answers where
+# the API refuses an address that has used up its unauthenticated allowance.
+$latestPage = if ($env:GHUL_CLI_LATEST) { $env:GHUL_CLI_LATEST } else { "https://github.com/$repository/releases/latest" }
+
 function Fetch([string] $url, [string] $destination) {
     if ($url.StartsWith('file://')) {
         $path = ([System.Uri] $url).LocalPath
@@ -112,6 +117,27 @@ function Fetch([string] $url, [string] $destination) {
     }
 
     Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $destination -Headers @{ 'User-Agent' = 'ghul-cli-install' }
+}
+
+# The URL a request for `$url` ends at once redirects are followed. A file://
+# URL ends where it is, if it exists.
+function FinalUrl([string] $url) {
+    if ($url.StartsWith('file://')) {
+        if (-not (Test-Path ([System.Uri] $url).LocalPath)) { throw "$url does not exist" }
+
+        return $url
+    }
+
+    $request = [System.Net.HttpWebRequest]::Create($url)
+    $request.Method = 'HEAD'
+    $request.UserAgent = 'ghul-cli-install'
+    $response = $request.GetResponse()
+
+    try {
+        return $response.ResponseUri.AbsoluteUri
+    } finally {
+        $response.Close()
+    }
 }
 
 function FetchText([string] $url) {
@@ -134,7 +160,19 @@ if ($version -eq 'latest') {
         $body = FetchText "$api/releases/latest"
         $version = ($body | ConvertFrom-Json).tag_name
     } catch {
-        Fail 'the latest release could not be read'
+        $version = $null
+    }
+
+    if (-not $version) {
+        Say 'the GitHub API did not answer; reading the latest release from its page instead...'
+
+        try {
+            $page = FinalUrl $latestPage
+
+            if ($page -match '/releases/tag/([^/?#]+)$') { $version = $Matches[1] }
+        } catch {
+            $version = $null
+        }
     }
 
     if (-not $version) { Fail "the latest release of $repository could not be read" }
