@@ -104,7 +104,7 @@ namespace Ghul.Project is
         /// The source of the entry a test build runs: it finds the tests
         /// through reflection and runs them with the arguments it is given.
         entry_source: string static =>
-            "namespace Ghul.Test.Generated is\n"
+            "namespace GhulTestEntry is\n"
             "    {ENTRY}(arguments: string[]) -> int => Testing.RUNNER.run(Testing.DISCOVERY.tests(), arguments)\n"
             "si\n"
 

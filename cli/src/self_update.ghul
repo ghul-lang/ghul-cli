@@ -20,8 +20,21 @@ namespace Ghul.Cli is
     class SELF_UPDATE(api: string, releases: string) is
         REPOSITORY: string static => "ghul-lang/ghul-cli"
 
-        /// The name the install script is published under in a release.
-        INSTALL_SCRIPT: string static => "ghul-cli-install.sh"
+        /// The name the install script is published under in a release: a
+        /// shell script, or a PowerShell script on Windows.
+        INSTALL_SCRIPT: string static =>
+            if System.OperatingSystem.is_windows() then "ghul-cli-install.ps1" else "ghul-cli-install.sh" fi
+
+        /// The name of the executable the install scripts install.
+        EXECUTABLE: string static =>
+            if System.OperatingSystem.is_windows() then "ghul.exe" else "ghul" fi
+
+        // Whether `name` is a file an install script leaves in the install
+        // root: the executable, or on Windows an earlier executable renamed
+        // aside while it was running, which the next install removes.
+        _installed_file(name: string) -> bool static =>
+            name =~ EXECUTABLE \/
+            (System.OperatingSystem.is_windows() /\ name.starts_with("ghul.old.") /\ name.ends_with(".exe"))
 
         /// The command that updates ghul-cli where it was installed as a
         /// .NET tool.
@@ -55,13 +68,13 @@ namespace Ghul.Cli is
             let resolved = _resolve_link(executable)
             let root = Path.get_directory_name(resolved)
 
-            if !root? \/ Path.get_file_name(resolved) !~ "ghul" then
-                return ERROR("{resolved} was not installed by install.sh")
+            if !root? \/ Path.get_file_name(resolved) !~ EXECUTABLE then
+                return ERROR("{resolved} was not installed by an install script")
             fi
 
             for entry in Directory.get_file_system_entries(root) do
-                if Path.get_file_name(entry) !~ "ghul" then
-                    return ERROR("{root} holds more than the ghul executable, so it was not installed by install.sh")
+                if !_installed_file(Path.get_file_name(entry)!) then
+                    return ERROR("{root} holds more than the ghul executable, so it was not installed by an install script")
                 fi
             od
 
@@ -153,14 +166,21 @@ namespace Ghul.Cli is
             return ERROR("{url} named no release")
         si
 
+        /// The name a release publishes the archive for `rid` under: a .zip
+        /// for Windows, a .tar.gz everywhere else.
+        ///
+        /// - rid: the runtime identifier the archive is built for
+        archive_name(rid: string) -> string static =>
+            if rid.starts_with("win-") then "ghul-cli-{rid}.zip" else "ghul-cli-{rid}.tar.gz" fi
+
         /// Whether the release `tag` carries the archive built for `rid`.
-        /// A release can come without the arm64 one, where its arm64 build
-        /// did not succeed.
+        /// A release can come without one, where that platform's build did
+        /// not succeed.
         ///
         /// - tag: the release
         /// - rid: the runtime identifier the archive is named by
         has_archive(tag: string, rid: string) -> bool =>
-            fetch("{releases}/{tag}/ghul-cli-{rid}.tar.gz.sha256")?
+            fetch("{releases}/{tag}/{archive_name(rid)}.sha256")?
 
         /// The install script published with `tag`, checked against its
         /// published SHA-256, or the reason it could not be had. A script

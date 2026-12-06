@@ -315,6 +315,8 @@ jobs:
         cp install.sh ghul-cli-install.sh
         sha256sum ghul-cli-linux-x64.tar.gz >ghul-cli-linux-x64.tar.gz.sha256
         sha256sum ghul-cli-install.sh >ghul-cli-install.sh.sha256
+        cp install.ps1 ghul-cli-install.ps1
+        sha256sum ghul-cli-install.ps1 >ghul-cli-install.ps1.sha256
 
     - uses: actions/upload-artifact@v7
       with:
@@ -324,6 +326,8 @@ jobs:
           ghul-cli-linux-x64.tar.gz.sha256
           ghul-cli-install.sh
           ghul-cli-install.sh.sha256
+          ghul-cli-install.ps1
+          ghul-cli-install.ps1.sha256
 
   # The same tool for Linux on arm64, a Raspberry Pi among them, built on a
   # native arm64 runner so that the build and the smoke test below both run
@@ -591,10 +595,104 @@ jobs:
           ghul-cli-osx-arm64.tar.gz
           ghul-cli-osx-arm64.tar.gz.sha256
 
-  # Waits for the arm64 and macOS archives but does not need them: a release
-  # goes out with whatever those jobs produced.
+  # The same tool for Windows on x64 and on arm64, each built on a Windows
+  # runner of its architecture because Native AOT builds on the platform it
+  # is for. The archive holds ghul.exe alone: ghul fetches the wasm-built
+  # compiler and runs it under Node. As with arm64 and macOS, the job may fail
+  # without failing the run, and the release then goes out without the
+  # archive. Like the macOS job, it also runs for a pull request from a branch
+  # whose name holds `platform-archive`.
+  aot_release_archive_windows:
+    name: Build the Native AOT archive for ${{ matrix.rid }}
+    needs: [version]
+    runs-on: ${{ matrix.runner }}
+
+    continue-on-error: true
+
+    timeout-minutes: 30
+
+    if: ${{ github.event_name != 'pull_request' || contains(github.head_ref, 'platform-archive') }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - rid: win-x64
+          runner: windows-latest
+        - rid: win-arm64
+          runner: windows-11-arm
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Set up .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: '10.0.x'
+
+    - name: Restore local tools
+      run: dotnet tool restore
+
+    - name: Build the tool with Native AOT
+      shell: pwsh
+      run: |
+        dotnet publish cli/ghul-cli.ghulproj -c Release -r ${{ matrix.rid }} `
+          -p:PublishAot=true `
+          -p:Version=${{ needs.version.outputs.package }} `
+          -o build
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+        Move-Item build/ghul-cli.exe build/ghul.exe
+        Remove-Item -Force -ErrorAction SilentlyContinue build/ghul-cli.pdb, build/ghul.pdb
+
+    - name: Check the tool reports this release's version
+      shell: pwsh
+      run: |
+        $reported = (& build/ghul.exe --version 2>&1 | Select-Object -First 1)
+        Write-Host $reported
+
+        if ("$reported" -notmatch [regex]::Escape('${{ needs.version.outputs.package }}')) {
+          [Console]::Error.WriteLine("the tool reports '$reported'; expected version ${{ needs.version.outputs.package }}")
+          exit 1
+        }
+
+    - name: Check the archive is self-contained
+      shell: pwsh
+      run: |
+        $files = @(Get-ChildItem -Recurse -File build | ForEach-Object { $_.Name })
+
+        if ($files.Count -ne 1 -or $files[0] -ne 'ghul.exe') {
+          [Console]::Error.WriteLine("the payload is not the tool alone: $($files -join ', ')")
+          exit 1
+        }
+
+    - name: Test ghul update
+      shell: pwsh
+      run: ./tests/update.ps1 -Executable (Resolve-Path build/ghul.exe) -Rid ${{ matrix.rid }}
+
+    # What a Windows user does first, with no .NET and no Node.js on the PATH.
+    - name: Make, run and test a project with the tool
+      shell: pwsh
+      run: ./tests/smoke-windows-native.ps1 -Executable (Resolve-Path build/ghul.exe)
+
+    - name: Pack the archive
+      shell: pwsh
+      run: |
+        Compress-Archive -Path build/ghul.exe -DestinationPath ghul-cli-${{ matrix.rid }}.zip
+        $hash = (Get-FileHash -Algorithm SHA256 ghul-cli-${{ matrix.rid }}.zip).Hash.ToLowerInvariant()
+        Set-Content -NoNewline -Path ghul-cli-${{ matrix.rid }}.zip.sha256 -Value "$hash  ghul-cli-${{ matrix.rid }}.zip`n"
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: aot-archive-${{ matrix.rid }}
+        path: |
+          ghul-cli-${{ matrix.rid }}.zip
+          ghul-cli-${{ matrix.rid }}.zip.sha256
+
+  # Waits for the arm64, macOS and Windows archives but does not need them: a
+  # release goes out with whatever those jobs produced.
   create_release:
-    needs: [version, publish_package, aot_release_archive, aot_release_archive_arm64, aot_release_archive_macos]
+    needs: [version, publish_package, aot_release_archive, aot_release_archive_arm64, aot_release_archive_macos, aot_release_archive_windows]
     name: Create release
     runs-on: ubuntu-latest
 
@@ -637,6 +735,15 @@ jobs:
         name: aot-archive-osx-arm64
         path: aot
 
+    # Each absent where its Windows job did not succeed.
+    - name: Download the Native AOT archives for Windows
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        pattern: aot-archive-win-*
+        path: aot
+        merge-multiple: true
+
     - name: Create changelog
       run: |
         git log -1 --format="%s%n%n%b%n%n" >changelog.txt
@@ -648,6 +755,12 @@ jobs:
           echo "::warning::this release has no Native AOT archive for osx-arm64"
           printf '%s\n\n' "This release has no ghul-cli archive for osx-arm64: its macOS build did not succeed. install.sh installs the newest release that has one." >>changelog.txt
         fi
+        for rid in win-x64 win-arm64; do
+          if [ ! -f "aot/ghul-cli-$rid.zip" ]; then
+            echo "::warning::this release has no Native AOT archive for $rid"
+            printf '%s\n\n' "This release has no ghul-cli archive for $rid: its Windows build did not succeed. install.ps1 installs the newest release that has one." >>changelog.txt
+          fi
+        done
 
     - name: Create a release
       env:
@@ -661,6 +774,12 @@ jobs:
         if [ -f aot/ghul-cli-osx-arm64.tar.gz ]; then
           macos=(./aot/ghul-cli-osx-arm64.tar.gz ./aot/ghul-cli-osx-arm64.tar.gz.sha256)
         fi
+        windows=()
+        for rid in win-x64 win-arm64; do
+          if [ -f "aot/ghul-cli-$rid.zip" ]; then
+            windows+=("./aot/ghul-cli-$rid.zip" "./aot/ghul-cli-$rid.zip.sha256")
+          fi
+        done
         gh release create "${{ needs.version.outputs.tag }}" \
           ./nupkg/ghul.cli.${{ needs.version.outputs.package }}.nupkg \
           ./nupkg/ghul.repl.${{ needs.version.outputs.package }}.nupkg \
@@ -671,8 +790,11 @@ jobs:
           ./aot/ghul-cli-linux-x64.tar.gz.sha256 \
           "${arm64[@]}" \
           "${macos[@]}" \
+          "${windows[@]}" \
           ./aot/ghul-cli-install.sh \
           ./aot/ghul-cli-install.sh.sha256 \
+          ./aot/ghul-cli-install.ps1 \
+          ./aot/ghul-cli-install.ps1.sha256 \
           --title "${{ needs.version.outputs.tag }}" \
           --notes-file changelog.txt
 
