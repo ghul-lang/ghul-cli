@@ -87,7 +87,7 @@ Step 'test wasm (ghul-testing source library)' @('test', '--target', 'wasm') $pr
 Write-Host '::group::dotnet target, with .NET on the PATH'
 $dn = Join-Path $scratch 'dn'
 New-Item -ItemType Directory -Path $dn | Out-Null
-Step 'dotnet: new' @('new', 'dn') $dn $false | Out-Null
+Step 'dotnet: new' @('new', 'dn', '--target', 'dotnet') $dn $false | Out-Null
 Step 'dotnet: run' @('run', '--target', 'dotnet') (Join-Path $dn 'dn') $false | Out-Null
 Write-Host '::endgroup::'
 

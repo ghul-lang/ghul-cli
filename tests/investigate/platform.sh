@@ -8,7 +8,9 @@ set -uo pipefail
 
 binary="${1:?usage: platform.sh <ghul binary>}"
 
-home="$(mktemp -d)"
+# A home with no symlink in its path: under /var/folders, which is
+# /private/var/folders, the loader's main-module check fails.
+home="$HOME/ghul-inv-home-$$"
 mkdir -p "$home/bin"
 cp "$binary" "$home/bin/ghul"
 chmod +x "$home/bin/ghul"
@@ -65,11 +67,10 @@ project_in() {
 
 echo "pwd -P of mktemp: $(cd "$(mktemp -d)" && pwd -P)"
 project_in "$(mktemp -d)/p" "var-folders"
-project_in "/tmp/ghul-inv-$$" "slash-tmp"
 project_in "$HOME/ghul-inv-$$" "home"
 
 echo "::group::dotnet target, with .NET on the PATH"
-cd "$(mktemp -d)" && env HOME="$home" PATH="$home/bin:$PATH" ghul new dn && cd dn && \
+cd "$(mktemp -d)" && env HOME="$home" PATH="$home/bin:$PATH" ghul new dn --target dotnet && cd dn && \
     env HOME="$home" PATH="$home/bin:$PATH" ghul run --target dotnet; echo "dotnet run exit $?"
 echo "::endgroup::"
 
