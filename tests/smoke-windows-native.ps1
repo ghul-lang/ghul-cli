@@ -4,13 +4,15 @@
 # fresh profile with a PATH of Windows, Git and the tool's own directory.
 #
 #   tests/smoke-windows-native.ps1 -Executable <path to ghul.exe>
-#   tests/smoke-windows-native.ps1 -Installer <path to install.ps1>
+#   tests/smoke-windows-native.ps1 -Installer <path to install.ps1> [-Version <tag>]
 #
 # With -Installer, install.ps1 is run in the same fresh profile and installs
-# the published release, which is then used.
+# the published release, the latest or the one -Version names, which is then
+# used.
 param(
     [string] $Executable,
-    [string] $Installer
+    [string] $Installer,
+    [string] $Version
 )
 
 $ErrorActionPreference = 'Stop'
@@ -91,7 +93,10 @@ foreach ($hidden in 'dotnet', 'node') {
 }
 
 if ($Installer) {
-    Step 'install the published release' (Join-Path $powershell 'powershell.exe') @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Resolve-Path $Installer).Path) $work | Out-Null
+    $installArguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Resolve-Path $Installer).Path)
+    if ($Version) { $installArguments += @('--version', $Version) }
+
+    Step 'install the published release' (Join-Path $powershell 'powershell.exe') $installArguments $work | Out-Null
 } else {
     New-Item -ItemType Directory -Path $tool -Force | Out-Null
     Copy-Item -LiteralPath $Executable -Destination (Join-Path $tool 'ghul.exe')

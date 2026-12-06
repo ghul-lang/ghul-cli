@@ -23,11 +23,25 @@ jobs:
     steps:
     - uses: actions/checkout@v7
 
+    # The release is looked up here, with the workflow's token: an unauthenticated
+    # API request from a shared runner is often refused for the rate limit, which
+    # no user installing from their own machine meets.
+    - name: Find the newest release with a macOS archive
+      id: release
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        tag=$(gh api "repos/${{ github.repository }}/releases?per_page=30" --jq '[.[] | select(any(.assets[]; .name == "ghul-cli-osx-arm64.tar.gz"))][0].tag_name')
+        [ -n "${tag}" ] && [ "${tag}" != null ] || { echo "no recent release has a macOS archive" >&2; exit 1; }
+        echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
     # The home is under /var/folders, which is a symlink to
     # /private/var/folders, as a user's temporary directory is. The PATH holds
     # neither the runner's .NET nor its Node, so install.sh fetches a private
     # Node and ghul uses it.
-    - name: Install the latest release and make and run a project with it
+    - name: Install that release and make and run a project with it
       shell: bash
       run: |
         set -euo pipefail
@@ -37,7 +51,7 @@ jobs:
 
         clean() { env -i HOME="${home}" PATH="${home}/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin" "$@"; }
 
-        clean sh ./install.sh
+        clean sh ./install.sh --version "${{ steps.release.outputs.tag }}"
 
         ghul="${home}/.local/bin/ghul"
         clean "${ghul}" --version
@@ -71,8 +85,19 @@ jobs:
     steps:
     - uses: actions/checkout@v7
 
+    - name: Find the newest release with this platform's archive
+      id: release
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        tag=$(gh api "repos/${{ github.repository }}/releases?per_page=30" --jq '[.[] | select(any(.assets[]; .name == "ghul-cli-${{ matrix.rid }}.zip"))][0].tag_name')
+        [ -n "${tag}" ] && [ "${tag}" != null ] || { echo "no recent release has a ${{ matrix.rid }} archive" >&2; exit 1; }
+        echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
     # install.ps1 runs in a fresh profile whose PATH holds neither the
     # runner's .NET nor its Node; ghul then fetches its own Node.
-    - name: Install the latest release and make, run and test a project with it
+    - name: Install that release and make, run and test a project with it
       shell: pwsh
-      run: ./tests/smoke-windows-native.ps1 -Installer install.ps1
+      run: ./tests/smoke-windows-native.ps1 -Installer install.ps1 -Version ${{ steps.release.outputs.tag }}
