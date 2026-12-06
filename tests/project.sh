@@ -358,10 +358,11 @@ grep -q '"ghul-llvm": ">=' "$scratch/scaffolded/ghul-project.json" || fail "ghul
 out="$(cd "$scratch/scaffolded" && dotnet "$cli" run --target wasm 2>/dev/null)" || fail "ghul run of a new project failed on wasm"
 check "$out" "hello" "new project output on wasm"
 
-echo "project: ghul test runs a new project's first test on wasm..." >&2
+echo "project: ghul test runs a new project's first test on wasm, with no warning..." >&2
 grep -q '"ghul-testing": { "git": "https://github.com/ghul-lang/ghul-testing", "version": ">=' "$scratch/scaffolded/ghul-project.json" || fail "ghul new wrote no test section naming ghul-testing: $(cat "$scratch/scaffolded/ghul-project.json")"
-out="$(cd "$scratch/scaffolded" && dotnet "$cli" test --target wasm 2>/dev/null)" || fail "ghul test of a new project failed on wasm: $out"
+out="$(cd "$scratch/scaffolded" && dotnet "$cli" test --target wasm 2>"$scratch/test-errors")" || fail "ghul test of a new project failed on wasm: $out $(cat "$scratch/test-errors")"
 [[ "$out" == *"ok 1 - Tests.ExampleTests.adds"* ]] || fail "ghul test did not run the first test: $out"
+! grep -q "warn:" "$scratch/test-errors" || fail "ghul test of a new project printed a warning: $(cat "$scratch/test-errors")"
 cat >> "$scratch/scaffolded/tests/example_tests.ghul" <<'GHUL'
 
 namespace Tests.More is
