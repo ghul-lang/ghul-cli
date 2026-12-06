@@ -882,14 +882,23 @@ namespace Ghul.Cli is
             return 1
         fi
 
-        let script_path = Path.join([Path.get_temp_path(), "ghul-cli-install-{System.Environment.process_id}-{System.Guid.new_guid().to_string("N")}.sh"])
+        let windows = System.OperatingSystem.is_windows()
+        let extension = if windows then "ps1" else "sh" fi
+        let script_path = Path.join([Path.get_temp_path(), "ghul-cli-install-{System.Environment.process_id}-{System.Guid.new_guid().to_string("N")}.{extension}"])
 
         try
             File.write_all_bytes(script_path, script!)
 
             let work = LOG.begin("updating ghul {LOG.version(running)} to {LOG.version(tag)}")
 
-            let start = System.Diagnostics.ProcessStartInfo("sh")
+            let start = System.Diagnostics.ProcessStartInfo(if windows then "powershell.exe" else "sh" fi)
+
+            if windows then
+                start.argument_list.add("-NoProfile")
+                start.argument_list.add("-ExecutionPolicy")
+                start.argument_list.add("Bypass")
+                start.argument_list.add("-File")
+            fi
 
             start.argument_list.add(script_path)
             start.argument_list.add("--version")
@@ -906,7 +915,7 @@ namespace Ghul.Cli is
             let process = Ghul.Project.PROCESS_START.start(start)
 
             if !process? then
-                work.finish("ghul not updated: sh could not be started")
+                work.finish("ghul not updated: {start.file_name} could not be started")
                 return 1
             fi
 
