@@ -35,10 +35,10 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        windows_with_dotnet__keeps_the_managed_compiler() is
-            assert _order("win-x64", true, true, false, null) =~ "MANAGED"
-            assert _order("win-arm64", true, false, false, null) =~ "MANAGED"
-            assert _order("win-x64", true, true, false, CompilerHost.WASM) =~ "WASM"
+        windows_with_dotnet__uses_the_wasm_built_compiler__and_the_managed_one_only_where_it_is_named() is
+            assert _order("win-x64", true, true, false, null) =~ "WASM"
+            assert _order("win-arm64", true, false, false, null) =~ "WASM"
+            assert _order("win-x64", true, true, false, CompilerHost.DOTNET) =~ "MANAGED"
         si
 
         @Test()
