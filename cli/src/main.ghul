@@ -893,7 +893,11 @@ namespace Ghul.Cli is
 
             let start = System.Diagnostics.ProcessStartInfo(if windows then "powershell.exe" else "sh" fi)
 
+            // Windows PowerShell started from PowerShell 7 inherits 7's module
+            // path and then cannot load its own modules, Get-FileHash among
+            // them; without the variable it uses its own.
             if windows then
+                start.environment.remove("PSModulePath")
                 start.argument_list.add("-NoProfile")
                 start.argument_list.add("-ExecutionPolicy")
                 start.argument_list.add("Bypass")
