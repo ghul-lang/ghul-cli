@@ -134,11 +134,12 @@ esac
 
 rid="${os_name}-${arch_name}"
 
-# An archive is published for Linux on x64 and on arm64. The arm64 one carries
-# the tool alone: ghul fetches its compiler, the llvm-built one, when it first
-# builds.
+# An archive is published for Linux on x64 and arm64, and for macOS on arm64.
+# The arm64 ones carry the tool alone: ghul fetches its compiler when it first
+# builds, the llvm-built one on Linux and the wasm-built one, run under Node,
+# on macOS.
 case "${rid}" in
-    linux-x64 | linux-arm64) ;;
+    linux-x64 | linux-arm64 | osx-arm64) ;;
     *) fail "ghul-cli is not built for ${rid}; install the .NET SDK and run 'dotnet tool install -g ghul.cli' instead" ;;
 esac
 

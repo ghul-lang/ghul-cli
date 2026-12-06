@@ -24,10 +24,16 @@ fail() {
     exit 1
 }
 
-case "$(uname -m)" in
-    aarch64 | arm64) rid="linux-arm64" ;;
+case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64) rid="osx-arm64" ;;
+    Linux-aarch64 | Linux-arm64) rid="linux-arm64" ;;
     *) rid="linux-x64" ;;
 esac
+
+# macOS has shasum where Linux has sha256sum.
+sha256() {
+    if command -v sha256sum > /dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi
+}
 
 running="$("$aot" version | head -n 1 | cut -d' ' -f2)"
 running="${running%%+*}"
@@ -61,8 +67,8 @@ release() {
 
     (
         cd "$release_dir"
-        sha256sum "ghul-cli-$rid.tar.gz" > "ghul-cli-$rid.tar.gz.sha256"
-        sha256sum ghul-cli-install.sh > ghul-cli-install.sh.sha256
+        sha256 "ghul-cli-$rid.tar.gz" > "ghul-cli-$rid.tar.gz.sha256"
+        sha256 ghul-cli-install.sh > ghul-cli-install.sh.sha256
     )
 }
 
@@ -107,7 +113,7 @@ grep -q "update takes no version" <<< "$out" || fail "expected --version to be r
 lacking="98.0.0"
 mkdir -p "$mirror/download/v$lacking"
 cp "$repo_root/install.sh" "$mirror/download/v$lacking/ghul-cli-install.sh"
-(cd "$mirror/download/v$lacking" && sha256sum ghul-cli-install.sh > ghul-cli-install.sh.sha256)
+(cd "$mirror/download/v$lacking" && sha256 ghul-cli-install.sh > ghul-cli-install.sh.sha256)
 
 latest "v$lacking"
 
