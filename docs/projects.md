@@ -1,0 +1,398 @@
+# projects
+
+A directory that holds a `ghul-project.json` file is a project. The file is
+the project's manifest. It gives the project's name, says whether the
+project is a program or a library, and lists the targets it builds for and
+where its sources are:
+
+```json
+{
+    "name": "greeter",
+    "kind": "program",
+    "version": "0.1.0",
+    "targets": ["wasm", "llvm"],
+    "sources": ["src/**/*.ghul"],
+    "requires": { "compiler": ">=71.12.0" },
+    "dependencies": { "ghul-runtime": { "version": ">=38.12.0" } },
+    "language": { "underscore-access": "private", "default-use": ["Collections"] },
+    "diagnostics": { "suppress": ["redundant-semicolon"], "warn-as-error": ["cast-may-throw"] },
+    "wasm": { "engine": "node" },
+    "llvm": { "optimise": 3, "requires": { "ghul-llvm": ">=1.9.0" } }
+}
+```
+
+## manifest keys
+
+Only `name` is required. The other keys are:
+
+- `version`: the version the program is built as. The program can read it
+  as `Ghul.ENVIRONMENT.program_version`. A build passes it to the compiler
+  as `--version`, and `--version <version>` on the command line overrides
+  it.
+- `targets`: the targets the project can be built for, from `wasm`, `llvm`
+  and `dotnet`, with the most preferred first. Unless you give `--target`,
+  `ghul new` writes `["llvm", "wasm"]` on Linux x64 and arm64, where
+  ghul-llvm is released, and `["wasm", "llvm"]` everywhere else. A build
+  uses the first target in the list that the machine can build. So by
+  default a project builds natively on Linux and for wasm elsewhere, unless
+  `--target` names the other one. `dotnet` builds only on a machine that has
+  .NET.
+- `requires`: the oldest compiler release the project works with, as a
+  range. `ghul new` writes a floor (`>=`) for the release that was in use
+  when it ran. `ghul` always uses the newest release of a tool, so a floor
+  never holds a newer compiler back. Instead, on a machine whose compiler is
+  older than the floor, `ghul` updates the compiler. If the range doesn't
+  include the newest release, `ghul` reports it. If you name a compiler below
+  the floor with `--compiler` or `GHUL_COMPILER`, `ghul` uses it and prints a
+  warning. If there is no `requires`, any release will do.
+- `dependencies`: the libraries the project compiles in, as described in
+  [the wasm target](targets.md#the-wasm-target).
+- `language`: the options that change what the program means:
+  `underscore-access`, `global-namespace`, `default-use`, `define` and
+  `reflection`. `reflection` says which types a wasm or llvm build describes
+  for reflection:
+  - `none`, the default
+  - `roots`: the types marked `@reflected()`, and the types their
+    descriptions reach
+  - `all`
+
+  `reflection` doesn't affect a dotnet build, because the .NET runtime
+  describes every type.
+- `diagnostics`: the options that change only what the compiler reports:
+  `suppress`, `warn-as-error`, `warn` and `warn-as-hint`. Each is a list of
+  diagnostic names.
+- `compiler-options`, `wasm.compiler-options`, `llvm.compiler-options` and
+  `dotnet.compiler-options`: lists of arguments that `ghul` passes to the
+  compiler as written. Use them for a compiler option that ghul-cli doesn't
+  have a key for, such as an experimental one.
+  - `ghul` passes them after the options above: first `compiler-options`, on
+    every build, then the target's own list, on that target's builds. So
+    `"compiler-options": ["--union-variance"]` turns that option on for every
+    target.
+  - Builds, tests, runs and the editor all get these options.
+  - The compiler reports any option it doesn't know.
+  - `ghul` refuses `-o`, `--output`, `--target`, `--library`,
+    `--library-source`, `-A`, `--analyse`, `-a`, `--assembly`, `--reference`
+    and `--exclude-runtime-symbols`, because ghul-cli sets them itself.
+  - Only the project being built passes its lists. `ghul` doesn't read a
+    library's lists, because the library's sources compile inside the
+    project's build.
+- `dotnet.invariant-globalization`: when this is `true`, a dotnet program
+  runs with invariant globalization, so culture-sensitive formatting and
+  comparison behave the same on every machine. The default is `false`.
+- `wasm`, `llvm` and `dotnet`: settings that only that target reads.
+  - `wasm.engine` chooses what runs the module (see
+    [engines and global defaults](targets.md)).
+  - `llvm.optimise` is the default optimization level.
+  - `llvm.requires` names the oldest `ghul-llvm` release the project works
+    with, as `requires` does for the compiler. `ghul new` writes it for a
+    project that builds for llvm.
+  - `llvm.collector` is `default` or `parallel`. The `parallel` collector
+    marks with several threads, which helps a program that keeps a large
+    heap. It costs a small program memory and speed, so it isn't the
+    default.
+- `llvm.link`, `llvm.libraries` and `llvm.library-paths`: native code that an
+  llvm program links with.
+  - `link` lists object files and static archives. `ghul` passes each one to
+    the compiler as `--native-input`.
+  - `libraries` lists library names, linked as `lib<name>.a`. `ghul` passes
+    each one as `--native-library`.
+  - `library-paths` lists the directories to search for them. `ghul` passes
+    each one as `--native-library-path`.
+- `llvm.link-mode`: `static`, the default, or `dynamic`. A program linked
+  statically runs on any Linux of its architecture. A program linked
+  dynamically is linked against the system's glibc and shared libraries, and
+  needs them on the machine where it runs. Only a program sets `link-mode`,
+  because a library isn't linked.
+- `llvm.native`: the C libraries the project needs, each under a name of its
+  own. When `ghul` builds a program that uses the project, it checks these
+  libraries and links them. This lets a library project bring its C
+  dependency with it:
+
+  ```json
+  "llvm": {
+      "native": {
+          "zlib": {
+              "soname": "libz.so.1",
+              "version": "^1.2.11",
+              "file-version": true,
+              "libraries": ["z"],
+              "install": { "debian": "zlib1g", "alpine": "zlib-dev zlib-static" }
+          }
+      }
+  }
+  ```
+
+  - `soname` is required. It names the shared library that a dynamically
+    linked program is built against. The dynamic loader checks it again when
+    the program starts.
+  - `libraries` are the names to link, as `lib<name>`. The first one is the
+    library the soname names. By default, `libraries` is the key itself.
+  - `version` is a range of the library's releases. `ghul` checks it like
+    this:
+    1. If pkg-config is installed and knows the package, `ghul` checks the
+       version pkg-config gives. `pkg-config` names the package; by default
+       it is the key.
+    2. Otherwise, if `file-version` is `true`, `ghul` checks the version in
+       the shared library's file name. Use this when the file name carries
+       the release, as zlib's does (`libz.so.1.3.1`).
+    3. Otherwise, `ghul` doesn't check the version.
+  - `install` lists, for each distribution, what to install. `ghul` puts it
+    in the message it prints when the library is missing.
+
+  In a dynamic link, `ghul` finds each library the way
+  `ghul-llvm --find-library` does: where the dynamic loader looks, or in
+  `llvm.library-paths`, through the runtime file its soname names. So the
+  library's runtime package is enough (`zlib1g`, not `zlib1g-dev`).
+
+  In a static link, each library must be a static archive built for musl,
+  either named in `llvm.link` or found in `llvm.library-paths`. `ghul`
+  refuses glibc's own archives. For either problem, the message tells you to
+  link dynamically instead.
+
+  If more than one project declares a library, `ghul` links it once, and the
+  version must fall in every declarer's range.
+- `test`: what `ghul test` adds to the project. Nothing else reads this
+  section.
+  - `sources`: the globs that name the test sources.
+  - `dependencies`: the libraries the tests need beyond the project's own,
+    written the same way as `dependencies`.
+  - `snapshots`: a directory inside the project that holds the program's
+    snapshot cases.
+
+  The section needs `sources`, `snapshots` or both. `ghul` doesn't assume
+  anything: a project without a `test` section has no tests, and
+  `ghul test` tells you what to add. `ghul new` writes a `test` section
+  that names `tests/**/*.ghul` and the newest release of ghul-testing, and a
+  first test in `tests/example_tests.ghul`.
+- `wasm.externs`: a JavaScript module whose exported functions supply the
+  program's `@extern` functions on wasm. A build copies the module beside the
+  output and writes `<program>.externs.mjs` there to re-export it. The loader
+  imports that file when the program runs. If two modules export the same
+  function, `ghul` reports an error that names both.
+
+Paths in `llvm` and `wasm` are relative to the manifest's directory. A
+dependency's own `llvm.link`, `llvm.libraries`, `llvm.library-paths`,
+`llvm.native` and `wasm.externs` apply to every program that compiles the
+dependency in. Their paths stay relative to the dependency's own root.
+
+If the manifest has a key `ghul` doesn't know, `ghul` reports an error; it
+never ignores the key. `ghul` refuses the keys of the first version of the
+manifest, `tools`, `options`, `prefer`, `engine`, `host` and
+`compiler-build`, with a message naming what replaced each one.
+
+## building and running
+
+`ghul build` builds the project in the current directory into
+`out/<target>/`. `ghul run` builds the project and then runs it, passing the
+arguments after `--` to the program. `ghul run <script>` still runs a script,
+whether or not you are in a project.
+
+A project that lists one target builds for that target. When a project lists
+several, `ghul` chooses the target like this:
+
+1. If you give `--target`, `ghul` builds for that target.
+2. Otherwise, if `GHUL_TARGET` is set in the environment, `ghul` builds for
+   that target.
+3. Otherwise, `ghul` builds for the first target in `targets` that the
+   machine can build. wasm can always be built, because nothing is needed at
+   build time: the run finds an engine for the module. llvm needs ghul-llvm,
+   which is released for Linux on x64 and arm64.
+
+When `ghul` passes over a target it can't build, it prints one line saying
+which target it built for instead. When it builds the first target listed,
+it doesn't print anything about the choice. If it can't build any listed
+target, it says why for each one and doesn't build anything.
+
+A script doesn't have a manifest. `ghul` builds a script for llvm where
+ghul-llvm is released and for wasm elsewhere, unless `GHUL_TARGET` names a
+target.
+
+## testing
+
+`ghul test` builds the project with its `test` section's sources and
+libraries added, as a separate program in `out/<target>/<name>-tests`, and
+runs it. `ghul test` builds for wasm and llvm.
+
+The test build describes the program's types for reflection, as
+`"reflection": "roots"` does, unless the manifest asks for `all`. The test
+program has its own entry. That entry uses ghul-testing's `Testing.DISCOVERY`
+to find every method and global function marked `@test()` in the project's
+own sources, and runs them with `Testing.RUNNER`. The project's own entry and
+top-level statements are compiled but not run.
+
+The runner writes TAP version 14 to standard output. `ghul test` exits with
+the runner's status:
+
+- 0 when every test passed
+- 1 when any test failed
+- 2 when the runner didn't understand an argument, or no test was selected
+
+`ghul test` passes the arguments after `--` to the runner: `--filter
+<pattern>`, `--shard <i>/<n>`, `--list` and `--format text`.
+
+While `ghul test` runs, it publishes its progress in the same place ghul-test
+publishes its own: `$XDG_RUNTIME_DIR/ghul-test/<pid>.json` and
+`<pid>.events`. Set `GHUL_TEST_NO_PROGRESS` to turn this off.
+
+### snapshot cases
+
+If the `test` section has `snapshots`, `ghul test` also builds the program
+itself, as `ghul build` does. It then runs the program once for each
+snapshot case. A snapshot case is a directory directly inside the snapshots
+directory that holds one or more of the files below. `ghul test` runs the
+cases in name order. The files are the same ones ghul-test uses:
+
+- `run.expected`: what the program prints on standard output.
+  `run.wasm.expected` or `run.llvm.expected` replaces it on that target.
+- `run.err.expected`: what the program prints on standard error. `ghul test`
+  checks standard error only when this file exists.
+- `run.exit.expected`: the program's exit status. Without this file, the
+  expected status is 0.
+- `run.in`: the program's standard input.
+- `run.args`: the program's arguments, one on each line.
+- `ignore-space`: when this file exists, `ghul test` treats each run of
+  spaces and tabs as one space and drops trailing spaces before comparing.
+  `ghul test` never compares carriage returns.
+- `fixture/`: `ghul test` copies this directory to a scratch directory and
+  runs the program there. Without it, the program runs in the project's
+  directory.
+
+`ghul test` skips a case that has `run.session` or `run.check`, because
+those are for ghul-test to run. It doesn't compare `*.png.expected` images.
+
+`ghul test` reports each case as a TAP test, in a report of its own after
+the unit tests' report. It keeps what the program printed in
+`out/<target>/snapshots/<case>/`, so you can read it after a failure. The
+exit status is the higher of the unit tests' status and the snapshot cases'
+status. If the program doesn't finish within five minutes, `ghul test` stops
+it and the case fails.
+
+`ghul test --capture` writes each case's expected files from what the
+program does now, instead of comparing. It doesn't run the unit tests. If
+the snapshots directory doesn't have any cases yet, `ghul test --capture`
+creates one named `default`. So to add a project's first snapshot, add the
+`snapshots` key and run `ghul test --capture`:
+
+```json
+"test": { "sources": ["tests/**/*.ghul"], "snapshots": "tests/snapshots" }
+```
+
+## workspaces and collections
+
+Two other kinds of manifest describe a directory that doesn't own any
+sources and doesn't build anything. `ghul build` and `ghul run` refuse them,
+and name the kind.
+
+A `workspace` lists the projects under it in `members`, as paths or globs
+relative to its own directory. An editor that opens the directory can then
+start one analyzer for each project:
+
+```json
+{
+    "kind": "workspace",
+    "members": ["cli", "project", "tools/*"]
+}
+```
+
+A `collection` holds projects that are independent programs rather than
+parts of one program, such as a directory of examples or test cases:
+
+```json
+{
+    "kind": "collection"
+}
+```
+
+Neither kind has `targets`, `sources` or `dependencies` of its own, and
+`name` is optional. An editor doesn't analyze the contents of a collection
+as one project. A project inside the directory of any other manifest belongs
+to the nearest manifest above it.
+
+## settings shared by a collection
+
+A collection's `defaults` holds settings that every project under it takes,
+so you write them once instead of in each project:
+
+```json
+{
+    "kind": "collection",
+    "defaults": {
+        "targets": ["llvm", "wasm"],
+        "sources": ["*.ghul"],
+        "dependencies": { "ghul-runtime": { "version": ">=61.0.1" } },
+        "diagnostics": { "warn-as-error": ["null-deref"] }
+    }
+}
+```
+
+`defaults` takes any key a project's manifest takes, except `name`, `kind`,
+`version`, `members` and `inherit`, which each project writes for itself. If
+a project under the collection doesn't give a `name`, `ghul` names it after
+its folder, so the project's manifest can be just `{}`. The project still
+needs that manifest: the manifest is what makes the folder a project.
+
+`ghul` looks for the collection by checking each directory above the
+project's own, nearest first:
+
+- If the directory holds a `ghul-project.json`, the search stops there. If
+  that manifest is a collection, the project takes its defaults. If it is any
+  other kind, the project doesn't take any defaults.
+- If the directory holds `.git`, it is the root of the repository, and the
+  search doesn't go above it. The search also doesn't go above the
+  project's own directory when that holds `.git`, or above the root of the
+  file system. In those cases the project doesn't take any defaults.
+
+So only one collection applies. A collection nested inside another replaces
+the outer one instead of adding to it.
+
+The project's own settings win over the collection's:
+
+- An object, such as `dependencies` or `diagnostics`, merges key by key, so
+  a project can change one dependency and keep the others.
+- Any other value, including a list, replaces the inherited value
+  completely. A project that writes `suppress` needs to write the whole
+  list.
+- `null` removes an inherited key: `"dependencies": { "ghul-raster": null }`.
+- `"inherit": false` takes nothing from the collection.
+
+Paths in the defaults, such as a dependency's `path`, are relative to the
+collection's directory. `sources` globs are relative to each project's
+directory. When an inherited setting has a problem, `ghul` reports it
+against the collection's file, as `defaults.<key>`. `ghul project show`
+prints a project's manifest with the defaults applied, as a build reads it.
+
+`ghul` reads a dependency's manifest exactly as it is written: a library
+doesn't take any defaults from the project that uses it.
+
+## Rosetta Code solutions
+
+`ghul rosetta <task>` fetches a solution from
+[ghul-rosetta-code](https://github.com/ghul-lang/ghul-rosetta-code) into a
+project. You name the task by its slug, as it appears in the repository's
+`tasks/` directory and in its address on ghul.dev, such as `100-doors`. For a
+task solved in more than one way, also name the part:
+`accumulator-factory/02-widening-from-integer-to-float`. If you name only the
+task, `ghul rosetta` lists its parts. `ghul rosetta` puts the project in a
+directory with the task's name, or in the directory you give after it.
+
+The repository's index says what the solution needs. `ghul rosetta` fetches
+everything at the commit the index was made from: the solution's source into
+`src/`, and any file the solution reads beside the manifest, because the
+program runs from there. The manifest lists the targets the solution passes
+on: `llvm` if it builds and passes as a native executable, and `wasm` if it
+runs as WebAssembly. `ghul rosetta` prints the `ghul run` command that runs
+the solution, with its command-line arguments if it takes any.
+
+`ghul rosetta` also fetches the files the repository tests the solution
+with, into the snapshot case `tests/snapshots/default/`, and the manifest's
+`test` section names that directory. So `ghul test` checks the program
+against what the repository expects of it. If the index gives the diagnostic
+options the repository builds the solution with, the manifest has them too.
+
+```sh
+ghul rosetta 100-doors
+cd 100-doors
+ghul run --target llvm
+ghul test --target wasm
+```
