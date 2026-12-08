@@ -28,9 +28,9 @@ namespace Ghul.Project is
     /// chosen: the order the targets are listed in is the project's
     /// preference.
     class TARGET_CHOICE is
-        /// The targets a script is tried for where `GHUL_TARGET` names none:
-        /// wasm alone, so a script builds for llvm only where it is named.
-        SCRIPT_ORDER: ARRAY[BuildTarget] static => [BuildTarget.WASM]
+        /// The targets a script is tried for where `GHUL_TARGET` names none, on
+        /// a platform ghul-llvm is released for: native first, then wasm.
+        SCRIPT_ORDER: ARRAY[BuildTarget] static => [BuildTarget.LLVM, BuildTarget.WASM]
 
         /// The target for a build of a project listing `listed`.
         ///
@@ -58,12 +58,14 @@ namespace Ghul.Project is
                 return CHOSEN_TARGET(listed[0], null, null)
             fi
 
-            return _first_buildable(listed, availability, "the targets the manifest lists")
+            return _first_buildable(listed, availability, "the targets the manifest lists", false)
         si
 
         // The first of `order` the machine can build, with why where those
-        // before it could not be; `what` names the targets in the problem.
-        _first_buildable(order: Collections.List[BuildTarget], availability: TargetAvailability, what: string) -> CHOSEN_TARGET static is
+        // before it could not be; `what` names the targets in the problem,
+        // and `explain` adds to the reason why the first target could not
+        // be built.
+        _first_buildable(order: Collections.List[BuildTarget], availability: TargetAvailability, what: string, explain: bool) -> CHOSEN_TARGET static is
             let reasons = LIST[string]()
             let per_target = LIST[string]()
 
@@ -77,7 +79,9 @@ namespace Ghul.Project is
                 // The first target in order needs no explaining; one taken
                 // because those before it could not be built does.
                 let reason =
-                    if per_target.count > 0 then
+                    if per_target.count > 0 /\ explain then
+                        "building for {BUILD_TARGETS.name(target)}, since {reasons[0]}"
+                    elif per_target.count > 0 then
                         "building for {BUILD_TARGETS.name(target)}"
                     else
                         null
@@ -90,12 +94,16 @@ namespace Ghul.Project is
         si
 
         /// The target for a script, which has no manifest: the one
-        /// `GHUL_TARGET` names, or otherwise the first target in order the
-        /// machine can build.
+        /// `GHUL_TARGET` names, or otherwise the first of `SCRIPT_ORDER` the
+        /// machine can build where ghul-llvm is released for the platform, and
+        /// wasm where it is not. A script that falls back to wasm where llvm
+        /// is released has a reason saying why, and one on a platform without
+        /// ghul-llvm has none.
         ///
         /// - named: the target the environment names, or null
+        /// - llvm_released: whether ghul-llvm is released for this platform
         /// - availability: what this machine can build
-        for_script(named: string?, availability: TargetAvailability) -> CHOSEN_TARGET static is
+        for_script(named: string?, llvm_released: bool, availability: TargetAvailability) -> CHOSEN_TARGET static is
 
             if let name: string = named then
                 if let target = BUILD_TARGETS.named(name) then
@@ -105,7 +113,11 @@ namespace Ghul.Project is
                 return CHOSEN_TARGET(null, null, "GHUL_TARGET is '{name}', which is not a target ghul builds: {BUILD_TARGETS.names}")
             fi
 
-            return _first_buildable(LIST[BuildTarget](SCRIPT_ORDER), availability, "the targets a script can be built for")
+            if !llvm_released then
+                return _first_buildable(LIST[BuildTarget]([BuildTarget.WASM]), availability, "the targets a script can be built for", false)
+            fi
+
+            return _first_buildable(LIST[BuildTarget](SCRIPT_ORDER), availability, "the targets a script can be built for", true)
         si
 
         _lists(targets: Collections.List[BuildTarget], target: BuildTarget) -> bool static =>
