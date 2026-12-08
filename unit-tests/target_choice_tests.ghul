@@ -15,14 +15,14 @@ namespace Ghul.Cli.Tests is
     // A machine that can build exactly the targets it is given.
     class _MACHINE(_can: ARRAY[BuildTarget]): TargetAvailability is
         why_not(target: BuildTarget) -> Result[unit, string] =>
-            if _can |> Ghul.Pipes.any(t => t == target) then OK(unit()) else ERROR("no {BUILD_TARGETS.name(target)}") fi
+            if _can |> Ghul.Pipes.any(t => t == target) then OK(unit()) else ERROR("{BUILD_TARGETS.name(target)} isn't available here") fi
     si
 
     // A machine that can build the targets in `_can`, and is ready for those
     // in `_ready` without a fetch.
     class _FETCHING_MACHINE(_can: ARRAY[BuildTarget], _ready: ARRAY[BuildTarget]): TargetAvailability is
         why_not(target: BuildTarget) -> Result[unit, string] =>
-            if _can |> Ghul.Pipes.any(t => t == target) then OK(unit()) else ERROR("no {BUILD_TARGETS.name(target)}") fi
+            if _can |> Ghul.Pipes.any(t => t == target) then OK(unit()) else ERROR("{BUILD_TARGETS.name(target)} isn't available here") fi
 
         is_ready(target: BuildTarget) -> bool =>
             _ready |> Ghul.Pipes.any(t => t == target)
@@ -139,7 +139,7 @@ namespace Ghul.Cli.Tests is
             let chosen = TARGET_CHOICE.choose(listed, null, _MACHINE([]))
 
             assert !chosen.target?
-            assert chosen.problem =~ "this machine can't build any of the targets the manifest lists: llvm: no llvm; wasm: no wasm" else chosen.problem ?? "null"
+            assert chosen.problem =~ "this machine can't build any of the targets the manifest lists: llvm isn't available here; wasm isn't available here" else chosen.problem ?? "null"
         si
 
         @Test()
@@ -162,7 +162,7 @@ namespace Ghul.Cli.Tests is
             let chosen = TARGET_CHOICE.for_script(null, true, _MACHINE([BuildTarget.WASM]))
 
             assert chosen.target =~ BuildTarget.WASM else chosen.problem ?? "null"
-            assert chosen.reason =~ "building for wasm, since no llvm" else chosen.reason ?? "null"
+            assert chosen.reason =~ "building for wasm, since llvm isn't available here" else chosen.reason ?? "null"
         si
 
         @Test()
@@ -186,7 +186,7 @@ namespace Ghul.Cli.Tests is
 
             let nothing = TARGET_CHOICE.for_script(null, false, _MACHINE([]))
 
-            assert nothing.problem =~ "this machine can't build any of the targets a script can be built for: wasm: no wasm" else nothing.problem ?? "null"
+            assert nothing.problem =~ "this machine can't build any of the targets a script can be built for: wasm isn't available here" else nothing.problem ?? "null"
         si
     si
 si

@@ -28,7 +28,7 @@ namespace Ghul.Cli is
                 if Host.HOST.has_dotnet() then
                     OK(unit())
                 else
-                    ERROR("building for dotnet needs .NET, and none was found")
+                    ERROR("building for dotnet needs .NET, which wasn't found")
                 fi
             when BuildTarget.WASM then OK(unit())
             esac

@@ -75,7 +75,7 @@ namespace Ghul.Project is
 
             for target in listed do
                 if let (why): Result.ERROR = availability.why_not(target) then
-                    unbuildable.add("{BUILD_TARGETS.name(target)}: {why}")
+                    unbuildable.add(why)
                     continue
                 fi
 
@@ -97,21 +97,19 @@ namespace Ghul.Project is
         // be built.
         _first_buildable(order: Collections.List[BuildTarget], availability: TargetAvailability, what: string, explain: bool) -> CHOSEN_TARGET static is
             let reasons = LIST[string]()
-            let per_target = LIST[string]()
 
             for target in order do
                 if let (why): Result.ERROR = availability.why_not(target) then
                     reasons.add(why)
-                    per_target.add("{BUILD_TARGETS.name(target)}: {why}")
                     continue
                 fi
 
                 // The first target in order needs no explaining; one taken
                 // because those before it could not be built does.
                 let reason =
-                    if per_target.count > 0 /\ explain then
+                    if reasons.count > 0 /\ explain then
                         "building for {BUILD_TARGETS.name(target)}, since {reasons[0]}"
-                    elif per_target.count > 0 then
+                    elif reasons.count > 0 then
                         "building for {BUILD_TARGETS.name(target)}"
                     else
                         null
@@ -120,7 +118,7 @@ namespace Ghul.Project is
                 return CHOSEN_TARGET(target, reason, null)
             od
 
-            return CHOSEN_TARGET(null, null, "this machine can't build any of {what}: {string.join("; ", per_target)}")
+            return CHOSEN_TARGET(null, null, "this machine can't build any of {what}: {string.join("; ", reasons)}")
         si
 
         /// The target for a script, which has no manifest: the one
