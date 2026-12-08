@@ -154,7 +154,7 @@ namespace Ghul.Project is
                     return OK(version)
                 fi
 
-                return ERROR("nodejs.org lists no release that runs the wasm target on this platform")
+                return ERROR("nodejs.org doesn't list a release that runs the wasm target on this platform")
             catch e: Ghul.Exception
                 return ERROR("the nodejs.org release index could not be read ({e.get_type().name})")
             yrt
@@ -357,7 +357,7 @@ namespace Ghul.Project is
             let platform = _file_suffix()
 
             if !platform? then
-                return ERROR("there is no Node.js release for this platform")
+                return ERROR("Node.js isn't released for this platform")
             fi
 
             let suffix = platform
@@ -420,13 +420,13 @@ namespace Ghul.Project is
                 let answer = TRANSFER.get(client, url)
 
                 if !answer.is_success then
-                    return ERROR("node {version} has no release file for this platform (HTTP {answer.status})")
+                    return ERROR("node {version} doesn't have a release file for this platform (HTTP {answer.status})")
                 fi
 
                 let bytes = answer.body!
 
                 if bytes.count == 0 then
-                    return ERROR("node {version} downloaded no bytes")
+                    return ERROR("the node {version} download was empty")
                 fi
 
                 let actual = Text.to_hex_lower(Crypto.sha256(bytes))
@@ -475,13 +475,13 @@ namespace Ghul.Project is
                 let held = Directory.get_directories(unpacked_directory)
 
                 if held.count == 0 then
-                    return ERROR("the node {name} archive holds no distribution")
+                    return ERROR("the node {name} archive doesn't contain a distribution")
                 fi
 
                 let inner = held[0]
 
                 if !File.exists(Path.join([inner, NODE_STORE.node_file_name()])) then
-                    return ERROR("the node {name} archive carries no node executable")
+                    return ERROR("the node {name} archive doesn't contain a node executable")
                 fi
 
                 try

@@ -163,7 +163,7 @@ namespace Ghul.Cli is
                 return OK(tag)
             fi
 
-            return ERROR("{url} named no release")
+            return ERROR("{url} didn't name a release")
         si
 
         /// The name a release publishes the archive for `rid` under: a .zip

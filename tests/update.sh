@@ -106,7 +106,7 @@ grep -q "is up to date" <<< "$out" || fail "expected update to report the latest
 if out="$("$installed" update --version "v$running" 2>&1)"; then
     fail "expected 'ghul update --version' to be refused"
 fi
-grep -q "update takes no version" <<< "$out" || fail "expected --version to be refused with a message, got: $out"
+grep -q "update doesn't take a version" <<< "$out" || fail "expected --version to be refused with a message, got: $out"
 
 # A release whose build for this platform did not succeed carries the install
 # script but no archive for it.
@@ -119,7 +119,7 @@ latest "v$lacking"
 
 echo "update: a latest release with no build for this platform leaves the tool as it is..." >&2
 out="$("$installed" update 2>&1)" || fail "'ghul update' failed: $out"
-grep -q "has no build for $rid" <<< "$out" || fail "expected update to say the latest release has no build for $rid, got: $out"
+grep -q "doesn't have a build for $rid" <<< "$out" || fail "expected update to say the latest release doesn't have a build for $rid, got: $out"
 "$installed" version | grep -q "ghul $running" || fail "an update to a release with no build changed the installed tool"
 
 echo "update: install.sh installs the newest release that has a build for this platform..." >&2

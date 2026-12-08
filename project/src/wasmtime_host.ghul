@@ -142,7 +142,7 @@ namespace Ghul.Project is
                 return OK("{base()}/v{tag}/ghul-wasmtime-{rid}")
             fi
 
-            return ERROR("there is no wasmtime host for this platform")
+            return ERROR("the wasmtime host doesn't support this platform")
         si
 
         // The tag of the newest release, or the failure to report.
@@ -172,7 +172,7 @@ namespace Ghul.Project is
                     return OK(tag)
                 fi
 
-                return ERROR("the releases request answered nothing")
+                return ERROR("the releases request returned an empty answer")
             catch e: Ghul.Exception
                 return ERROR(e.message)
             finally

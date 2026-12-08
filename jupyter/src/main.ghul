@@ -28,7 +28,7 @@ namespace Ghul.Jupyter is
             if let removed = KERNELSPEC.uninstall() then
                 Std.write_line("removed the ghūl kernel from {removed}")
             else
-                Std.write_line("no ghūl kernel was installed in {KERNELSPEC.directory()}")
+                Std.write_line("{KERNELSPEC.directory()} doesn't have a ghūl kernel installed")
             fi
 
             return 0
@@ -45,7 +45,7 @@ namespace Ghul.Jupyter is
 
     _run_kernel(connection_file: string) -> int is
         if !IO.File.exists(connection_file) then
-            Std.error.write_line("ghul-jupyter: no connection file at {connection_file}")
+            Std.error.write_line("ghul-jupyter: the connection file {connection_file} doesn't exist")
 
             return 1
         fi

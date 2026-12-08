@@ -344,7 +344,7 @@ namespace Ghul.Project is
             let config = Path.join([directory, "{Path.get_file_name_without_extension(output)}.runtimeconfig.json"])
 
             if !File.exists(config) then
-                say("the compiler wrote no {Path.get_file_name(config)} to set invariant globalization in")
+                say("the compiler didn't write a {Path.get_file_name(config)} to set invariant globalization in")
                 return 1
             fi
 
@@ -352,7 +352,7 @@ namespace Ghul.Project is
             let options: System.Text.Json.JsonElement mut
 
             if !document.root_element.try_get_property("runtimeOptions", options ref) then
-                say("{Path.get_file_name(config)} has no runtimeOptions to set invariant globalization in")
+                say("{Path.get_file_name(config)} doesn't have a runtimeOptions section to set invariant globalization in")
                 return 1
             fi
 

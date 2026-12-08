@@ -169,8 +169,8 @@ namespace Ghul.Cli.Tests is
 
         @Test()
         an_unknown_slug_or_part_says_so() is
-            _error("no Rosetta Code task nothing is solved in ghul-rosetta-code", ROSETTA_TASK.find(_index, "nothing"))
-            _error("pair has no part pair/03-three", ROSETTA_TASK.find(_index, "pair/03-three"))
+            _error("ghul-rosetta-code doesn't have a solution to the Rosetta Code task nothing", ROSETTA_TASK.find(_index, "nothing"))
+            _error("pair doesn't have a part pair/03-three", ROSETTA_TASK.find(_index, "pair/03-three"))
         si
 
         @Test()

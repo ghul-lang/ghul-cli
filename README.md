@@ -132,9 +132,10 @@ version, `ghul` uses the highest one installed.
   `ghul-llvm`. `ghul` fetches `ghul-llvm` the first time a build needs it.
 - wasm, on every platform. A wasm build runs under Node.js 22.19 or later on
   the 22 line, 24.15 or later on the 24 line, or 25 or later. If the machine
-  doesn't have a suitable Node.js, `ghul` says so and tells you that
-  `ghul install node` fetches one. On Linux x64 it also tells you that the
-  llvm target builds a native executable without Node.js.
+  doesn't have a suitable Node.js, `ghul` fetches one the first time a wasm
+  run needs it, as `ghul install node` does. On Linux the install script
+  doesn't fetch Node.js, since ghul builds native programs there;
+  `install.sh --node` fetches it at install time.
 - dotnet, on a machine where .NET is installed (see
   [builds for .NET](https://github.com/ghul-lang/ghul-cli/blob/main/docs/targets.md#builds-for-net)).
 
@@ -271,7 +272,7 @@ print a note giving the new spellings: `ghul install compiler` and
 
 `ghul install llvm` installs `ghul-llvm`, the tool an llvm build links with.
 It doesn't need a compiler, and it installs the newest release. `ghul-llvm`
-is released for Linux on x64 and arm64.
+supports Linux on x64 and arm64.
 
 `ghul install wasmtime` installs the wasmtime host, which runs wasm programs
 where there is no Node.js. If a run needs wasmtime and doesn't find it,

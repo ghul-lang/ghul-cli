@@ -16,7 +16,7 @@ the engine like this:
 
 3. Otherwise, `ghul` uses Node.js, which runs these builds faster than
    wasmtime. If the machine doesn't have a Node.js that can run the wasm
-   target, the run stops, says so, and tells you to run `ghul install node`.
+   target, `ghul` fetches one first, as `ghul install node` does.
 
 `ghul` uses wasmtime only when the manifest or the global file names it, and
 downloads wasmtime if it is missing. When the manifest or the global file

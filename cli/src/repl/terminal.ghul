@@ -299,7 +299,7 @@ namespace Ghul.Cli.Repl is
                 fi
             od
 
-            Std.write_line("no cell {number}")
+            Std.write_line("cell {number} doesn't exist")
         si
 
         // `:rerun N` submits cell N again; `:rerun N..` submits N and every
@@ -324,7 +324,7 @@ namespace Ghul.Cli.Repl is
                 fi
 
             if cells.count == 0 then
-                Std.write_line("no cell {number}")
+                Std.write_line("cell {number} doesn't exist")
 
                 return
             fi
@@ -526,7 +526,7 @@ namespace Ghul.Cli.Repl is
             if let problem = added.problem then
                 Std.write_line(problem)
             elif added.names.count == 0 then
-                Std.write_line("nothing new to reference")
+                Std.write_line("every reference named is already there")
             fi
         si
 
@@ -583,7 +583,7 @@ namespace Ghul.Cli.Repl is
             fi
 
             if session.is_analysis_available then
-                Std.write_line("no type for that")
+                Std.write_line("that doesn't have a type")
             else
                 Std.write_line("types are not available")
             fi
@@ -651,7 +651,7 @@ namespace Ghul.Cli.Repl is
             if let shown = session.hover(text, 1, text.length) then
                 Std.write_line(shown)
             elif session.is_analysis_available then
-                Std.write_line("nothing there")
+                Std.write_line("hover doesn't show anything there")
             else
                 Std.write_line("hover is not available")
             fi

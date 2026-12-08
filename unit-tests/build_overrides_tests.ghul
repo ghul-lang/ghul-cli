@@ -148,7 +148,7 @@ namespace Ghul.Cli.Tests is
 
             let bad = RESPONSE_FILE_COMMAND_LINE.parse(LIST[string](["--compiler-host", "jvm"]), false)
 
-            assert bad.problem =~ "--compiler-host is 'jvm', which is none of auto, wasm, dotnet, native and llvm" else bad.problem ?? "null"
+            assert bad.problem =~ "--compiler-host is 'jvm', which isn't one of auto, wasm, dotnet, native and llvm" else bad.problem ?? "null"
         si
 
         @Test()
