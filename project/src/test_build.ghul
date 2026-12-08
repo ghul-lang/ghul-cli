@@ -18,23 +18,20 @@ namespace Ghul.Project is
         /// for the project's tests, with the test section's sources and
         /// libraries beside its own. Its types are described as far as a
         /// runner needs, or wholly where the manifest asks for all of them.
-        /// An error, saying what to add, where the manifest has no `test`
-        /// section.
+        /// An error where the manifest has no `test` section.
         ///
         /// - project: the project as loaded
         project_for(project: LOADED_PROJECT) -> Result[LOADED_PROJECT, string] static is
             let manifest = project.manifest
 
             if manifest.kind != ManifestKind.PROGRAM /\ manifest.kind != ManifestKind.LIBRARY then
-                return ERROR("{manifest.name} doesn't have any sources, so it doesn't have any tests")
+                return ERROR("{manifest.name}: no sources")
             fi
 
             let test = manifest.test
 
             if !test? then
-                return ERROR(
-                    "ghul-project.json doesn't have a test section; add one naming the test sources and the test library, as in "
-                    "\"test\": {{ \"sources\": [\"tests/**/*.ghul\"], \"dependencies\": {{ \"ghul-testing\": {{ \"git\": \"{KNOWN_LIBRARIES.repository("ghul-testing")}\", \"version\": \">=0.3.0\" }} }} }}")
+                return ERROR("ghul-project.json: no test section")
             fi
 
             let sources = LIST[string](manifest.sources)
@@ -49,7 +46,7 @@ namespace Ghul.Project is
 
             for (name, dependency) in test.dependencies do
                 if dependencies.contains_key(name) then
-                    return ERROR("{name} is declared in both dependencies and test.dependencies; declare it once")
+                    return ERROR("{name}: in both dependencies and test.dependencies")
                 fi
 
                 dependencies[name] = dependency

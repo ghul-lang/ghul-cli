@@ -290,7 +290,7 @@ namespace Ghul.Jupyter is
 
             if !result.is_accepted then
                 let name = "CompileError"
-                let value = "the cell did not compile"
+                let value = "compilation failed"
 
                 if !silent then
                     _publish(request, "error", CONTENT.error(name, value, _diagnostic_lines(result.diagnostics, label, code)))
@@ -472,7 +472,7 @@ namespace Ghul.Jupyter is
         SHUTDOWN_GRACE: Time.TimeSpan static => Time.TimeSpan.from_seconds(3.0)
 
         INTERRUPTED_NOTE: string static =>
-            "interrupted; the cell kept its definitions, and may still be running in the background until the session ends"
+            "interrupted; definitions kept; cell may still be running"
 
         _int_member(content: string, name: string) -> int static is
             try

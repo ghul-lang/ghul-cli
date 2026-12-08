@@ -28,7 +28,7 @@ namespace Ghul.Cli is
                 if Host.HOST.has_dotnet() then
                     OK(unit())
                 else
-                    ERROR("install .NET")
+                    ERROR(".NET not installed")
                 fi
             when BuildTarget.WASM then OK(unit())
             esac
@@ -51,7 +51,7 @@ namespace Ghul.Cli is
             let triple = LLVM_TOOLCHAIN.triple()
 
             if !triple? then
-                return ERROR("ghul-llvm only supports Linux x64 and arm64")
+                return ERROR("ghul-llvm: unsupported platform")
             fi
 
             let toolchain = LLVM_TOOLCHAIN.for_this_user()
@@ -61,7 +61,7 @@ namespace Ghul.Cli is
             fi
 
             if let (problem): Result.ERROR = toolchain.fetch_problem() then
-                return ERROR("couldn't fetch ghul-llvm ({problem})")
+                return ERROR("cannot fetch ghul-llvm: {problem}")
             fi
 
             return OK(unit())

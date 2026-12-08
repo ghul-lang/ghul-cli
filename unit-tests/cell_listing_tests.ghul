@@ -37,13 +37,13 @@ namespace Ghul.Cli.Tests is
             let lines = CELL_LISTING.summary(_cells(), 2)
 
             assert lines.count == 3;
-            assert lines[0] =~ "2 earlier cells not shown";
+            assert lines[0] =~ "2 earlier cells omitted";
             assert lines[1].starts_with("3");
         si
 
         @Test()
         summary__says_when_there_are_none() is
-            assert CELL_LISTING.summary(LIST[CELL_RECORD](), 20)[0] =~ "no cells yet";
+            assert CELL_LISTING.summary(LIST[CELL_RECORD](), 20)[0] =~ "no cells";
         si
 
         @Test()

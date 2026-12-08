@@ -31,6 +31,6 @@ namespace Ghul.Repl is
         ///
         /// - unknown: the option or argument the compiler named
         message(unknown: string) -> string static =>
-            "the installed ghul.compiler does not support {unknown}; run 'ghul update'"
+            "installed ghul.compiler does not support {unknown}"
     si
 si

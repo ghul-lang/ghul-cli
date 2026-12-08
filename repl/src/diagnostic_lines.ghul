@@ -78,7 +78,7 @@ namespace Ghul.Repl is
                     null,
                     diagnostic.severity,
                     diagnostic.code,
-                    "internal: the session prelude failed: {diagnostic.render()}",
+                    "internal: session prelude: {diagnostic.render()}",
                     Collections.LIST[CELL_RELATED]())
             fi
 

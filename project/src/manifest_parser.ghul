@@ -19,7 +19,7 @@ namespace Ghul.Project is
 
         parse(root: JsonElement) -> MANIFEST? is
             if root.value_kind != JsonValueKind.OBJECT then
-                _report("", "the manifest is not a JSON object")
+                _report("", "not a JSON object")
                 return null
             fi
 
@@ -104,7 +104,7 @@ namespace Ghul.Project is
                     IO.Path.is_path_rooted(snapshots) \/
                     snapshots.replace('\\', '/').split(['/']) |> Ghul.Pipes.any(part => part =~ "..")
                 then
-                    _report("test.snapshots", "'{snapshots}' is outside the project; use a directory inside it, relative to ghul-project.json, such as \"tests/snapshots\"")
+                    _report("test.snapshots", "outside the project: {snapshots}")
                     return null
                 fi
             fi
@@ -114,7 +114,7 @@ namespace Ghul.Project is
                     return TEST_SECTION(LIST[string](), _dependencies(section), snapshots)
                 fi
 
-                _report("test.sources", "the test section is missing both \"sources\" and \"snapshots\"; add one or both, such as \"sources\": [\"tests/**/*.ghul\"] or \"snapshots\": \"tests/snapshots\"")
+                _report("test.sources", "test needs sources or snapshots")
                 return null
             fi
 
@@ -179,7 +179,7 @@ namespace Ghul.Project is
             fi
 
             if value.value_kind != JsonValueKind.OBJECT then
-                _report("defaults", "the value is not an object")
+                _report("defaults", "not an object")
                 return
             fi
 
@@ -187,7 +187,7 @@ namespace Ghul.Project is
 
             for member in value.enumerate_object() do
                 if MANIFEST_INHERITANCE.NEVER_INHERITED |> Ghul.Pipes.any(k => k =~ member.name) then
-                    _report("defaults.{member.name}", "a project writes this for itself, so a collection's defaults can't hold it")
+                    _report("defaults.{member.name}", "not allowed in collection defaults")
                 elif !known.contains(member.name) then
                     _report("defaults.{member.name}", "unknown key")
                 fi
@@ -216,32 +216,32 @@ namespace Ghul.Project is
             fi
 
             if !root.try_get_property("members", value ref) then
-                _report("members", "a workspace lists its members")
+                _report("members", "missing")
                 return members
             fi
 
             if value.value_kind != JsonValueKind.ARRAY then
-                _report("members", "the value is not a list")
+                _report("members", "not a list")
                 return members
             fi
 
             for entry in value.enumerate_array() do
                 if entry.value_kind != JsonValueKind.STRING then
-                    _report("members", "an entry is not a string")
+                    _report("members", "entry not a string")
                     continue
                 fi
 
                 let text = entry.get_string()!
 
                 if _leaves_directory(text) then
-                    _report("members", "an entry is not a path under the workspace's directory: {text}")
+                    _report("members", "outside the workspace: {text}")
                 else
                     members.add(text)
                 fi
             od
 
             if members.count == 0 /\ _problems.count == 0 then
-                _report("members", "a workspace lists at least one member")
+                _report("members", "empty")
             fi
 
             return members
@@ -261,7 +261,7 @@ namespace Ghul.Project is
             fi
 
             if value.value_kind != JsonValueKind.STRING then
-                _report(key, "the value is not a string")
+                _report(key, "not a string")
                 return null
             fi
 
@@ -272,7 +272,7 @@ namespace Ghul.Project is
         // there; a git dependency is walked whole.
         _path_dependency(name: string, value: JsonElement) -> DEPENDENCY? is
             if value.value_kind != JsonValueKind.STRING then
-                _report("dependencies.{name}.path", "the value is not a string")
+                _report("dependencies.{name}.path", "not a string")
                 return null
             fi
 
@@ -283,7 +283,7 @@ namespace Ghul.Project is
             let level: int mut = 0
 
             if value.value_kind != JsonValueKind.NUMBER \/ !value.try_get_int32(level ref) \/ level < 0 \/ level > 3 then
-                _report(key, "the value is not an optimisation level from 0 to 3")
+                _report(key, "must be 0-3")
                 return null
             fi
 
@@ -292,7 +292,7 @@ namespace Ghul.Project is
 
         _option_boolean(key: string, value: JsonElement) -> bool is
             if value.value_kind != JsonValueKind.TRUE /\ value.value_kind != JsonValueKind.FALSE then
-                _report(key, "the value is not a boolean")
+                _report(key, "not a boolean")
                 return false
             fi
 
@@ -301,7 +301,7 @@ namespace Ghul.Project is
 
         _string_list_option(name: string, value: JsonElement) -> Collections.List[string] is
             if value.value_kind != JsonValueKind.ARRAY then
-                _report(name, "the value is not a list")
+                _report(name, "not a list")
                 return LIST[string]()
             fi
 
@@ -309,7 +309,7 @@ namespace Ghul.Project is
 
             for entry in value.enumerate_array() do
                 if entry.value_kind != JsonValueKind.STRING then
-                    _report(name, "an entry is not a string")
+                    _report(name, "entry not a string")
                 else
                     entries.add(entry.get_string()!)
                 fi
@@ -334,7 +334,7 @@ namespace Ghul.Project is
 
             for option in options do
                 if _reserved_options() |> Ghul.Pipes.any(reserved => reserved =~ option) then
-                    _report(name, "'{option}' is set by ghul-cli itself; it decides the output, the target, whether the project is a library, the libraries compiled in, the assemblies referenced and analysis mode")
+                    _report(name, "{option}: set by ghul-cli")
                 fi
             od
 
@@ -354,12 +354,12 @@ namespace Ghul.Project is
             let value: JsonElement mut
 
             if !root.try_get_property("name", value ref) then
-                _report("name", "a name is required")
+                _report("name", "missing")
                 return null
             fi
 
             if value.value_kind != JsonValueKind.STRING then
-                _report("name", "the value is not a string")
+                _report("name", "not a string")
                 return null
             fi
 
@@ -367,11 +367,11 @@ namespace Ghul.Project is
 
             if kind == ManifestKind.LIBRARY then
                 if !_is_library_name(text!) then
-                    _report("name", "the name is not a library name: lowercase letters, digits and '-', starting with a letter")
+                    _report("name", "invalid library name: need [a-z][a-z0-9-]*")
                     return null
                 fi
             elif !_is_program_name(text!) then
-                _report("name", "the name is not a program name: lowercase letters, digits and '-', starting with a letter or a digit")
+                _report("name", "invalid program name: need [a-z0-9][a-z0-9-]*")
                 return null
             fi
 
@@ -386,7 +386,7 @@ namespace Ghul.Project is
             fi
 
             if value.value_kind != JsonValueKind.STRING then
-                _report("kind", "the value is not a string")
+                _report("kind", "not a string")
                 return ManifestKind.PROGRAM
             fi
 
@@ -451,7 +451,7 @@ namespace Ghul.Project is
             fi
 
             if value.value_kind != JsonValueKind.OBJECT then
-                _report("dependencies", "the value is not an object")
+                _report("dependencies", "not an object")
                 return dependencies
             fi
 
@@ -463,7 +463,7 @@ namespace Ghul.Project is
                 // problem rather than an overwrite.
                 if dependency? then
                     if dependencies.contains_key(member.name) then
-                        _report("dependencies.{member.name}", "the library is declared more than once")
+                        _report("dependencies.{member.name}", "declared more than once")
                     else
                         dependencies.add(member.name, dependency)
                     fi
@@ -489,18 +489,18 @@ namespace Ghul.Project is
             fi
 
             if value.value_kind != JsonValueKind.OBJECT then
-                _report(key, "the value is not an object")
+                _report(key, "not an object")
                 return
             fi
 
             for member in value.enumerate_object() do
                 if member.name !~ tool then
-                    _report("{key}.{member.name}", "not something {key} can name: it names {tool}")
+                    _report("{key}.{member.name}", "unknown key")
                     continue
                 fi
 
                 if member.value.value_kind != JsonValueKind.STRING then
-                    _report("{key}.{member.name}", "the value is not a string")
+                    _report("{key}.{member.name}", "not a string")
                     continue
                 fi
 
@@ -520,27 +520,27 @@ namespace Ghul.Project is
             let value: JsonElement mut
 
             if root.try_get_property("tools", value ref) then
-                _report("tools", "tools is now requires: write \"requires\": {{ \"compiler\": \">=...\" }}, and the ghul-llvm floor under llvm.requires")
+                _report("tools", "obsolete; use requires and llvm.requires")
             fi
 
             if root.try_get_property("compiler", value ref) then
-                _report("compiler", "the compiler version cannot be pinned: name a floor as \"requires\": {{ \"compiler\": \">=...\" }}")
+                _report("compiler", "obsolete; use requires.compiler")
             fi
 
             if root.try_get_property("options", value ref) then
-                _report("options", "options are now language (underscore-access, global-namespace, default-use, define, reflection) and diagnostics (suppress, warn-as-error, warn, warn-as-hint), with optimise under llvm")
+                _report("options", "obsolete; use language, diagnostics and llvm.optimise")
             fi
 
             if root.try_get_property("prefer", value ref) then
-                _report("prefer", "prefer is gone: list the targets in the order they are preferred")
+                _report("prefer", "obsolete; targets are tried in listed order")
             fi
 
             if root.try_get_property("engine", value ref) \/ root.try_get_property("host", value ref) then
-                _report(if root.try_get_property("engine", value ref) then "engine" else "host" fi, "the wasm engine is now \"wasm\": {{ \"engine\": \"node\" }} or wasmtime")
+                _report(if root.try_get_property("engine", value ref) then "engine" else "host" fi, "obsolete; use wasm.engine")
             fi
 
             if root.try_get_property("compiler-build", value ref) then
-                _report("compiler-build", "a manifest no longer chooses the compiler's host: pass --compiler-host, or set defaults.compiler-host in ~/.config/ghul/config.json")
+                _report("compiler-build", "obsolete; use --compiler-host or defaults.compiler-host in ~/.config/ghul/config.json")
             fi
         si
 
@@ -562,7 +562,7 @@ namespace Ghul.Project is
 
         _dependency(name: string, value: JsonElement) -> DEPENDENCY? is
             if value.value_kind != JsonValueKind.OBJECT then
-                _report("dependencies.{name}", "the value is not an object")
+                _report("dependencies.{name}", "not an object")
                 return null
             fi
 
@@ -573,7 +573,7 @@ namespace Ghul.Project is
             // Refused with its replacement, and so left out of the unknown
             // keys reported below.
             if value.try_get_property("tag", tag_value ref) then
-                _report("dependencies.{name}.tag", "a tag is now a version: write \"version\": \"1.2.0\" for exactly that release, or a range such as \"^1.2.0\"")
+                _report("dependencies.{name}.tag", "obsolete; use version")
             fi
 
             let has_git = value.try_get_property("git", git_value ref)
@@ -600,12 +600,12 @@ namespace Ghul.Project is
             fi
 
             if has_git /\ has_path then
-                _report("dependencies.{name}", "a dependency has both git and path")
+                _report("dependencies.{name}", "both git and path given")
                 return null
             fi
 
             if !has_git /\ !has_path then
-                _report("dependencies.{name}", "a dependency needs git or path")
+                _report("dependencies.{name}", "needs git or path")
                 return null
             fi
 
@@ -621,7 +621,7 @@ namespace Ghul.Project is
             _check_keys(value, _git_keys(), "dependencies.{name}.")
 
             if git_value.value_kind != JsonValueKind.STRING then
-                _report("dependencies.{name}.git", "the value is not a string")
+                _report("dependencies.{name}.git", "not a string")
                 return null
             fi
 
@@ -672,7 +672,7 @@ namespace Ghul.Project is
             let directory = _dependency_string(name, entry, "directory")
 
             if !branch? /\ !version? then
-                _report("dependencies.{name}", "a git dependency needs version or branch")
+                _report("dependencies.{name}", "needs version or branch")
                 return null
             fi
 
@@ -697,7 +697,7 @@ namespace Ghul.Project is
             fi
 
             if value.value_kind != JsonValueKind.STRING then
-                _report("dependencies.{name}.{key}", "the value is not a string")
+                _report("dependencies.{name}.{key}", "not a string")
                 return null
             fi
 
@@ -765,7 +765,7 @@ namespace Ghul.Project is
             fi
 
             if value.value_kind != JsonValueKind.OBJECT then
-                _report(key, "the value is not an object")
+                _report(key, "not an object")
                 return null
             fi
 
@@ -795,7 +795,7 @@ namespace Ghul.Project is
             fi
 
             if value.value_kind != JsonValueKind.OBJECT then
-                _report("dotnet", "the value is not an object")
+                _report("dotnet", "not an object")
                 return null
             fi
 
@@ -876,7 +876,7 @@ namespace Ghul.Project is
                 return text
             fi
 
-            _report(key, "the value must be none, roots or all")
+            _report(key, "must be none, roots or all")
 
             return null
         si
@@ -895,7 +895,7 @@ namespace Ghul.Project is
             if text =~ "parallel" then
                 return true
             elif text !~ "default" then
-                _report("llvm.collector", "the value must be default or parallel")
+                _report("llvm.collector", "must be default or parallel")
             fi
 
             return false
@@ -913,7 +913,7 @@ namespace Ghul.Project is
             fi
 
             if kind == ManifestKind.LIBRARY then
-                _report("llvm.link-mode", "a library is not linked: the program that uses it chooses how it is linked")
+                _report("llvm.link-mode", "not valid for a library")
                 return false
             fi
 
@@ -922,7 +922,7 @@ namespace Ghul.Project is
             if text =~ "dynamic" then
                 return true
             elif text !~ "static" then
-                _report("llvm.link-mode", "the value must be static or dynamic")
+                _report("llvm.link-mode", "must be static or dynamic")
             fi
 
             return false
@@ -939,7 +939,7 @@ namespace Ghul.Project is
             fi
 
             if value.value_kind != JsonValueKind.OBJECT then
-                _report("llvm.native", "the value is not an object")
+                _report("llvm.native", "not an object")
                 return result
             fi
 
@@ -958,7 +958,7 @@ namespace Ghul.Project is
             let key = "llvm.native.{name}"
 
             if value.value_kind != JsonValueKind.OBJECT then
-                _report(key, "the value is not an object: give at least the library's soname, as {{ \"soname\": \"lib{name}.so.1\" }}")
+                _report(key, "not an object")
                 return null
             fi
 
@@ -992,7 +992,7 @@ namespace Ghul.Project is
                     libraries.add_range(_string_list_option(member_key, member.value))
                 elif member.name =~ "install" then
                     if member.value.value_kind != JsonValueKind.OBJECT then
-                        _report(member_key, "the value is not an object")
+                        _report(member_key, "not an object")
                     else
                         for hint in member.value.enumerate_object() do
                             if let text = _string_option("{member_key}.{hint.name}", hint.value) then
@@ -1006,7 +1006,7 @@ namespace Ghul.Project is
             od
 
             if !soname? then
-                _report(key, "a native library names its soname, the shared library a program links against, such as \"soname\": \"lib{name}.so.1\"")
+                _report(key, "soname missing")
                 return null
             fi
 
@@ -1030,7 +1030,7 @@ namespace Ghul.Project is
 
         _string_option(name: string, value: JsonElement) -> string? is
             if value.value_kind != JsonValueKind.STRING then
-                _report(name, "the value is not a string")
+                _report(name, "not a string")
                 return null
             fi
 
@@ -1045,7 +1045,7 @@ namespace Ghul.Project is
             fi
 
             if value.value_kind != JsonValueKind.ARRAY then
-                _report("sources", "the value is not a list")
+                _report("sources", "not a list")
                 return LIST[string]()
             fi
 
@@ -1053,7 +1053,7 @@ namespace Ghul.Project is
 
             for entry in value.enumerate_array() do
                 if entry.value_kind != JsonValueKind.STRING then
-                    _report("sources", "an entry is not a string")
+                    _report("sources", "entry not a string")
                 else
                     sources.add(entry.get_string()!)
                 fi
@@ -1084,7 +1084,7 @@ namespace Ghul.Project is
             fi
 
             if value.value_kind != JsonValueKind.STRING then
-                _report("wasm.engine", "the value is not a string")
+                _report("wasm.engine", "not a string")
                 return null
             fi
 
@@ -1094,14 +1094,14 @@ namespace Ghul.Project is
                 return name
             fi
 
-            _report("wasm.engine", "the value must be wasmtime or node")
+            _report("wasm.engine", "must be wasmtime or node")
 
             return null
         si
 
         _target_list(key: string, value: JsonElement, kind: ManifestKind) -> Collections.List[BuildTarget] is
             if value.value_kind != JsonValueKind.ARRAY then
-                _report(key, "the value is not a list")
+                _report(key, "not a list")
                 return LIST[BuildTarget]()
             fi
 
@@ -1109,7 +1109,7 @@ namespace Ghul.Project is
 
             for entry in value.enumerate_array() do
                 if entry.value_kind != JsonValueKind.STRING then
-                    _report(key, "an entry is not a string")
+                    _report(key, "entry not a string")
                 elif let target = BUILD_TARGETS.named(entry.get_string() ?? "") then
                     targets.add(target)
                 else

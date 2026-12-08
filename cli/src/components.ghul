@@ -112,7 +112,7 @@ namespace Ghul.Cli is
             let platform = LLVM_TOOLCHAIN.triple_for(_machine.rid)
 
             if !platform? then
-                return ERROR("ghul-llvm is not released for {_machine.rid ?? "this platform"}")
+                return ERROR("no ghul-llvm release for {_machine.rid ?? "this platform"}")
             fi
 
             let found = LLVM_TOOLCHAIN.for_this_user().executable(version, platform!)
@@ -211,7 +211,7 @@ namespace Ghul.Cli is
                 return OK(compiler)
             elif name =~ "llvm" then
                 if !machine.llvm_tool_is_released then
-                    return ERROR("ghul-llvm is not released for {machine.rid ?? "this platform"}")
+                    return ERROR("no ghul-llvm release for {machine.rid ?? "this platform"}")
                 fi
 
                 let llvm: Component = LLVM_COMPONENT(machine)
@@ -227,7 +227,7 @@ namespace Ghul.Cli is
                 return OK(wasmtime)
             fi
 
-            return ERROR("unknown thing '{name}'; install compiler, wasmtime, node or llvm")
+            return ERROR("unknown component: {name}")
         si
 
         /// The components `machine` holds, in the order they are refreshed.
@@ -362,7 +362,7 @@ namespace Ghul.Cli is
             let shown = LOG.version(newest!)
 
             if component.is_current(newest!) then
-                LOG.say("{title} {held} is up to date")
+                LOG.say("{title} {held} up to date")
 
                 return 0
             fi

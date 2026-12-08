@@ -45,13 +45,13 @@ namespace Ghul.Project is
                     let root = document.root_element
 
                     if root.value_kind != JsonValueKind.OBJECT then
-                        problem! = "{config_path} is not a JSON object"
+                        problem! = "{config_path}: not a JSON object"
                         return GLOBAL_DEFAULTS(null, null)
                     fi
 
                     for member in root.enumerate_object() do
                         if member.name !~ "defaults" then
-                            problem! = "{config_path}: {member.name} is not a key the file can hold: it holds defaults"
+                            problem! = "{config_path}: unknown key: {member.name}"
                             return GLOBAL_DEFAULTS(null, null)
                         fi
                     od
@@ -63,7 +63,7 @@ namespace Ghul.Project is
                     fi
 
                     if defaults.value_kind != JsonValueKind.OBJECT then
-                        problem! = "{config_path}: defaults is not an object"
+                        problem! = "{config_path}: defaults: not an object"
                         return GLOBAL_DEFAULTS(null, null)
                     fi
 
@@ -88,7 +88,7 @@ namespace Ghul.Project is
                     document.dispose()
                 yrt
             catch e: System.Text.Json.JsonException
-                problem! = "{config_path} is not valid JSON: {e.message}"
+                problem! = "{config_path}: invalid JSON: {e.message}"
             yrt
 
             return GLOBAL_DEFAULTS(host_wasm, compiler_host)
@@ -100,12 +100,12 @@ namespace Ghul.Project is
             if key =~ "engine" \/ key =~ COMPILER_HOST.CONFIG_KEY then
                 return null
             elif key =~ "prefer" then
-                return "a project now builds the first target its manifest lists that this machine can build, so prefer doesn't choose anything; remove it, and name a target with --target or GHUL_TARGET"
+                return "obsolete; use --target or GHUL_TARGET"
             elif key =~ "host" then
-                return "host is now engine: write \"engine\": {{ \"wasm\": \"node\" }} or wasmtime"
+                return "renamed to engine"
             fi
 
-            return "not a key defaults can hold: it holds engine and {COMPILER_HOST.CONFIG_KEY}"
+            return "unknown key"
         si
 
         /// The default configuration file's path, whether or not it exists.
@@ -136,14 +136,14 @@ namespace Ghul.Project is
             fi
 
             if engine.value_kind != JsonValueKind.OBJECT then
-                return (host = null, problem = "defaults.engine is not an object")
+                return (host = null, problem = "defaults.engine: not an object")
             fi
 
             let value: JsonElement mut
 
             for member in engine.enumerate_object() do
                 if member.name !~ "wasm" then
-                    return (host = null, problem = "defaults.engine.{member.name} is not a key engine can hold: it holds wasm")
+                    return (host = null, problem = "defaults.engine.{member.name}: unknown key")
                 fi
             od
 
@@ -157,7 +157,7 @@ namespace Ghul.Project is
                 return (host = name, problem = null)
             fi
 
-            return (host = null, problem = "defaults.engine.wasm must be wasmtime or node")
+            return (host = null, problem = "defaults.engine.wasm: must be wasmtime or node")
         si
 
         _compiler_host(defaults: JsonElement) -> (host: CompilerHost?, problem: string?) static is
@@ -168,7 +168,7 @@ namespace Ghul.Project is
             fi
 
             if value.value_kind != JsonValueKind.STRING then
-                return (host = null, problem = "defaults.{COMPILER_HOST.CONFIG_KEY} is not a string")
+                return (host = null, problem = "defaults.{COMPILER_HOST.CONFIG_KEY}: not a string")
             fi
 
             return COMPILER_HOST.named(value.get_string() ?? "", "defaults.{COMPILER_HOST.CONFIG_KEY}")

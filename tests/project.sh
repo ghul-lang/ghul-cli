@@ -93,7 +93,7 @@ echo "project: a library is not run..." >&2
 if err="$(cd "$library" && dotnet "$cli" run 2>&1 >/dev/null)"; then
     fail "expected ghul run of a library to fail"
 fi
-[[ "$err" == *"ghul: shapes is a library, which cannot be run"* ]] || fail "unexpected message for running a library: $err"
+[[ "$err" == *"ghul: shapes: library cannot be run"* ]] || fail "unexpected message for running a library: $err"
 
 echo "project: a project under a collection takes its defaults..." >&2
 collection="$scratch/collection"
@@ -171,7 +171,7 @@ JSON
 if err="$(cd "$nuget_manifest" && dotnet "$cli" build 2>&1)"; then
     fail "expected a manifest asking for a NuGet package to fail"
 fi
-[[ "$err" == *"build with the .NET SDK from a .ghulproj"* ]] || fail "unexpected message for a NuGet package: $err"
+[[ "$err" == *"not supported by ghul build; use a .ghulproj"* ]] || fail "unexpected message for a NuGet package: $err"
 
 echo "project: ghul new --target dotnet writes a project for dotnet..." >&2
 (cd "$scratch" && dotnet "$cli" new for-dotnet --target dotnet) >&2 || fail "ghul new --target dotnet failed"
@@ -181,13 +181,13 @@ echo "project: a target the manifest does not list is refused..." >&2
 if err="$(cd "$program" && dotnet "$cli" build --target llvm 2>&1)"; then
     fail "expected an unlisted target to fail"
 fi
-[[ "$err" == *"ghul: the manifest does not list the target llvm; it lists wasm"* ]] || fail "unexpected message for an unlisted target: $err"
+[[ "$err" == *"ghul: target llvm not in manifest; listed: wasm"* ]] || fail "unexpected message for an unlisted target: $err"
 
 echo "project: --emit is refused for a wasm build..." >&2
 if err="$(cd "$program" && dotnet "$cli" build --emit asm 2>&1)"; then
     fail "expected ghul build --emit asm on a wasm project to be refused"
 fi
-[[ "$err" == *"--emit lists the code an llvm build generates; build with --target llvm"* ]] || fail "unexpected message for --emit on wasm: $err"
+[[ "$err" == *"--emit: llvm target only"* ]] || fail "unexpected message for --emit on wasm: $err"
 
 echo "project: 'ghul build' with no manifest fails..." >&2
 empty="$scratch/empty"
@@ -240,12 +240,12 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" =~ ^(x86_64|aarch64)$ ]]; then
     if err="$(cd "$program" && dotnet "$cli" project compiler --compiler-host jvm 2>&1)"; then
         fail "expected --compiler-host jvm to be refused"
     fi
-    [[ "$err" == *"--compiler-host is 'jvm'"* ]] || fail "unexpected message for --compiler-host jvm: $err"
+    [[ "$err" == *"--compiler-host: unknown host: jvm"* ]] || fail "unexpected message for --compiler-host jvm: $err"
 fi
 
 echo "project: GHUL_COMPILER_HOST is ignored with a warning..." >&2
 err="$(cd "$program" && GHUL_COMPILER_HOST=wasm dotnet "$cli" project compiler 2>&1)" || fail "expected GHUL_COMPILER_HOST to be ignored, not refused: $err"
-[[ "$err" == *"warning: GHUL_COMPILER_HOST is no longer read, so it is ignored"*"--compiler-host"*"compiler-host"* ]] || fail "unexpected message for GHUL_COMPILER_HOST: $err"
+[[ "$err" == *"warning: GHUL_COMPILER_HOST ignored; use --compiler-host or defaults.compiler-host"* ]] || fail "unexpected message for GHUL_COMPILER_HOST: $err"
 [[ "$(grep -c "GHUL_COMPILER_HOST" <<< "$err")" == 1 ]] || fail "expected the GHUL_COMPILER_HOST warning once: $err"
 
 echo "project: a retired configuration key and a version 1 manifest key are refused..." >&2
@@ -339,7 +339,7 @@ check "$out" "hello with use default" "wasm run output with --compiler over GHUL
 if err="$(cd "$wasm" && GHUL_COMPILER=/bin/false GHUL_COMPILER_VERSION=latest dotnet "$cli" build 2>&1)"; then
     fail "expected a build with GHUL_COMPILER_VERSION set to fail"
 fi
-[[ "$err" == *"GHUL_COMPILER_VERSION is not supported"* ]] || fail "unexpected message for GHUL_COMPILER_VERSION: $err"
+[[ "$err" == *"GHUL_COMPILER_VERSION not supported"* ]] || fail "unexpected message for GHUL_COMPILER_VERSION: $err"
 
 echo "project: ghul new creates a project that builds and runs on wasm..." >&2
 (cd "$scratch" && dotnet "$cli" new scaffolded 2>/dev/null) || fail "ghul new failed"
@@ -399,7 +399,7 @@ GHUL
 if out="$(cd "$scratch/snapshotted" && dotnet "$cli" test 2>&1)"; then
     fail "expected ghul test to fail with no snapshot cases: $out"
 fi
-[[ "$out" == *"the snapshots directory tests/snapshots doesn't exist"* ]] || fail "unexpected message for a missing snapshots directory: $out"
+[[ "$out" == *"tests/snapshots: not found"* ]] || fail "unexpected message for a missing snapshots directory: $out"
 out="$(cd "$scratch/snapshotted" && dotnet "$cli" test --capture 2>/dev/null)" || fail "ghul test --capture failed: $out"
 [[ "$out" == *"ok 1 - default # captured"* ]] || fail "ghul test --capture did not capture the default case: $out"
 check "$(cat "$scratch/snapshotted/tests/snapshots/default/run.expected")" "hello nobody" "captured snapshot"
@@ -418,7 +418,7 @@ echo "project: ghul new refuses a directory that is not empty..." >&2
 if err="$(cd "$scratch" && dotnet "$cli" new scaffolded 2>&1)"; then
     fail "expected ghul new to refuse a non-empty directory"
 fi
-[[ "$err" == *"ghul: scaffolded already exists and is not empty"* ]] || fail "unexpected message from ghul new: $err"
+[[ "$err" == *"ghul: scaffolded: directory not empty"* ]] || fail "unexpected message from ghul new: $err"
 
 echo "project: a manifest naming a compiler version is refused..." >&2
 old_wasm="$scratch/old-wasm"
@@ -432,7 +432,7 @@ GHUL
 if err="$(cd "$old_wasm" && dotnet "$cli" build --target wasm 2>&1)"; then
     fail "expected a manifest naming a compiler version to fail"
 fi
-[[ "$err" == *"the compiler version cannot be pinned"* ]] || fail "unexpected message for a compiler version: $err"
+[[ "$err" == *"compiler: obsolete; use requires.compiler"* ]] || fail "unexpected message for a compiler version: $err"
 
 echo "project: a manifest with a host key is refused in favour of wasm.engine..." >&2
 old_host="$scratch/old-host"
@@ -444,7 +444,7 @@ cp "$old_wasm/src/main.ghul" "$old_host/src/main.ghul"
 if err="$(cd "$old_host" && dotnet "$cli" build --target wasm 2>&1)"; then
     fail "expected a manifest with a host key to fail"
 fi
-[[ "$err" == *"the wasm engine is now"* ]] || fail "unexpected message for a host key: $err"
+[[ "$err" == *"obsolete; use wasm.engine"* ]] || fail "unexpected message for a host key: $err"
 
 echo "project: a manifest that declares no library is told the line to add..." >&2
 undeclared="$scratch/undeclared"
@@ -467,7 +467,7 @@ rm -rf "${XDG_CACHE_HOME:?}/ghul-cli/tools/ghul-llvm"
 if err="$(cd "$scratch/native" && GHUL_LLVM_RELEASES="file://$scratch/no-releases" dotnet "$cli" build 2>&1)"; then
     fail "expected an llvm build with no ghul-llvm release to fail"
 fi
-[[ "$err" == *"cannot list the ghul-llvm releases: file://$scratch/no-releases does not exist"* ]] || fail "unexpected message for a missing ghul-llvm release: $err"
+[[ "$err" == *"cannot list ghul-llvm releases: file://$scratch/no-releases: not found"* ]] || fail "unexpected message for a missing ghul-llvm release: $err"
 
 # A program built for llvm links the native code its manifest names, and the
 # native code a library it depends on names. The object is a few lines of C
@@ -507,7 +507,7 @@ GHUL
     if err="$(cd "$adder" && dotnet "$cli" run --emit asm 2>&1)"; then
         fail "expected ghul run --emit asm to be refused"
     fi
-    [[ "$err" == *"--emit writes a listing in place of the program, so it is for ghul build"* ]] || fail "unexpected message for ghul run --emit: $err"
+    [[ "$err" == *"--emit: not valid with ghul run"* ]] || fail "unexpected message for ghul run --emit: $err"
 
     echo "project: an llvm program links the native object a library it depends on names..." >&2
     native_library="$scratch/native-adder"

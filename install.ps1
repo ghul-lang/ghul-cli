@@ -31,15 +31,11 @@ function Fail([string] $text) {
 function Usage {
     Say 'usage: install.ps1 [--version <tag>] [--dir <path>] [--no-node] [--dry-run] [--help]'
     Say ''
-    Say '  --version <tag>   the ghul-cli release to install, latest by default'
-    Say '  --dir <path>      where to install it, %LOCALAPPDATA%\ghul by default'
-    Say "  --no-node         do not fetch Node.js, even where node isn't on PATH"
-    Say '  --dry-run         report what would happen and install nothing'
+    Say '  --version <tag>   release to install (default: latest built for this platform)'
+    Say '  --dir <path>      install directory (default: %LOCALAPPDATA%\ghul)'
+    Say '  --no-node         do not fetch Node.js'
+    Say '  --dry-run         show what would be done'
     Say '  --help            this text'
-    Say ''
-    Say 'The tool goes to %LOCALAPPDATA%\ghul, which is added to your PATH. It ships'
-    Say 'no compiler: the first build fetches one into the ghul-cli cache, where'
-    Say "'ghul cache clear' clears it, and 'ghul update' keeps it current."
 }
 
 # --- arguments ---------------------------------------------------------------
@@ -55,12 +51,12 @@ while ($i -lt $args.Count) {
 
     switch ($name) {
         'version' {
-            if ($i + 1 -ge $args.Count) { Fail '--version needs a release tag' }
+            if ($i + 1 -ge $args.Count) { Fail '--version: missing value' }
             $version = [string] $args[$i + 1]
             $i += 2
         }
         'dir' {
-            if ($i + 1 -ge $args.Count) { Fail '--dir needs a path' }
+            if ($i + 1 -ge $args.Count) { Fail '--dir: missing value' }
             $root = [string] $args[$i + 1]
             $i += 2
         }
@@ -80,7 +76,7 @@ while ($i -lt $args.Count) {
 # --- what we are running on ---------------------------------------------------
 
 if ($env:OS -ne 'Windows_NT') {
-    Fail 'this installer is for Windows; on Linux and macOS use install.sh'
+    Fail 'Windows only; use install.sh'
 }
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -90,7 +86,7 @@ $architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitect
 switch ($architecture) {
     'X64' { $rid = 'win-x64' }
     'Arm64' { $rid = 'win-arm64' }
-    default { Fail "ghul-cli is not built for Windows on $architecture; install the .NET SDK and run 'dotnet tool install -g ghul.cli' instead" }
+    default { Fail "unsupported platform: Windows $architecture; use dotnet tool install -g ghul.cli" }
 }
 
 # --- how we fetch ------------------------------------------------------------
@@ -110,7 +106,7 @@ function Fetch([string] $url, [string] $destination) {
     if ($url.StartsWith('file://')) {
         $path = ([System.Uri] $url).LocalPath
 
-        if (-not (Test-Path $path)) { throw "$url does not exist" }
+        if (-not (Test-Path $path)) { throw "${url}: not found" }
 
         Copy-Item -LiteralPath $path -Destination $destination
         return
@@ -123,7 +119,7 @@ function Fetch([string] $url, [string] $destination) {
 # URL ends where it is, if it exists.
 function FinalUrl([string] $url) {
     if ($url.StartsWith('file://')) {
-        if (-not (Test-Path ([System.Uri] $url).LocalPath)) { throw "$url does not exist" }
+        if (-not (Test-Path ([System.Uri] $url).LocalPath)) { throw "${url}: not found" }
 
         return $url
     }
@@ -173,7 +169,7 @@ if ($version -eq 'latest') {
         }
     }
 
-    if (-not $version) { Fail "the latest release of $repository could not be read" }
+    if (-not $version) { Fail "cannot determine latest release of $repository" }
 
     # A release can come without this platform's archive, where its build did
     # not succeed; the newest release that has one is installed instead.
@@ -187,12 +183,12 @@ if ($version -eq 'latest') {
         try {
             $releases = FetchText $index | ConvertFrom-Json
         } catch {
-            Fail "the releases of $repository could not be read"
+            Fail "cannot read $index"
         }
 
         $found = $releases | Where-Object { $_.assets | Where-Object { $_.name -eq "ghul-cli-$rid.zip" } } | Select-Object -First 1
 
-        if (-not $found) { Fail "the recent releases of $repository don't include ghul-cli-$rid.zip" }
+        if (-not $found) { Fail "no recent release has ghul-cli-$rid.zip" }
 
         $version = $found.tag_name
     } finally {
@@ -206,8 +202,8 @@ $base = "$downloads/$version"
 $shown = $version.TrimStart('v')
 
 if ($dryRun) {
-    Say "dry run: would install ghul-cli $shown in $root"
-    Say "  from $base/$archive"
+    Say "fetch $base/$archive"
+    Say "install ghul-cli $shown to $root"
     exit 0
 }
 
@@ -222,7 +218,7 @@ try {
     try {
         Fetch "$base/$archive" $zip
     } catch {
-        Fail "the download failed; is $version a release of $repository for $rid?"
+        Fail "cannot fetch $base/$archive"
     }
 
     $published = Join-Path $work "$archive.sha256"
@@ -239,10 +235,10 @@ try {
         $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
 
         if ($expected -ne $actual) {
-            Fail "the download is corrupt: expected sha256 $expected, got $actual"
+            Fail "${archive}: sha256 mismatch: expected $expected, got $actual"
         }
     } else {
-        Say "ghul: ghul-cli $shown doesn't have a published sha256, so it wasn't checked"
+        Say "ghul: warning: ${archive}: no published sha256; not verified"
     }
 
     # --- unpack --------------------------------------------------------------
@@ -253,7 +249,7 @@ try {
 
     $fresh = Join-Path $unpacked 'ghul.exe'
 
-    if (-not (Test-Path $fresh)) { Fail "the archive doesn't have ghul.exe at its root" }
+    if (-not (Test-Path $fresh)) { Fail "${archive}: no ghul.exe" }
 
     # --- install -------------------------------------------------------------
 
@@ -277,7 +273,7 @@ try {
     } catch {
         if ($aside -and (Test-Path $aside)) { Move-Item -LiteralPath $aside -Destination $target -Force }
 
-        Fail "the tool could not be installed into $root"
+        Fail "cannot install to $root"
     }
 
     Get-ChildItem -LiteralPath $root -Filter 'ghul.old.*.exe' -ErrorAction SilentlyContinue |
@@ -306,16 +302,13 @@ try {
     if (-not $onPath) {
         $joined = if ($userPath) { "$userPath;$normalised" } else { $normalised }
         [Environment]::SetEnvironmentVariable('Path', $joined, 'User')
-        Say ''
-        Say "added $normalised to your PATH; open a new terminal to use ghul."
+        Say "ghul: added $normalised to user PATH"
     }
 
     if (-not (($env:Path -split ';') | Where-Object { $_.TrimEnd('\') -ieq $normalised })) {
         $env:Path = "$env:Path;$normalised"
     }
 
-    Say ''
-    Say 'start with: ghul new hello; cd hello; ghul run'
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }

@@ -195,7 +195,7 @@ namespace Ghul.Project is
                 fi
 
                 if i + 1 >= arguments.count then
-                    return _problem(overrides, "{option} needs a value")
+                    return _problem(overrides, "{option}: missing value")
                 fi
 
                 let value = arguments[i + 1]
@@ -213,7 +213,7 @@ namespace Ghul.Project is
                         let read = COMPILER_HOST.read(value)
 
                         if !read.host? then
-                            return _problem(overrides, "--compiler-host is '{value}', which isn't one of auto, wasm, dotnet, native and llvm")
+                            return _problem(overrides, "--compiler-host: unknown host: {value}")
                         fi
 
                         host = read.host
@@ -224,7 +224,7 @@ namespace Ghul.Project is
                     if let changed = BUILD_OVERRIDES.with(overrides, option, value, problem ref) then
                         overrides = changed
                     else
-                        return _problem(overrides, problem ?? "{option} is not valid")
+                        return _problem(overrides, problem ?? "{option}: invalid")
                     fi
                 fi
 
@@ -232,7 +232,7 @@ namespace Ghul.Project is
             od
 
             if needs_output /\ !output? then
-                return _problem(overrides, "--output is required")
+                return _problem(overrides, "--output required")
             fi
 
             return RESPONSE_FILE_COMMAND_LINE(output, source_globs, target, overrides, null, json, host_named, host)

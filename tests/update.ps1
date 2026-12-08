@@ -98,7 +98,7 @@ if ((& (Join-Path $noApi 'ghul.exe') version | Select-Object -First 1) -notmatch
 
 Write-Host 'update: an install that is the latest says so...'
 $out = & $installed update --check 2>&1 | Out-String
-if ($out -notmatch 'is up to date') { Fail "expected --check to report the latest, got: $out" }
+if ($out -notmatch 'up to date') { Fail "expected --check to report the latest, got: $out" }
 
 Write-Host 'update: --check reports a newer release and changes nothing...'
 Latest "v$newer"

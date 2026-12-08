@@ -170,7 +170,7 @@ namespace Ghul.Cli.Tests is
 
                 let found = DEPENDENCY_LIBRARIES.find(_manifest(Path.combine(scratch, "app")), Path.combine(scratch, "app"), LIBRARY_CACHE(Path.combine(scratch, "cache")), BuildTarget.WASM)
 
-                assert _message(found) =~ "one depends on itself through two" else _message(found)
+                assert _message(found) =~ "one: dependency cycle via two" else _message(found)
             finally
                 _delete(scratch)
             yrt
@@ -186,7 +186,7 @@ namespace Ghul.Cli.Tests is
 
                 let found = DEPENDENCY_LIBRARIES.find(_manifest(Path.combine(scratch, "app")), Path.combine(scratch, "app"), LIBRARY_CACHE(Path.combine(scratch, "cache")), BuildTarget.WASM)
 
-                assert _message(found) =~ "lib does not build for the wasm target" else _message(found)
+                assert _message(found) =~ "lib: target wasm not supported" else _message(found)
             finally
                 _delete(scratch)
             yrt
@@ -202,7 +202,7 @@ namespace Ghul.Cli.Tests is
 
                 let found = DEPENDENCY_LIBRARIES.find(_manifest(Path.combine(scratch, "app")), Path.combine(scratch, "app"), LIBRARY_CACHE(Path.combine(scratch, "cache")), BuildTarget.LLVM)
 
-                assert _message(found) =~ "lib does not build for the llvm target" else _message(found)
+                assert _message(found) =~ "lib: target llvm not supported" else _message(found)
             finally
                 _delete(scratch)
             yrt
@@ -276,7 +276,7 @@ namespace Ghul.Cli.Tests is
 
                 let found = DEPENDENCY_LIBRARIES.find(_manifest(Path.combine(scratch, "app")), Path.combine(scratch, "app"), LIBRARY_CACHE(Path.combine(scratch, "cache")), BuildTarget.WASM)
 
-                assert _message(found).contains("branch develop was not found") else _message(found)
+                assert _message(found).contains("branch develop not found") else _message(found)
             finally
                 _delete(scratch)
             yrt
@@ -295,7 +295,7 @@ namespace Ghul.Cli.Tests is
 
                 let failed = cast LoadOutcome.FAILED(refused)
 
-                assert failed.messages |> Ghul.Pipes.any(m => m.contains("does not list the target dotnet"))
+                assert failed.messages |> Ghul.Pipes.any(m => m.contains("target dotnet not in manifest"))
 
                 assert isa LoadOutcome.LOADED(PROJECT_LOADER.load(scratch, "wasm"))
             finally

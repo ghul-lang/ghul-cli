@@ -148,7 +148,7 @@ namespace Ghul.Repl.Host is
                 return COMPILE_RESULT(null, diagnostics)
             fi
 
-            diagnostics.add(CELL_DIAGNOSTIC.parse("ghul: failed to start the compiler"))
+            diagnostics.add(CELL_DIAGNOSTIC.parse("ghul: cannot start compiler"))
 
             return COMPILE_RESULT(null, diagnostics)
         si

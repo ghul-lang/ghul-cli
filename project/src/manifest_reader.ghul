@@ -43,7 +43,7 @@ namespace Ghul.Project is
             catch e: System.Text.Json.JsonException
                 let problems = LIST[MANIFEST_PROBLEM]()
 
-                problems.add(MANIFEST_PROBLEM(path, "the manifest is not valid JSON: {e.message}"))
+                problems.add(MANIFEST_PROBLEM(path, "invalid JSON: {e.message}"))
 
                 return ReadOutcome.PROBLEMS(problems)
             yrt

@@ -48,7 +48,7 @@ namespace Ghul.Repl.Host is
             // The version names a directory and a URL, so anything that
             // could reach outside a single name is refused outright.
             if version.length == 0 \/ version.contains("/") \/ version.contains("\\") \/ version.contains("..") then
-                return ERROR("ghul.compiler {version} is not a version")
+                return ERROR("invalid version: {version}")
             fi
 
             Directory.create_directory(_store.root)
@@ -75,7 +75,7 @@ namespace Ghul.Repl.Host is
                     fi
 
                     if !File.exists(Path.join([scratch_directory, COMPILER_STORE.WASM_LOADER_FILE_NAME])) then
-                        return ERROR("the wasm-built archive for ghul.compiler {version} doesn't contain a compiler")
+                        return ERROR("ghul.compiler {version}: no compiler in wasm-built archive")
                     fi
 
                     try
@@ -105,7 +105,7 @@ namespace Ghul.Repl.Host is
                 let answer = Ghul.Project.TRANSFER.get(client, url)
 
                 if !answer.is_success then
-                    return ERROR("ghul.compiler {version} doesn't include a wasm-built compiler (HTTP {answer.status})")
+                    return ERROR("ghul.compiler {version}: no wasm-built compiler (HTTP {answer.status})")
                 fi
 
                 let bytes = answer.body!
@@ -114,7 +114,7 @@ namespace Ghul.Repl.Host is
 
                 return OK(unit())
             catch e: Ghul.Exception
-                return ERROR("the wasm-built compiler for ghul.compiler {version} could not be downloaded ({e.get_type().name})")
+                return ERROR("cannot download wasm-built ghul.compiler {version}: {e.get_type().name}")
             finally
                 client.dispose()
             yrt
@@ -138,7 +138,7 @@ namespace Ghul.Repl.Host is
                     gzip.dispose()
                 yrt
             catch e: Ghul.Exception
-                return ERROR("the wasm-built compiler archive could not be read ({e.get_type().name})")
+                return ERROR("cannot read wasm-built compiler archive: {e.get_type().name}")
             finally
                 input.dispose()
             yrt

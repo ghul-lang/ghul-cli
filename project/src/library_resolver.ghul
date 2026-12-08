@@ -34,7 +34,7 @@ namespace Ghul.Project is
                     let listed = GIT.run(LIST[string](["ls-remote", "--tags", "--refs", url]), null)
 
                     if !listed.succeeded then
-                        return ERROR("cannot list the releases of {url}: {listed.error.trim()}")
+                        return ERROR("cannot list releases: {url}: {listed.error.trim()}")
                     fi
 
                     return OK(release_tags(listed.output))
@@ -75,10 +75,10 @@ namespace Ghul.Project is
             od
 
             if range? then
-                return ERROR("{name}: {source} doesn't have a release in {range!}")
+                return ERROR("{name}: {source}: no release matching {range!}")
             fi
 
-            return ERROR("{name}: {source} doesn't have any releases")
+            return ERROR("{name}: {source}: no releases")
         si
 
         /// The name a range is recorded under.

@@ -97,8 +97,8 @@ namespace Ghul.Cli.Tests is
         a_missing_shared_library_names_what_to_install() is
             let problem = _problem(_resolve(_declared([("ghul-zlib", _zlib("^1.2.11", true))]), true, [], [], FAKE_NATIVE_SYSTEM()))
 
-            assert problem.contains("ghul-zlib needs the native library zlib (^1.2.11)") else problem
-            assert problem.contains("libz.so.1") /\ problem.contains("debian: zlib1g") else problem
+            assert problem.contains("ghul-zlib: native library zlib (^1.2.11): libz.so not found") else problem
+            assert problem.contains("install: debian: zlib1g") else problem
         si
 
         @Test()
@@ -109,7 +109,7 @@ namespace Ghul.Cli.Tests is
 
             let problem = _problem(_resolve(_declared([("ghul-zlib", _zlib(null, false))]), true, [], [], system))
 
-            assert problem.contains("as libz.so.1") /\ problem.contains("/opt/lib/libz.so.2, is libz.so.2") else problem
+            assert problem.contains("expected libz.so.1, found /opt/lib/libz.so.2 (libz.so.2)") else problem
         si
 
         @Test()
@@ -120,15 +120,15 @@ namespace Ghul.Cli.Tests is
 
             let problem = _problem(_resolve(_declared([("app", _zlib(null, false)), ("ghul-zlib", _zlib("^1.2.11", false))]), true, [], [], system))
 
-            assert problem.contains("ghul-zlib needs the native library zlib at ^1.2.11, but the one found is 1.2.8 (pkg-config)") else problem
-            assert !problem.contains("app needs") else problem
+            assert problem.contains("ghul-zlib: native library zlib: need ^1.2.11, found 1.2.8 (pkg-config)") else problem
+            assert !problem.contains("app:") else problem
         si
 
         @Test()
         the_file_names_version_is_checked_only_where_the_declaration_says_it_is_the_releases() is
             let old = _with_zlib("1.2.8")
 
-            assert _problem(_resolve(_declared([("ghul-zlib", _zlib("^1.2.11", true))]), true, [], [], old)).contains("1.2.8 (the name of")
+            assert _problem(_resolve(_declared([("ghul-zlib", _zlib("^1.2.11", true))]), true, [], [], old)).contains("found 1.2.8 (")
             assert _names(_resolve(_declared([("ghul-zlib", _zlib("^1.2.11", false))]), true, [], [], old)) =~ "z"
         si
 
@@ -137,7 +137,7 @@ namespace Ghul.Cli.Tests is
             let other = NATIVE_DEPENDENCY("zlib", "libz.so.2", null, false, "zlib", LIST[string](["z"]), MAP[string, string]())
             let problem = _problem(_resolve(_declared([("app", _zlib(null, false)), ("ghul-zlib", other)]), true, [], [], _with_zlib("1.3.1")))
 
-            assert problem.contains("app declares the native library zlib as libz.so.1, and ghul-zlib as libz.so.2") else problem
+            assert problem.contains("native library zlib: conflicting sonames: libz.so.1 (app), libz.so.2 (ghul-zlib)") else problem
         si
 
         @Test()
@@ -161,7 +161,7 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        a_static_link_refuses_glibcs_archive_and_suggests_linking_dynamically() is
+        a_static_link_refuses_glibcs_archive() is
             unix_only("native libraries are linked on Linux, where these paths are")
 
             let system = FAKE_NATIVE_SYSTEM()
@@ -170,16 +170,15 @@ namespace Ghul.Cli.Tests is
 
             let problem = _problem(_resolve(_declared([("ghul-zlib", _zlib(null, false))]), false, [], ["/usr/lib/x86_64-linux-gnu"], system))
 
-            assert problem.contains("/usr/lib/x86_64-linux-gnu/libz.a is glibc's") else problem
-            assert problem.contains("\"link-mode\": \"dynamic\"") else problem
-            assert !problem.contains("to install it") else problem
+            assert problem.contains("/usr/lib/x86_64-linux-gnu/libz.a: glibc archive") else problem
+            assert !problem.contains("install:") else problem
         si
 
         @Test()
-        a_static_link_with_no_archive_suggests_linking_dynamically() is
+        a_static_link_with_no_archive_is_refused() is
             let problem = _problem(_resolve(_declared([("ghul-zlib", _zlib(null, false))]), false, [], [], FAKE_NATIVE_SYSTEM()))
 
-            assert problem.contains("no libz.a built for musl") /\ problem.contains("\"link-mode\": \"dynamic\"") else problem
+            assert problem.contains("no musl libz.a in llvm.library-paths or llvm.link") else problem
         si
 
         @Test()

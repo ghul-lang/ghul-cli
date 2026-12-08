@@ -90,7 +90,7 @@ namespace Ghul.Project is
 
         _visit(name: string, declared: DEPENDENCY, directory: string, from: string) -> Result[unit, string] is
             if _visiting.contains(name) then
-                return ERROR("{name} depends on itself through {from}")
+                return ERROR("{name}: dependency cycle via {from}")
             fi
 
             let located = _locate(name, declared, directory)
@@ -105,7 +105,7 @@ namespace Ghul.Project is
 
             if _roots.try_get_value(name, seen ref) then
                 if seen !~ root then
-                    return ERROR("{name} is declared both at {seen} and at {root}")
+                    return ERROR("{name}: declared at both {seen} and {root}")
                 fi
 
                 return OK(unit())
@@ -114,21 +114,21 @@ namespace Ghul.Project is
             let manifest_path = MANIFEST_LOCATION.find_in(root)
 
             if !manifest_path? then
-                return ERROR("{name} at {root} doesn't have a {MANIFEST_LOCATION.FILE_NAME}")
+                return ERROR("{name}: no {MANIFEST_LOCATION.FILE_NAME} in {root}")
             fi
 
             let outcome = MANIFEST_READER.read(File.read_all_text(manifest_path), manifest_path)
 
             if let problems: ReadOutcome.PROBLEMS = outcome then
-                let first = if problems.problems.count > 0 then problems.problems[0].describe() else "it cannot be read" fi
+                let first = if problems.problems.count > 0 then problems.problems[0].describe() else "invalid manifest" fi
 
-                return ERROR("{name}'s manifest at {manifest_path}: {first}")
+                return ERROR("{manifest_path}: {first}")
             fi
 
             let manifest = cast ReadOutcome.OK(outcome).manifest
 
             if !(manifest.targets |> Ghul.Pipes.any(t => t == _target)) then
-                return ERROR("{name} does not build for the {BUILD_TARGETS.name(_target)} target")
+                return ERROR("{name}: target {BUILD_TARGETS.name(_target)} not supported")
             fi
 
             _visiting.add(name)
@@ -168,7 +168,7 @@ namespace Ghul.Project is
                 return OK(tag)
             fi
 
-            return ERROR("{name} must be declared with a version, a branch or a path")
+            return ERROR("{name}: needs version, branch or path")
         si
 
         // The directory a dependency's library is in, fetching it where it is

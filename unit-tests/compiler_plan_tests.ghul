@@ -86,9 +86,9 @@ namespace Ghul.Cli.Tests is
 
         @Test()
         a_host_the_machine_cannot_run__is_reported() is
-            assert _order("linux-arm64", false, true, false, CompilerHost.DOTNET) =~ "problem: the compiler host is dotnet, but .NET isn't installed"
-            assert _order("linux-arm64", false, true, false, CompilerHost.NATIVE) =~ "problem: the compiler host is native, but ghul.compiler doesn't include a Native AOT compiler for linux-arm64"
-            assert _order("osx-arm64", false, true, false, CompilerHost.LLVM) =~ "problem: the compiler host is llvm, but ghul.compiler doesn't include an llvm-built compiler for osx-arm64"
+            assert _order("linux-arm64", false, true, false, CompilerHost.DOTNET) =~ "problem: compiler host dotnet: .NET not installed"
+            assert _order("linux-arm64", false, true, false, CompilerHost.NATIVE) =~ "problem: compiler host native: no Native AOT compiler for linux-arm64"
+            assert _order("osx-arm64", false, true, false, CompilerHost.LLVM) =~ "problem: compiler host llvm: no llvm-built compiler for osx-arm64"
         si
     si
 si

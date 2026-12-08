@@ -83,10 +83,10 @@ namespace Ghul.Project is
                     return _fetched(cache.fetch_branch(git.url, branch), git.directory, "0.0.0")
                 fi
 
-                return ERROR("{NAME} must be declared with a version, a branch or a path")
+                return ERROR("{NAME}: needs version, branch or path")
             fi
 
-            return ERROR("{NAME} must be declared in the manifest's dependencies")
+            return ERROR("dependencies: {NAME} missing")
         si
 
         _fetched(outcome: Result[(directory: string, commit: string), string], directory: string?, tag: string) -> Result[SOURCE_LIBRARY, string] static is
@@ -104,15 +104,15 @@ namespace Ghul.Project is
             let manifest_path = MANIFEST_LOCATION.find_in(root)
 
             if !manifest_path? then
-                return ERROR("{NAME} at {root} doesn't have a {MANIFEST_LOCATION.FILE_NAME}")
+                return ERROR("{NAME}: no {MANIFEST_LOCATION.FILE_NAME} in {root}")
             fi
 
             let outcome = MANIFEST_READER.read(File.read_all_text(manifest_path), manifest_path)
 
             if let problems: ReadOutcome.PROBLEMS = outcome then
-                let first = if problems.problems.count > 0 then problems.problems[0].describe() else "it cannot be read" fi
+                let first = if problems.problems.count > 0 then problems.problems[0].describe() else "invalid manifest" fi
 
-                return ERROR("{NAME}'s manifest at {manifest_path}: {first}")
+                return ERROR("{manifest_path}: {first}")
             fi
 
             let manifest = cast ReadOutcome.OK(outcome).manifest

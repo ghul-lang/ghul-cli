@@ -146,7 +146,7 @@ namespace Ghul.Cli is
 
         let lock_stream = acquire_lock(
             store.install_lock_path(),
-            "ghul: waiting for another ghul process to finish installing the compiler...")
+            "ghul: waiting for lock: compiler install")
 
         try
             if let current: string = usable_installed_version(store, version) then
@@ -222,7 +222,7 @@ namespace Ghul.Cli is
         if let (error): ERROR = fetched then
             work?.discard()
 
-            return ERROR("ghul couldn't find a Node.js it can run, or fetch one: {error}")
+            return ERROR("cannot fetch Node.js: {error}")
         fi
 
         work?.finish("Node.js {LOG.version(store.highest_usable() ?? "")} installed")
@@ -356,10 +356,9 @@ namespace Ghul.Cli is
         out.write_line("       ghul cache clear")
         out.write_line("       ghul repl")
         out.write_line("       ghul version")
-        out.write_line("       a `-` in place of <script> reads the source from stdin")
-        out.write_line("       --emit asm or --emit ll on an llvm build writes the assembly or the optimised IR")
-        out.write_line("       to out/llvm[-<mode>]-asm/<name>.s or out/llvm[-<mode>]-ll/<name>.ll, without building a program")
-        out.write_line("       --help or -h after ghul or a command prints this")
+        out.write_line("")
+        out.write_line("<script> of - reads stdin")
+        out.write_line("--emit asm|ll (llvm only) writes out/llvm[-<mode>]-{{asm,ll}}/<name>.{{s,ll}} instead of a program")
     si
 
     // The target `GHUL_TARGET` names, where it names one: how a `#!`
@@ -412,7 +411,7 @@ namespace Ghul.Cli is
 
     // The oldest release of ghul-runtime a new project is written with,
     // which is the newest release. Where that cannot be found out it is left
-    // out, and the build then says what to add.
+    // out, and the build then reports it missing.
     new_project_libraries() -> Collections.List[(tool: string, version: string)] is
         let libraries = Collections.LIST[(tool: string, version: string)]()
         let cache = Ghul.Project.LIBRARY_CACHE.for_this_user()
@@ -460,7 +459,7 @@ namespace Ghul.Cli is
         let known = Ghul.Project.KNOWN_LIBRARIES.repository(name)
 
         if rest.count == 1 /\ !known? then
-            LOG.say("ghul knows only {Ghul.Project.KNOWN_LIBRARIES.NAMES |> string(" and ")} by name; give the git URL of {name}: ghul add {name} <git-url>")
+            LOG.say("{name}: unknown library; usage: ghul add {name} <git-url>")
 
             return 1
         fi
@@ -470,7 +469,7 @@ namespace Ghul.Cli is
         let path = Ghul.Project.MANIFEST_LOCATION.find_in(Directory.get_current_directory())
 
         if !path? then
-            LOG.say("this directory doesn't have a {Ghul.Project.MANIFEST_LOCATION.FILE_NAME}")
+            LOG.say("{Ghul.Project.MANIFEST_LOCATION.FILE_NAME}: not found")
 
             return 1
         fi
@@ -502,7 +501,7 @@ namespace Ghul.Cli is
         let kind = cast Ghul.Project.ReadOutcome.OK(outcome).manifest.kind
 
         if kind == Ghul.Project.ManifestKind.WORKSPACE \/ kind == Ghul.Project.ManifestKind.COLLECTION then
-            LOG.say("a workspace or collection manifest doesn't list dependencies of its own; add the library to one of its projects")
+            LOG.say("cannot add a dependency to a workspace or collection")
 
             return 1
         fi
@@ -575,7 +574,7 @@ namespace Ghul.Cli is
         let index = LLVM_TOOLCHAIN.fetch(index_url)
 
         if let (error): ERROR = index then
-            LOG.say("the Rosetta Code index cannot be read: {error}")
+            LOG.say("cannot read Rosetta Code index: {error}")
             return 1
         fi
 
@@ -589,7 +588,7 @@ namespace Ghul.Cli is
         let part = found!.part
 
         if part.targets.count == 0 then
-            LOG.say("this machine can't build any of the targets {part.id} lists")
+            LOG.say("{part.id}: no buildable target")
             return 1
         fi
 
@@ -597,7 +596,7 @@ namespace Ghul.Cli is
         let name = Path.get_file_name(Path.trim_ending_directory_separator(directory)) ?? part.id
 
         if Directory.exists(directory) /\ Directory.get_file_system_entries(directory).count > 0 then
-            LOG.say("{directory} exists and is not empty")
+            LOG.say("{directory}: directory not empty")
             return 1
         fi
 
@@ -610,7 +609,7 @@ namespace Ghul.Cli is
         let source = LLVM_TOOLCHAIN.fetch(url(part.source))
 
         if let (error): ERROR = source then
-            LOG.say("{part.id} cannot be fetched: {error}")
+            LOG.say("cannot fetch {part.id}: {error}")
             return 1
         fi
 
@@ -620,7 +619,7 @@ namespace Ghul.Cli is
             let read = LLVM_TOOLCHAIN.fetch(url(file.path))
 
             if let (error): ERROR = read then
-                LOG.say("{file.name}, which {part.id} reads, cannot be fetched: {error}")
+                LOG.say("cannot fetch {file.name}: {error}")
                 return 1
             fi
 
@@ -633,14 +632,14 @@ namespace Ghul.Cli is
             let path = Ghul.Project.ROSETTA_TASK.test_path(file.name)
 
             if !path? then
-                LOG.say("{part.id} has a test file {file.name} outside its directory, which is not fetched")
+                LOG.say("{part.id}: test file outside task directory: {file.name}")
                 return 1
             fi
 
             let read = LLVM_TOOLCHAIN.fetch(url(file.path))
 
             if let (error): ERROR = read then
-                LOG.say("{file.name}, which tests {part.id}, cannot be fetched: {error}")
+                LOG.say("cannot fetch {file.name}: {error}")
                 return 1
             fi
 
@@ -667,9 +666,9 @@ namespace Ghul.Cli is
         let check = Ghul.Project.MANIFEST_READER.read(manifest, Path.join([directory, Ghul.Project.MANIFEST_LOCATION.FILE_NAME]))
 
         if let problems: Ghul.Project.ReadOutcome.PROBLEMS = check then
-            let first = if problems.problems.count > 0 then problems.problems[0].describe() else "it cannot be read" fi
+            let first = if problems.problems.count > 0 then problems.problems[0].describe() else "invalid manifest" fi
 
-            LOG.say("{name} cannot name a project: {first}")
+            LOG.say("{name}: {first}")
             return 1
         fi
 
@@ -684,11 +683,7 @@ namespace Ghul.Cli is
             File.write_all_bytes(target, file.bytes)
         od
 
-        if part.tests.count > 0 then
-            LOG.say("fetched {part.id} into {directory}; ghul test there checks it against {Ghul.Project.ROSETTA_TASK.SNAPSHOTS}/{Ghul.Project.SNAPSHOT_CASES.DEFAULT}")
-        else
-            LOG.say("fetched {part.id} into {directory}")
-        fi
+        LOG.say("fetched {part.id} into {directory}")
 
         return 0
     si
@@ -718,13 +713,13 @@ namespace Ghul.Cli is
             let argument = rest[i]
 
             if argument =~ "--version" \/ argument.starts_with("--version=") then
-                LOG.say("install doesn't take a version; it installs the newest release")
+                LOG.say("install: takes no version")
                 return 1
             elif argument =~ "--llvm" then
                 llvm_built = true
             elif argument =~ "--compiler-host" then
                 if i + 1 >= rest.count then
-                    LOG.say("--compiler-host needs a host: wasm, dotnet, native or llvm")
+                    LOG.say("--compiler-host: missing value")
                     return 1
                 fi
 
@@ -752,7 +747,7 @@ namespace Ghul.Cli is
         fi
 
         if positional.count > 1 then
-            LOG.say("install doesn't take a version; it installs the newest release")
+            LOG.say("install: takes no version")
             return 1
         fi
 
@@ -782,7 +777,7 @@ namespace Ghul.Cli is
     update_compiler_to_latest(store: Host.COMPILER_STORE) -> Result[string, string] is
         let lock_stream = acquire_lock(
             store.install_lock_path(),
-            "ghul: waiting for another ghul process to finish installing the compiler...")
+            "ghul: waiting for lock: compiler install")
 
         try
             let download = Host.COMPILER_DOWNLOAD.of(store)
@@ -822,7 +817,7 @@ namespace Ghul.Cli is
             if argument =~ "--check" then
                 check_only = true
             elif argument =~ "--version" \/ argument.starts_with("--version=") then
-                LOG.say("update doesn't take a version; it updates to the newest release")
+                LOG.say("update: takes no version")
                 return 1
             else
                 Std.error.write_line("usage: ghul update [--check]")
@@ -835,7 +830,7 @@ namespace Ghul.Cli is
         // The .NET tool is replaced by dotnet, which a running tool cannot
         // ask to replace itself.
         if !SELF_UPDATE.is_native() then
-            LOG.say("ghul is installed as a .NET tool; run {SELF_UPDATE.TOOL_UPDATE_COMMAND}")
+            LOG.say("installed as a .NET tool; use {SELF_UPDATE.TOOL_UPDATE_COMMAND}")
             return 0
         fi
 
@@ -853,25 +848,25 @@ namespace Ghul.Cli is
         let latest = update.latest_tag()
 
         if let problem: ERROR = latest then
-            LOG.say("latest release not found: {problem.error}")
+            LOG.say("cannot find latest release: {problem.error}")
             return 1
         fi
 
         let tag = latest!
 
         if SELF_UPDATE.is_running_version(tag, running) then
-            LOG.say("ghul {LOG.version(running)} is up to date")
+            LOG.say("ghul {LOG.version(running)} up to date")
 
             return 0
         fi
 
         if let rid: string = Host.HOST.rid() /\ !update.has_archive(tag, rid) then
-            LOG.say("the latest release, {LOG.version(tag)}, doesn't have a build for {rid}; ghul {LOG.version(running)} stays installed")
+            LOG.say("ghul {LOG.version(tag)}: no build for {rid}")
             return 0
         fi
 
         if check_only then
-            LOG.say("ghul {LOG.version(tag)} available, {LOG.version(running)} installed; run ghul update")
+            LOG.say("ghul {LOG.version(tag)} available, {LOG.version(running)} installed")
             return 0
         fi
 
@@ -919,7 +914,7 @@ namespace Ghul.Cli is
             let process = Ghul.Project.PROCESS_START.start(start)
 
             if !process? then
-                work.finish("ghul not updated: {start.file_name} could not be started")
+                work.finish("ghul not updated: cannot start {start.file_name}")
                 return 1
             fi
 
@@ -1073,7 +1068,7 @@ namespace Ghul.Cli is
 
         if !force /\ !is_stdin_marker(script_ref) /\ !is_runnable_by_default(script_ref) then
             Std.error.write_line(
-                "ghul: {script_ref} is not a .ghul file or a #! script; use ghul run {script_ref}")
+                "ghul: {script_ref}: not a .ghul file or #! script")
             return 1
         fi
 
@@ -1402,9 +1397,9 @@ namespace Ghul.Cli is
 
         if cannot_host_dotnet then
             if LLVM_TOOLCHAIN.triple()? then
-                LOG.say("the .NET REPL needs the .NET SDK, which this ghul cannot find")
+                LOG.say(".NET REPL: .NET SDK not found")
             else
-                LOG.say("this configuration doesn't support a REPL: the .NET REPL needs the .NET SDK, which was not found, and the native REPL needs Linux on x64 or arm64")
+                LOG.say("no REPL: .NET SDK not found, and native REPL is Linux x64 and arm64 only")
             fi
 
             return 1
@@ -1573,7 +1568,7 @@ namespace Ghul.Cli is
 
         if !snapshots? then
             if capture then
-                LOG.say("--capture needs a snapshots directory, and ghul-project.json doesn't set one; add \"snapshots\": \"tests/snapshots\" to its test section")
+                LOG.say("--capture: test.snapshots not set")
                 return 2
             fi
 
@@ -1629,7 +1624,7 @@ namespace Ghul.Cli is
         // A listing is for reading: it is not a program, so a run or a test
         // has nothing to start.
         if command_line.emit? /\ wants_run then
-            say("--emit writes a listing in place of the program, so it is for ghul build; ghul {if for_tests then "test" else "run" fi} wouldn't have a program to start")
+            say("--emit: not valid with ghul {if for_tests then "test" else "run" fi}")
             return 1
         fi
 
@@ -1695,7 +1690,7 @@ namespace Ghul.Cli is
         si
 
         if command_line.emit? /\ project.target != Ghul.Project.BuildTarget.LLVM then
-            say("--emit lists the code an llvm build generates; build with --target llvm")
+            say("--emit: llvm target only")
             return 1
         fi
 
@@ -2040,8 +2035,6 @@ namespace Ghul.Cli is
         fi
 
         if Ghul.Project.TOOL_FLOOR.problem(tools, Ghul.Project.PROJECT_TOOLS.COMPILER, version!)? then
-            say("ghul.compiler {LOG.version(version!)} is outside what the project's requires names; installing the newest")
-
             let updated = update_compiler_to_latest(store)
 
             if let (error): ERROR = updated then
@@ -2083,7 +2076,7 @@ namespace Ghul.Cli is
         let effective = Ghul.Project.PROJECT_LOADER.effective_manifest(path)
 
         if let collection = effective.collection then
-            Std.error.write_line("ghul: with the defaults of {collection}")
+            Std.error.write_line("ghul: defaults from {collection}")
         fi
 
         Std.out.write_line(effective.text ?? "")
@@ -2235,7 +2228,7 @@ namespace Ghul.Cli is
         let rest = items[1..<0]
 
         if verb =~ "install-compiler" then
-            LOG.say("'ghul install-compiler' is now 'ghul install compiler' (or 'ghul install compiler --llvm' for the llvm-built compiler)")
+            LOG.say("install-compiler is obsolete; use install compiler")
             let arguments = Collections.LIST[string](["compiler"])
 
             for argument in rest do

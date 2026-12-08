@@ -30,7 +30,7 @@ namespace Ghul.Project is
 
             if option =~ "--compiler" then
                 if string.is_null_or_white_space(value) then
-                    problem! = "--compiler needs a command"
+                    problem! = "--compiler: missing value"
                     return null
                 fi
 
@@ -39,7 +39,7 @@ namespace Ghul.Project is
 
             if option =~ "--version" then
                 if string.is_null_or_white_space(value) then
-                    problem! = "--version needs a version"
+                    problem! = "--version: missing value"
                     return null
                 fi
 
@@ -49,7 +49,7 @@ namespace Ghul.Project is
             let separator = value.index_of('=')
 
             if separator <= 0 \/ separator == value.length - 1 then
-                problem! = "--library needs <name>=<path>, got {value}"
+                problem! = "--library: expected <name>=<path>: {value}"
                 return null
             fi
 

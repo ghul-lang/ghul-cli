@@ -24,7 +24,7 @@ namespace Ghul.Repl.Host is
         // What a front end tells the user about an interrupted cell, so
         // the terminal and a notebook say the same thing.
         INTERRUPTED_NOTE: string static =>
-            "interrupted; the cell kept its definitions, and may still be running in the background until the session ends"
+            "interrupted; definitions kept; cell may still be running"
     si
 
     // How a submission ended.
@@ -188,7 +188,7 @@ namespace Ghul.Repl.Host is
             let directory = _probe_directory
 
             if !directory? then
-                return ADDED_REFERENCES(names, "this session keeps no directory to add a package to")
+                return ADDED_REFERENCES(names, "session has no working directory")
             fi
 
             let restore_directory = IO.Path.join([directory, "packages", System.Guid.new_guid().to_string("N")])
@@ -231,7 +231,7 @@ namespace Ghul.Repl.Host is
             let directory = _probe_directory ?? ""
 
             if directory.length == 0 then
-                return ERROR("this session doesn't keep a directory to add a reference to")
+                return ERROR("session has no working directory")
             fi
 
             let name: string mut
@@ -410,7 +410,7 @@ namespace Ghul.Repl.Host is
             fi
 
             for directive in dropped do
-                diagnostics.add("ghul: dropped an import of an earlier cell that no longer resolves: {directive}")
+                diagnostics.add("ghul: dropped unresolved import: {directive}")
             od
 
             if !outcome.is_accepted \/ !loaded? then

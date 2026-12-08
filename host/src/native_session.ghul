@@ -134,7 +134,7 @@ namespace Ghul.Repl.Host is
         // Ends the cell running in the host, which takes SIGINT as the end of
         // that cell and not of the session. False while no cell is in the
         // host: a build in progress is not stopped.
-        interrupted_note: string => "interrupted; the cell was ended and its earlier definitions are kept"
+        interrupted_note: string => "interrupted; earlier definitions kept"
 
         interrupt() -> bool is
             if !_in_host then
@@ -166,10 +166,10 @@ namespace Ghul.Repl.Host is
         set_display_sink(sink: Ghul.DisplaySink) is si
 
         add_reference(path: string) -> ADDED_REFERENCES =>
-            ADDED_REFERENCES(Collections.LIST[string](), "references are not supported on the llvm target yet")
+            ADDED_REFERENCES(Collections.LIST[string](), "references not supported on llvm")
 
         add_package(package: string, version: string?) -> ADDED_REFERENCES =>
-            ADDED_REFERENCES(Collections.LIST[string](), "packages are not supported on the llvm target yet")
+            ADDED_REFERENCES(Collections.LIST[string](), "packages not supported on llvm")
 
         complete(text: string, line: int, column: int) -> Collections.List[ANALYSIS_COMPLETION]? => _analysis.complete(text, line, column)
 
@@ -512,7 +512,7 @@ namespace Ghul.Repl.Host is
                 return process.exit_code == 0
             fi
 
-            diagnostics.add(CELL_DIAGNOSTIC.parse("ghul: failed to start {file_name}"))
+            diagnostics.add(CELL_DIAGNOSTIC.parse("ghul: cannot start {file_name}"))
 
             return false
         si
@@ -588,7 +588,7 @@ namespace Ghul.Repl.Host is
                     _in_host = false
                     Std.out.write(text.to_string())
 
-                    return NATIVE_RUN(null, "ghul: the cell host ended unexpectedly")
+                    return NATIVE_RUN(null, "ghul: cell host exited unexpectedly")
                 fi
 
                 let ch = cast char(c)
@@ -620,7 +620,7 @@ namespace Ghul.Repl.Host is
 
             Std.out.flush()
 
-            return NATIVE_RUN(value, if status == 0 then null elif status == 130 then "interrupted" else "ghul: the cell ended with status {status}" fi)
+            return NATIVE_RUN(value, if status == 0 then null elif status == 130 then "interrupted" else "ghul: cell exited with status {status}" fi)
         si
     si
 

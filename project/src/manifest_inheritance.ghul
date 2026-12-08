@@ -35,7 +35,7 @@ namespace Ghul.Project is
         describe(problem: MANIFEST_PROBLEM) -> string is
             if let folder = named_from_folder then
                 if problem.key =~ "name" then
-                    return "{MANIFEST_LOCATION.FILE_NAME}: name: the folder name '{folder}' is not a valid name, so the manifest has to write one: {problem.message}"
+                    return "{MANIFEST_LOCATION.FILE_NAME}: name: missing; directory name {folder}: {problem.message}"
                 fi
             fi
 

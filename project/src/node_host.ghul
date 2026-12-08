@@ -154,9 +154,9 @@ namespace Ghul.Project is
                     return OK(version)
                 fi
 
-                return ERROR("nodejs.org doesn't list a release that runs the wasm target on this platform")
+                return ERROR("nodejs.org: no suitable release for this platform")
             catch e: Ghul.Exception
-                return ERROR("the nodejs.org release index could not be read ({e.get_type().name})")
+                return ERROR("cannot read nodejs.org release index: {e.get_type().name}")
             yrt
         si
 
@@ -293,7 +293,7 @@ namespace Ghul.Project is
             let version = latest_version()
 
             if let (error): ERROR = version then
-                return ERROR("could not read the nodejs.org release index: {error}")
+                return ERROR("cannot read nodejs.org release index: {error}")
             fi
 
             return install(version!, say)
@@ -307,27 +307,27 @@ namespace Ghul.Project is
             let version = latest_version()
 
             if let (error): ERROR = version then
-                return ERROR("could not read the nodejs.org release index: {error}")
+                return ERROR("cannot read nodejs.org release index: {error}")
             fi
 
             let newest = version!
 
             if _store.is_installed(newest) then
-                say("node {newest} is the latest")
+                say("node {newest} up to date")
 
                 return OK(unit())
             fi
 
             if let held: string = _store.highest_usable() then
                 if NODE_RUNTIME.compare_versions(newest, held) <= 0 then
-                    say("node {held} is the latest")
+                    say("node {held} up to date")
 
                     return OK(unit())
                 fi
             fi
 
             if check_only then
-                say("node has {newest} available")
+                say("node {newest} available")
 
                 return OK(unit())
             fi
@@ -347,17 +347,17 @@ namespace Ghul.Project is
             let name = if version.starts_with("v") then version[1..<0] else version fi
 
             if name.length == 0 \/ name.contains("/") \/ name.contains("\\") \/ name.contains("..") then
-                return ERROR("node {version} is not a version")
+                return ERROR("invalid node version: {version}")
             fi
 
             if !NODE_RUNTIME.is_supported_version(name) then
-                return ERROR("node {name} cannot run the wasm target, which needs Node.js {NODE_RUNTIME.MINIMUM}")
+                return ERROR("node {name}: unsupported version; need {NODE_RUNTIME.MINIMUM}")
             fi
 
             let platform = _file_suffix()
 
             if !platform? then
-                return ERROR("Node.js isn't released for this platform")
+                return ERROR("Node.js: no release for this platform")
             fi
 
             let suffix = platform
@@ -368,7 +368,7 @@ namespace Ghul.Project is
             let lock_stream = use FILE_LOCK.acquire(_store.install_lock_path(), null)
 
             if _store.is_installed(name) then
-                say("node {name} is already installed")
+                say("node {name} already installed")
 
                 return OK(unit())
             fi
@@ -376,13 +376,13 @@ namespace Ghul.Project is
             let sums = _get("{base()}/v{name}/SHASUMS256.txt")
 
             if let (error): ERROR = sums then
-                return ERROR("the node {name} checksums could not be read: {error}")
+                return ERROR("cannot read node {name} checksums: {error}")
             fi
 
             let digest = _expected_digest(sums!, archive)
 
             if !digest? then
-                return ERROR("the node {name} checksums do not list {archive}")
+                return ERROR("node {name}: {archive} not in checksums")
             fi
 
             let scratch = Path.join([
@@ -420,19 +420,19 @@ namespace Ghul.Project is
                 let answer = TRANSFER.get(client, url)
 
                 if !answer.is_success then
-                    return ERROR("node {version} doesn't have a release file for this platform (HTTP {answer.status})")
+                    return ERROR("node {version}: no release for this platform (HTTP {answer.status})")
                 fi
 
                 let bytes = answer.body!
 
                 if bytes.count == 0 then
-                    return ERROR("the node {version} download was empty")
+                    return ERROR("node {version}: empty download")
                 fi
 
                 let actual = Text.to_hex_lower(Crypto.sha256(bytes))
 
                 if actual !~ digest then
-                    return ERROR("node {version} failed its checksum (expected {digest}, got {actual})")
+                    return ERROR("node {version}: checksum mismatch: expected {digest}, got {actual}")
                 fi
 
                 IO.File.write_all_bytes(destination, bytes)
@@ -443,7 +443,7 @@ namespace Ghul.Project is
                     File.delete(destination)
                 fi
 
-                return ERROR("node {version} could not be downloaded ({e.get_type().name})")
+                return ERROR("cannot download node {version}: {e.get_type().name}")
             yrt
         si
 
@@ -475,13 +475,13 @@ namespace Ghul.Project is
                 let held = Directory.get_directories(unpacked_directory)
 
                 if held.count == 0 then
-                    return ERROR("the node {name} archive doesn't contain a distribution")
+                    return ERROR("node {name}: malformed archive")
                 fi
 
                 let inner = held[0]
 
                 if !File.exists(Path.join([inner, NODE_STORE.node_file_name()])) then
-                    return ERROR("the node {name} archive doesn't contain a node executable")
+                    return ERROR("node {name}: no node executable in archive")
                 fi
 
                 try
@@ -525,7 +525,7 @@ namespace Ghul.Project is
                     return null
                 fi
 
-                return "chmod could not be started"
+                return "cannot start chmod"
             catch e: Ghul.Exception
                 return "chmod +x {path} failed ({e.get_type().name})"
             yrt
@@ -563,7 +563,7 @@ namespace Ghul.Project is
 
                 return OK(unit())
             catch e: Ghul.Exception
-                return ERROR("the node archive could not be read ({e.get_type().name})")
+                return ERROR("cannot read node archive: {e.get_type().name}")
             yrt
         si
 
@@ -574,12 +574,12 @@ namespace Ghul.Project is
                 let answer = TRANSFER.get(client, url)
 
                 if !answer.is_success then
-                    return ERROR("{url} answered HTTP {answer.status}")
+                    return ERROR("{url}: HTTP {answer.status}")
                 fi
 
                 return OK(answer.text)
             catch e: Ghul.Exception
-                return ERROR("{url} could not be read ({e.get_type().name})")
+                return ERROR("{url}: {e.get_type().name}")
             yrt
         si
 

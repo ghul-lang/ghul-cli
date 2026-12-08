@@ -226,7 +226,7 @@ namespace Ghul.Cli.Tests is
                 for bad in ["../elsewhere", "1.0.0/extra", ""] do
                     let installed = download.install(bad, _say_nothing)
 
-                    assert !installed? /\ (cast Result.ERROR(installed)).error.contains("not a version");
+                    assert !installed? /\ (cast Result.ERROR(installed)).error.contains("invalid version");
                 od
 
                 // The store is not even created: a refused version does

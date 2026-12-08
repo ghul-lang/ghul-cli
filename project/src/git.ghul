@@ -44,10 +44,10 @@ namespace Ghul.Project is
                     return GIT_RESULT(process.exit_code, output.result, error.result)
                 fi
             catch e: System.ComponentModel.Win32Exception
-                return GIT_RESULT.not_run("git was not found")
+                return GIT_RESULT.not_run("git not found")
             yrt
 
-            return GIT_RESULT.not_run("git could not be started")
+            return GIT_RESULT.not_run("cannot start git")
         si
 
         /// Runs `git` as `run` does, again where it fails in a way that

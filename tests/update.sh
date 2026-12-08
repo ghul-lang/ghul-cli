@@ -98,15 +98,15 @@ installed="$root/ghul"
 
 echo "update: an install that is the latest says so..." >&2
 out="$("$installed" update --check 2>&1)" || fail "'ghul update --check' failed: $out"
-grep -q "is up to date" <<< "$out" || fail "expected --check to report the latest, got: $out"
+grep -q "up to date" <<< "$out" || fail "expected --check to report the latest, got: $out"
 
 out="$("$installed" update 2>&1)" || fail "'ghul update' failed: $out"
-grep -q "is up to date" <<< "$out" || fail "expected update to report the latest, got: $out"
+grep -q "up to date" <<< "$out" || fail "expected update to report the latest, got: $out"
 
 if out="$("$installed" update --version "v$running" 2>&1)"; then
     fail "expected 'ghul update --version' to be refused"
 fi
-grep -q "update doesn't take a version" <<< "$out" || fail "expected --version to be refused with a message, got: $out"
+grep -q "update: takes no version" <<< "$out" || fail "expected --version to be refused with a message, got: $out"
 
 # A release whose build for this platform did not succeed carries the install
 # script but no archive for it.
@@ -119,7 +119,7 @@ latest "v$lacking"
 
 echo "update: a latest release with no build for this platform leaves the tool as it is..." >&2
 out="$("$installed" update 2>&1)" || fail "'ghul update' failed: $out"
-grep -q "doesn't have a build for $rid" <<< "$out" || fail "expected update to say the latest release doesn't have a build for $rid, got: $out"
+grep -q "no build for $rid" <<< "$out" || fail "expected update to report no build for $rid, got: $out"
 "$installed" version | grep -q "ghul $running" || fail "an update to a release with no build changed the installed tool"
 
 echo "update: install.sh installs the newest release that has a build for this platform..." >&2
@@ -163,7 +163,7 @@ if out="$("$installed" update 2>&1)"; then
     fail "expected a checksum mismatch to fail, got: $out"
 fi
 
-grep -q "does not match its published sha256" <<< "$out" || fail "expected the mismatch to be named, got: $out"
+grep -q "sha256 mismatch" <<< "$out" || fail "expected the mismatch to be named, got: $out"
 "$installed" version | grep -q "ghul $running" || fail "a failed update changed the installed tool"
 
 echo "$good_checksum" > "$mirror/download/v$newer/ghul-cli-install.sh.sha256"

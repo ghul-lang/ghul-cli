@@ -75,7 +75,7 @@ namespace Ghul.Project is
             let document = _parse(index)
 
             if !document? then
-                return ERROR("the Rosetta Code index cannot be read")
+                return ERROR("cannot read Rosetta Code index")
             fi
 
             let root = document.root_element
@@ -90,7 +90,7 @@ namespace Ghul.Project is
             let tasks: JsonElement mut
 
             if !root.try_get_property("tasks", tasks ref) \/ tasks.value_kind != JsonValueKind.ARRAY then
-                return ERROR("the Rosetta Code index doesn't list any tasks")
+                return ERROR("Rosetta Code index: no tasks")
             fi
 
             for task in tasks.enumerate_array() do
@@ -114,13 +114,13 @@ namespace Ghul.Project is
                 if wanted =~ wanted_slug then
                     let ids = string.join(", ", [_string(p, "id") ?? "" for p in parts])
 
-                    return ERROR("{slug} is solved more than one way; name one of {ids}")
+                    return ERROR("{slug}: multiple solutions: {ids}")
                 fi
 
-                return ERROR("{slug} doesn't have a part {name}")
+                return ERROR("{slug}: no part {name}")
             od
 
-            return ERROR("ghul-rosetta-code doesn't have a solution to the Rosetta Code task {slug}")
+            return ERROR("{slug}: no solution in ghul-rosetta-code")
         si
 
         /// The name of the project directory for `part`: the task's slug,
