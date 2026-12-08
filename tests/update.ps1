@@ -93,7 +93,7 @@ $code = $LASTEXITCODE
 $env:GHUL_CLI_API = $savedApi
 Remove-Item Env:GHUL_CLI_LATEST
 if ($code -ne 0) { Write-Host $out; Fail 'install.ps1 could not install with the API refusing' }
-if ($out -notmatch 'reading the latest release from its page') { Fail "expected install.ps1 to say it read the release page, got: $out" }
+if ($out -notmatch "ghul: ghul-cli $([regex]::Escape($running)) installed") { Fail "expected install.ps1 to say it installed ghul-cli $running, got: $out" }
 if ((& (Join-Path $noApi 'ghul.exe') version | Select-Object -First 1) -notmatch "ghul $([regex]::Escape($running))") { Fail "the install made without the API is not ghul $running" }
 
 Write-Host 'update: an install that is the latest says so...'
