@@ -1101,6 +1101,7 @@ namespace Ghul.Cli is
         let chosen =
             Ghul.Project.TARGET_CHOICE.for_script(
                 environment_target(),
+                LLVM_TOOLCHAIN.triple()?,
                 MACHINE_TARGETS(will_run, true, global_host, null))
 
         if let problem: string = chosen.problem then

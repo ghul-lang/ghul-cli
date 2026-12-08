@@ -462,6 +462,8 @@ echo "project: an llvm build fetches the ghul-llvm release chosen for its compil
 (cd "$scratch" && dotnet "$cli" new native --target llvm 2>/dev/null) || fail "ghul new --target llvm failed"
 grep -q '"targets": \["llvm"\]' "$scratch/native/ghul-project.json" || fail "ghul new --target llvm wrote no llvm target"
 grep -q '"ghul-llvm": ">=' "$scratch/native/ghul-project.json" || fail "ghul new --target llvm wrote no ghul-llvm floor"
+# a script run earlier may have fetched ghul-llvm already; this build must find none
+rm -rf "${XDG_CACHE_HOME:?}/ghul-cli/tools/ghul-llvm"
 if err="$(cd "$scratch/native" && GHUL_LLVM_RELEASES="file://$scratch/no-releases" dotnet "$cli" build 2>&1)"; then
     fail "expected an llvm build with no ghul-llvm release to fail"
 fi

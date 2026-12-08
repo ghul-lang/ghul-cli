@@ -110,10 +110,13 @@ macOS on Apple silicon, or Windows on x64 or arm64. `ghul` builds for wasm, for 
 arm64, and for dotnet where .NET is installed (see "builds for .NET").
 
 A script, `ghul script.ghul`, a `#!/usr/bin/env ghul` script or one read from
-standard input, runs wherever a target can be built for it: wasm, or the
-target `GHUL_TARGET` names. A script is cached, by the script, the target,
-the compiler and the libraries and `ghul-llvm` it was built with, so it
-compiles once. A script that compiles says nothing.
+standard input, builds for llvm on Linux x64 and arm64, fetching ghul-llvm the
+first time as a project does, and for wasm elsewhere; `GHUL_TARGET` names
+another target. Where ghul-llvm is released for the platform but cannot be
+fetched, the script runs on wasm and `ghul` says why on standard error. A
+script is cached, by the script, the target, the compiler and the libraries
+and `ghul-llvm` it was built with, so it compiles once. A script that
+compiles says nothing.
 
 The REPL works without .NET on Linux x64 and arm64. With no .NET to host the
 cells, `ghul repl` starts the native session, as `ghul repl --target llvm`
@@ -174,7 +177,8 @@ To run a script named `run`, `new`, `compile`, `cache`, `install-compiler`,
 cache entry, and prints the path to what runs: for wasm the loader, which
 `node` runs, and for llvm the executable. It installs the compiler first if
 it needs to, and it does not run the result. The path is the only thing it
-writes to standard output, so `node $(ghul compile script.ghul)` runs it.
+writes to standard output, so `1000 4 24 27 30 44 46 100 111 114 115 990 1000ghul compile script.ghul)` runs an llvm build
+and `node 1000 4 24 27 30 44 46 100 111 114 115 990 1000GHUL_TARGET=wasm ghul compile script.ghul)` a wasm one.
 Compiler messages go to standard error.
 
 `ghul install compiler` installs `ghul.compiler` into `ghul`'s own compiler
@@ -447,8 +451,8 @@ something to run the module under, and llvm needs ghul-llvm, released for
 Linux on x64 and arm64. When `ghul` passes over a target it cannot build, it
 says what it built for instead in one line; building the first listed, it says
 nothing. Where no listed target can be built, it says why for each and builds
-nothing. A script, which has no manifest, builds for wasm unless `GHUL_TARGET`
-names llvm.
+nothing. A script, which has no manifest, builds for llvm where ghul-llvm is
+released and for wasm elsewhere, unless `GHUL_TARGET` names a target.
 
 ### workspaces and collections
 

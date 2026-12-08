@@ -24,6 +24,16 @@ entry(args: string[]) is
 si
 GHUL
 
+# Runs what `ghul compile` printed: node runs a wasm build's loader, and an
+# llvm build is the executable itself.
+run_built() {
+    if [[ "$1" == *.mjs || "$1" == *.js ]]; then
+        node "$1"
+    else
+        "$1"
+    fi
+}
+
 check() {
     local got="$1" want="$2" label="$3"
     if [[ "$got" != "$want" ]]; then
@@ -110,7 +120,7 @@ if [[ ! -f "$compiled_path" ]]; then
     echo "smoke: 'ghul compile' printed '$compiled_path', which is not a file" >&2
     exit 1
 fi
-out="$(node "$compiled_path")"
+out="$(run_built "$compiled_path")"
 check "$out" "compiled" "output of what 'ghul compile' built"
 
 echo "smoke: 'ghul install-compiler' with no version looks for the latest..." >&2
@@ -141,7 +151,7 @@ if [[ ! -f "$compiled_from_stdin" ]]; then
     echo "smoke: 'ghul compile -' printed '$compiled_from_stdin', which is not a file" >&2
     exit 1
 fi
-out="$(node "$compiled_from_stdin")"
+out="$(run_built "$compiled_from_stdin")"
 check "$out" "compiled from stdin" "output of what 'ghul compile -' built"
 
 echo "smoke: '--' lets a file literally named 'run' be run by default..." >&2
@@ -204,7 +214,7 @@ entry() is
 si
 GHUL
 compiled_no_cache="$(dotnet "$cli" compile --no-cache "$no_cache_script")"
-out="$(node "$compiled_no_cache")"
+out="$(run_built "$compiled_no_cache")"
 check "$out" "fourth version" "'ghul compile --no-cache' output"
 
 echo "smoke: 'ghul cache clear' empties the whole cache..." >&2
