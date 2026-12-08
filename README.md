@@ -156,14 +156,17 @@ the compiler, and the libraries and `ghul-llvm` it was built with, so a
 script is compiled only once. When a script compiles cleanly, `ghul` doesn't
 print anything about it.
 
-A wasm program can use only what the wasm target supports:
+Programs built for llvm and wasm use ghūl's own core library rather than
+.NET's, and a few things differ from the dotnet target:
 
-- The core library has only a small subset of the `System.*` APIs a program
-  can use on the dotnet target. If a program uses one that the core library
-  doesn't have, the compiler reports that the name is not found.
-- Files live in memory. A program can read only files it has written itself.
-  Each file a program writes is also saved beneath the working directory.
-- Asynchronous functions, `await` and `decimal` aren't supported yet.
+- The core library doesn't have every `System.*` API that .NET has. For
+  example, it doesn't have XML, an HTTP client or server (it has `Net.Tcp`
+  instead), or Unicode normalization. If a program uses an API the core
+  library doesn't have, the compiler reports that the name is not found.
+- `decimal` isn't supported yet. The compiler reports an error where a
+  program uses it.
+- A wasm program runs on a single thread, so it can't start threads of its
+  own.
 
 [ghul.dev/webassembly.html](https://ghul.dev/webassembly.html) lists what the
 wasm target supports, and is updated as the gaps close.
