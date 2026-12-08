@@ -34,11 +34,10 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        message__names_what_is_unsupported_and_the_fix() is
+        message__names_what_is_unsupported() is
             let line = COMPILER_REFUSAL.message("--cell-link");
 
             assert line.contains("--cell-link");
-            assert line.contains("ghul update");
             assert !line.contains("\n");
         si
     si

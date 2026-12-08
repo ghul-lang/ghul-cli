@@ -41,14 +41,14 @@ namespace Ghul.Project is
             let root = _scan(text, root_open)
 
             if !root? then
-                return Result.ERROR("the manifest is not a JSON object")
+                return Result.ERROR("not a JSON object")
             fi
 
             if let dependencies = root.find("dependencies") then
                 let scanned = _scan(text, dependencies.value_start)
 
                 if !scanned? then
-                    return Result.ERROR("dependencies is not an object")
+                    return Result.ERROR("dependencies: not an object")
                 fi
 
                 return Result.OK(_set(text, dependencies.value_start, scanned!, name, entry))

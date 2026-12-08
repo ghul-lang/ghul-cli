@@ -94,7 +94,7 @@ namespace Ghul.Cli.Tests is
         a_snapshots_directory_outside_the_project_is_a_problem() is
             let problems = _problems(", \"test\": {{ \"snapshots\": \"../elsewhere\" }}")
 
-            assert problems.contains("test.snapshots: '../elsewhere' is outside the project") else problems
+            assert problems.contains("test.snapshots: outside the project: ../elsewhere") else problems
         si
 
         @Test()
@@ -105,11 +105,11 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        a_project_without_a_test_section_is_refused_saying_what_to_add() is
+        a_project_without_a_test_section_is_refused() is
             let built = TEST_BUILD.project_for(LOADED_PROJECT(_manifest(""), "/p", BuildTarget.WASM))
 
             assert !built?
-            assert (cast Result.ERROR(built)).error.contains("\"test\": {{") else (cast Result.ERROR(built)).error
+            assert (cast Result.ERROR(built)).error.contains("no test section") else (cast Result.ERROR(built)).error
         si
 
         // The test build is the project with its tests beside it, its types

@@ -47,7 +47,7 @@ namespace Ghul.Repl.Host is
             let process = Ghul.Project.PROCESS_START.start(start_info)
 
             if !process? then
-                return ERROR("could not start dotnet to restore {package}")
+                return ERROR("cannot start dotnet")
             fi
 
             // Both streams read at once: read one after the other, a child
@@ -64,14 +64,14 @@ namespace Ghul.Repl.Host is
                 catch e: Ghul.Exception
                 yrt
 
-                return ERROR("restoring {package} took longer than {TIMEOUT_MS / 60000} minutes, so it was stopped")
+                return ERROR("restoring {package}: timed out after {TIMEOUT_MS / 60000} minutes")
             fi
 
             let said = output_read.result
             error_read.result
 
             if process.exit_code != 0 then
-                return ERROR("could not restore {package}: {first_error(said) ?? "dotnet publish failed"}")
+                return ERROR("cannot restore {package}: {first_error(said) ?? "dotnet publish failed"}")
             fi
 
             for path in IO.Directory.get_files(output, "*.dll") do

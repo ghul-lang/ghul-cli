@@ -14,7 +14,7 @@ namespace Ghul.Cli.Repl is
             let lines = LIST[string]()
 
             if cells.count == 0 then
-                lines.add("no cells yet")
+                lines.add("no cells")
 
                 return lines
             fi
@@ -22,7 +22,7 @@ namespace Ghul.Cli.Repl is
             let first = System.Math.max(0, cells.count - limit)
 
             if first > 0 then
-                lines.add("{first} earlier cells not shown")
+                lines.add("{first} earlier cells omitted")
             fi
 
             let width = "{cells[cells.count - 1].number}".length

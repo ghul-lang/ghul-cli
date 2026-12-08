@@ -142,7 +142,7 @@ namespace Ghul.Project is
                 return OK("{base()}/v{tag}/ghul-wasmtime-{rid}")
             fi
 
-            return ERROR("the wasmtime host doesn't support this platform")
+            return ERROR("wasmtime host: unsupported platform")
         si
 
         // The tag of the newest release, or the failure to report.
@@ -162,7 +162,7 @@ namespace Ghul.Project is
                         si)
 
                 if !answer.is_success then
-                    return ERROR("the releases request answered {answer.status}")
+                    return ERROR("releases request: HTTP {answer.status}")
                 fi
 
                 let text = answer.text
@@ -172,7 +172,7 @@ namespace Ghul.Project is
                     return OK(tag)
                 fi
 
-                return ERROR("the releases request returned an empty answer")
+                return ERROR("releases request: empty response")
             catch e: Ghul.Exception
                 return ERROR(e.message)
             finally
@@ -192,7 +192,7 @@ namespace Ghul.Project is
             let tag = latest_tag()
 
             if let (failure): Result.ERROR = tag then
-                return ERROR("could not read the newest ghul-wasmtime release: {failure}")
+                return ERROR("cannot read latest ghul-wasmtime release: {failure}")
             fi
 
             return install(tag!, say)
@@ -209,26 +209,26 @@ namespace Ghul.Project is
             let tag = latest_tag()
 
             if let (failure): Result.ERROR = tag then
-                return ERROR("could not read the newest ghul-wasmtime release: {failure}")
+                return ERROR("cannot read latest ghul-wasmtime release: {failure}")
             fi
 
             let newest = tag!
 
             if let held: string = _store.installed() then
                 if (Path.get_file_name(Path.get_directory_name(held) ?? "") ?? "") =~ newest then
-                    say("the wasmtime host {newest} is the latest")
+                    say("wasmtime host {newest} up to date")
 
                     return OK(unit())
                 fi
             fi
 
             if check_only then
-                say("the wasmtime host has {newest} available")
+                say("wasmtime host {newest} available")
 
                 return OK(unit())
             fi
 
-            say("updating the wasmtime host to {newest}")
+            say("updating wasmtime host to {newest}")
 
             return install(newest, say)
         si
@@ -261,7 +261,7 @@ namespace Ghul.Project is
                 let directory = Path.join([_store.root, name])
 
                 if File.exists(Path.join([directory, "ghul-wasmtime"])) then
-                    say("ghul-wasmtime {name} is already installed")
+                    say("ghul-wasmtime {name} already installed")
 
                     return OK(unit())
                 fi
@@ -277,7 +277,7 @@ namespace Ghul.Project is
                     let answer = TRANSFER.get(client, asset)
 
                     if !answer.is_success then
-                        return ERROR("ghul-wasmtime {name} is not on the releases page (HTTP {answer.status})")
+                        return ERROR("ghul-wasmtime {name}: HTTP {answer.status}")
                     fi
 
                     let bytes = answer.body!
@@ -293,7 +293,7 @@ namespace Ghul.Project is
                         File.delete(scratch)
                     fi
 
-                    return ERROR("downloading {asset} failed ({e.get_type().name})")
+                    return ERROR("cannot download {asset}: {e.get_type().name}")
                 yrt
             finally
                 lock_stream.close()

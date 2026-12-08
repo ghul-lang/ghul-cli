@@ -48,7 +48,7 @@ namespace Ghul.Project is
             fi
 
             if _set(environment_version)? then
-                return CompilerRequest.PROBLEM("{VERSION_VARIABLE} is not supported: ghul always uses the newest compiler")
+                return CompilerRequest.PROBLEM("{VERSION_VARIABLE} not supported")
             fi
 
             if let named: string = _set(environment_command) then

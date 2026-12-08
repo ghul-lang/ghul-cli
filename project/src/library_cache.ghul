@@ -56,7 +56,7 @@ namespace Ghul.Project is
                 return OK(found)
             fi
 
-            let lock = FILE_LOCK.acquire(Path.join([repository, ".lock"]), "ghul: waiting for another ghul process to fetch {url}...")
+            let lock = FILE_LOCK.acquire(Path.join([repository, ".lock"]), "ghul: waiting for lock: {url}")
 
             try
                 let resolved = _resolve_tag(url, tag)
@@ -69,7 +69,7 @@ namespace Ghul.Project is
                 let directory = Path.join([repository, commit])
 
                 if !Directory.exists(directory) then
-                    IO.Std.error.write_line("ghul: fetching {url} {tag}...")
+                    IO.Std.error.write_line("ghul: fetching {url} {tag}")
 
                     let fetched = _fetch_into(url, tag, commit, repository, directory)
 
@@ -116,11 +116,11 @@ namespace Ghul.Project is
                 return OK((directory = directory, commit = commit))
             fi
 
-            let lock = FILE_LOCK.acquire(Path.join([repository, ".lock"]), "ghul: waiting for another ghul process to fetch {url}...")
+            let lock = FILE_LOCK.acquire(Path.join([repository, ".lock"]), "ghul: waiting for lock: {url}")
 
             try
                 if !Directory.exists(directory) then
-                    IO.Std.error.write_line("ghul: fetching {url} {branch}...")
+                    IO.Std.error.write_line("ghul: fetching {url} {branch}")
 
                     let fetched = _fetch_into(url, branch, commit, repository, directory)
 
@@ -154,7 +154,7 @@ namespace Ghul.Project is
                 fi
             od
 
-            return ERROR("branch {branch} was not found in {url}")
+            return ERROR("{url}: branch {branch} not found")
         si
 
         // The commit a tag was recorded as resolving to, where it was and its
@@ -247,7 +247,7 @@ namespace Ghul.Project is
                 return OK((directory = "", commit = commit))
             fi
 
-            return ERROR("tag {tag} was not found in {url}")
+            return ERROR("{url}: tag {tag} not found")
         si
 
         // Clones the tag or branch into a scratch directory beside the final one,
@@ -271,7 +271,7 @@ namespace Ghul.Project is
                 let head = GIT.run(LIST[string](["rev-parse", "HEAD"]), scratch)
 
                 if !head.succeeded \/ head.output.trim() !~ commit then
-                    return ERROR("{tag} in {url} moved while it was being fetched; build again to fetch where it is now")
+                    return ERROR("{url}: {tag} moved during fetch")
                 fi
 
                 _delete(Path.join([scratch, ".git"]))

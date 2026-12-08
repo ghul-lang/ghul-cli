@@ -31,7 +31,7 @@ namespace Ghul.Cli.Tests is
 
             assert !read.host?;
             assert read.problem?;
-            assert read.problem!.contains("'jvm'") else read.problem!;
+            assert read.problem!.contains("unknown host: jvm") else read.problem!;
             assert read.problem!.contains("--compiler-host") else read.problem!;
         si
 

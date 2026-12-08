@@ -57,14 +57,14 @@ namespace Ghul.Project is
                 return (host = CompilerHost.LLVM, problem = null)
             fi
 
-            return (host = null, problem = "{what} is '{value}', which isn't one of wasm, dotnet, native and llvm")
+            return (host = null, problem = "{what}: unknown host: {value}")
         si
 
         /// The warning to give where the retired `GHUL_COMPILER_HOST` is set,
         /// or null where it is not. The variable chooses nothing.
         retired_variable_warning() -> string? static is
             if let value = System.Environment.get_environment_variable(RETIRED_VARIABLE) /\ value.length > 0 then
-                return "warning: {RETIRED_VARIABLE} is no longer read, so it is ignored: pass --compiler-host <host>, or set \"defaults\": {{ \"{CONFIG_KEY}\": \"<host>\" }} in {GLOBAL_DEFAULTS.path()}"
+                return "warning: {RETIRED_VARIABLE} ignored; use --compiler-host or defaults.{CONFIG_KEY} in {GLOBAL_DEFAULTS.path()}"
             fi
 
             return null

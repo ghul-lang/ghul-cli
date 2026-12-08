@@ -39,13 +39,13 @@ namespace Ghul.Project is
         /// - cache: where fetched libraries are kept, which knows the tags
         version(manifest: MANIFEST, cache: LIBRARY_CACHE) -> Result[string?, string] static is
             if RUNTIME_LIBRARY.is_own(manifest) then
-                return ERROR("{RUNTIME_LIBRARY.NAME} builds for dotnet with the .NET SDK from its .ghulproj")
+                return ERROR("{RUNTIME_LIBRARY.NAME}: dotnet target not supported; use its .ghulproj")
             fi
 
             let declared: DEPENDENCY mut
 
             if !manifest.dependencies.try_get_value(RUNTIME_LIBRARY.NAME, declared ref) then
-                return ERROR("{RUNTIME_LIBRARY.NAME} must be declared in the manifest's dependencies")
+                return ERROR("dependencies: {RUNTIME_LIBRARY.NAME} missing")
             fi
 
             if let git: DEPENDENCY.GIT = declared then
@@ -91,7 +91,7 @@ namespace Ghul.Project is
                     return OK(own)
                 fi
 
-                return ERROR("{RUNTIME_LIBRARY.NAME} is declared without a release, and the compiler doesn't include {FILE_NAME}; declare a version for the dotnet target")
+                return ERROR("{RUNTIME_LIBRARY.NAME}: no version declared, and compiler has no {FILE_NAME}")
             fi
 
             if let own = bundled /\ _is_release(own, wanted) then
@@ -181,7 +181,7 @@ namespace Ghul.Project is
                 let path = IO.Uri(url).local_path
 
                 if !File.exists(path) then
-                    return ERROR("{PACKAGE} {version} is not on the feed ({url} doesn't exist)")
+                    return ERROR("{PACKAGE} {version}: not found: {url}")
                 fi
 
                 return OK(File.read_all_bytes(path))
@@ -196,9 +196,9 @@ namespace Ghul.Project is
                     return OK(body)
                 fi
 
-                return ERROR("{PACKAGE} {version} is not on the feed (HTTP {answer.status})")
+                return ERROR("{PACKAGE} {version}: HTTP {answer.status}")
             catch e: Ghul.Exception
-                return ERROR("{PACKAGE} {version} could not be downloaded ({e.get_type().name})")
+                return ERROR("cannot download {PACKAGE} {version}: {e.get_type().name}")
             finally
                 client.dispose()
             yrt
@@ -210,7 +210,7 @@ namespace Ghul.Project is
         // a whole one.
         _download(version: string, destination: string) -> Result[string, string] static is
             if version.contains("/") \/ version.contains("\\") \/ version.contains("..") then
-                return ERROR("{PACKAGE} {version} is not a version")
+                return ERROR("invalid version: {PACKAGE} {version}")
             fi
 
             let fetched = _package(version)
@@ -243,7 +243,7 @@ namespace Ghul.Project is
                     od
 
                     if !entry? then
-                        return ERROR("the {PACKAGE} {version} package doesn't contain {FILE_NAME}")
+                        return ERROR("{PACKAGE} {version}: no {FILE_NAME} in package")
                     fi
 
                     let input = entry.open()
@@ -264,13 +264,13 @@ namespace Ghul.Project is
                 catch e: IO.IOException
                     // Another build wrote the same release first.
                     if !File.exists(destination) then
-                        return ERROR("{PACKAGE} {version} could not be written to {destination}")
+                        return ERROR("cannot write {destination}")
                     fi
                 yrt
 
                 return OK(destination)
             catch e: IO.InvalidDataException
-                return ERROR("the {PACKAGE} {version} package could not be read")
+                return ERROR("cannot read {PACKAGE} {version} package")
             finally
                 if File.exists(scratch) then
                     File.delete(scratch)

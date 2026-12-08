@@ -57,7 +57,7 @@ namespace Ghul.Cli.Tests is
             for value in ["ghul-runtime", "=/l/runtime", "ghul-runtime="] do
                 let parsed = PROJECT_COMMAND_LINE.parse(LIST[string](["--library", value]), false)
 
-                assert (parsed.problem ?? "").starts_with("--library needs <name>=<path>") else "accepted {value}"
+                assert (parsed.problem ?? "").starts_with("--library: expected <name>=<path>") else "accepted {value}"
             od
         si
 
@@ -90,7 +90,7 @@ namespace Ghul.Cli.Tests is
 
             assert overrides.apply(_manifest(MAP[string, DEPENDENCY]())).version =~ "71.13.0"
             assert !BUILD_OVERRIDES.with(BUILD_OVERRIDES.none(), "--version", " ", problem ref)?
-            assert problem =~ "--version needs a version"
+            assert problem =~ "--version: missing value"
         si
 
         @Test()
@@ -148,7 +148,7 @@ namespace Ghul.Cli.Tests is
 
             let bad = RESPONSE_FILE_COMMAND_LINE.parse(LIST[string](["--compiler-host", "jvm"]), false)
 
-            assert bad.problem =~ "--compiler-host is 'jvm', which isn't one of auto, wasm, dotnet, native and llvm" else bad.problem ?? "null"
+            assert bad.problem =~ "--compiler-host: unknown host: jvm" else bad.problem ?? "null"
         si
 
         @Test()

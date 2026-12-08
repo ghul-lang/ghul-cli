@@ -186,7 +186,7 @@ namespace Ghul.Cli.Repl is
         si
 
         run() -> int is
-            Std.write_line("ghūl repl. :help for commands.")
+            Std.write_line("ghūl repl; :help for commands")
 
             let session mut = _make_session()
 
@@ -244,7 +244,7 @@ namespace Ghul.Cli.Repl is
                         elif command.starts_with(":load ") then
                             _load(session, command.substring(":load ".length).trim())
                         else
-                            Std.write_line("unknown command {command}; :help for the list")
+                            Std.write_line("unknown command: {command}")
                         fi
                     esac
 
@@ -292,14 +292,14 @@ namespace Ghul.Cli.Repl is
                     if _editor? then
                         _pending_edit = cell.source
                     else
-                        Std.write_line(":edit needs a terminal")
+                        Std.write_line(":edit: not a terminal")
                     fi
 
                     return
                 fi
             od
 
-            Std.write_line("cell {number} doesn't exist")
+            Std.write_line("no cell {number}")
         si
 
         // `:rerun N` submits cell N again; `:rerun N..` submits N and every
@@ -311,7 +311,7 @@ namespace Ghul.Cli.Repl is
             let number mut = 0
 
             if !int.try_parse(digits, number ref) then
-                Std.write_line("usage: :rerun N, or :rerun N.. for N and every later cell")
+                Std.write_line("usage: :rerun N[..]")
 
                 return
             fi
@@ -324,7 +324,7 @@ namespace Ghul.Cli.Repl is
                 fi
 
             if cells.count == 0 then
-                Std.write_line("cell {number} doesn't exist")
+                Std.write_line("no cell {number}")
 
                 return
             fi
@@ -343,7 +343,7 @@ namespace Ghul.Cli.Repl is
                 _report(session, result, true, new_number, cell.source)
 
                 if is_from /\ (!result.is_accepted \/ result.was_interrupted \/ result.run_error?) then
-                    Std.write_line("ghul: stopped at cell {new_number}, the rerun of cell {cell.number}; later cells were not rerun")
+                    Std.write_line("ghul: rerun stopped at cell {new_number} (cell {cell.number})")
 
                     return
                 fi
@@ -454,7 +454,7 @@ namespace Ghul.Cli.Repl is
 
                 // It compiled, so what it declared is there for later
                 // cells whatever its own code then did.
-                Std.error.write_line("ghul: the cell was kept: it compiled, so its definitions are in the session")
+                Std.error.write_line("ghul: definitions kept")
             fi
         si
 
@@ -487,7 +487,7 @@ namespace Ghul.Cli.Repl is
                     Std.write_line(name)
                 od
             else
-                Std.write_line("completion is not available")
+                Std.write_line("completion unavailable")
             fi
         si
 
@@ -513,7 +513,7 @@ namespace Ghul.Cli.Repl is
                 return
             fi
 
-            Std.write_line("restoring {parts[0]}...")
+            Std.write_line("restoring {parts[0]}")
 
             _report_references(session.add_package(parts[0], if parts.count > 1 then parts[1] else null fi))
         si
@@ -526,7 +526,7 @@ namespace Ghul.Cli.Repl is
             if let problem = added.problem then
                 Std.write_line(problem)
             elif added.names.count == 0 then
-                Std.write_line("every reference named is already there")
+                Std.write_line("already referenced")
             fi
         si
 
@@ -563,7 +563,7 @@ namespace Ghul.Cli.Repl is
                 return
             fi
 
-            Std.write_line(if _show_types then "values are shown with their types" else "values are shown without their types" fi)
+            Std.write_line(if _show_types then "types on" else "types off" fi)
         si
 
         // The type of an expression, which is compiled but not run.
@@ -583,9 +583,9 @@ namespace Ghul.Cli.Repl is
             fi
 
             if session.is_analysis_available then
-                Std.write_line("that doesn't have a type")
+                Std.write_line("no type")
             else
-                Std.write_line("types are not available")
+                Std.write_line("types unavailable")
             fi
         si
 
@@ -602,7 +602,7 @@ namespace Ghul.Cli.Repl is
             try
                 IO.File.write_all_text(path, text)
             catch e: Ghul.Exception
-                Std.write_line("cannot write {path}: {e.message}")
+                Std.write_line("{path}: {e.message}")
 
                 return
             yrt
@@ -624,7 +624,7 @@ namespace Ghul.Cli.Repl is
             try
                 text = IO.File.read_all_text(path)
             catch e: Ghul.Exception
-                Std.write_line("cannot read {path}: {e.message}")
+                Std.write_line("{path}: {e.message}")
 
                 return
             yrt
@@ -639,7 +639,7 @@ namespace Ghul.Cli.Repl is
                 _report(session, result, true, number, cell)
 
                 if !result.is_accepted \/ result.was_interrupted \/ result.run_error? then
-                    Std.write_line("ghul: stopped at cell {number}; the rest of {path} was not loaded")
+                    Std.write_line("ghul: {path}: load stopped at cell {number}")
 
                     return
                 fi
@@ -651,53 +651,48 @@ namespace Ghul.Cli.Repl is
             if let shown = session.hover(text, 1, text.length) then
                 Std.write_line(shown)
             elif session.is_analysis_available then
-                Std.write_line("hover doesn't show anything there")
+                Std.write_line("nothing to show")
             else
-                Std.write_line("hover is not available")
+                Std.write_line("hover unavailable")
             fi
         si
 
         _write_help() is
             Std.write_line(":help            this list")
-            Std.write_line(":reset           start a new session, forgetting every cell")
-            Std.write_line(":cells           the cells so far: number, how each ended, its first line")
-            Std.write_line(":cells N         the whole of cell N")
-            Std.write_line(":rerun N         submit cell N again, as a new cell")
-            Std.write_line(":rerun N..       submit cell N and every later cell that ran to the end,")
-            Std.write_line("                 stopping if one of them does not this time")
-            Std.write_line(":edit N          bring cell N back to edit as the next cell")
-            Std.write_line(":complete TEXT   what could follow TEXT")
-            Std.write_line(":hover TEXT      what the end of TEXT names")
-            Std.write_line(":type EXPR       the type of EXPR, without running it")
-            Std.write_line(":types on|off    show each value with its type, or without (on)")
-            Std.write_line(":ref FILE        reference an assembly in later cells")
-            Std.write_line(":nuget PKG [V]   reference a NuGet package in later cells")
-            Std.write_line(":save FILE       write the cells that ran to the end to FILE")
-            Std.write_line(":load FILE       submit the cells in FILE, in order")
-            Std.write_line(":quit            leave")
+            Std.write_line(":reset           new session")
+            Std.write_line(":cells           list cells")
+            Std.write_line(":cells N         show cell N")
+            Std.write_line(":rerun N         resubmit cell N")
+            Std.write_line(":rerun N..       resubmit cell N and later completed cells; stop on failure")
+            Std.write_line(":edit N          edit cell N as the next cell")
+            Std.write_line(":complete TEXT   completions after TEXT")
+            Std.write_line(":hover TEXT      hover at end of TEXT")
+            Std.write_line(":type EXPR       type of EXPR, not run")
+            Std.write_line(":types on|off    show value types (default on)")
+            Std.write_line(":ref FILE        reference an assembly")
+            Std.write_line(":nuget PKG [V]   reference a NuGet package")
+            Std.write_line(":save FILE       write completed cells to FILE")
+            Std.write_line(":load FILE       submit cells from FILE")
+            Std.write_line(":quit            exit")
             Std.write_line("")
-            Std.write_line("a line that finishes an expression or a call submits what you have typed;")
-            Std.write_line("a let, an assignment or a definition, or an if, case, loop or try over")
-            Std.write_line("several lines, does not end the submission: keep typing, or end it with")
-            Std.write_line("a blank line; a line that leaves something open waits for more")
-            Std.write_line("a line holding only . ends the submission and shows what it ended on")
-            Std.write_line("a submission is submitted from its last line; Enter on an earlier line adds")
-            Std.write_line("a line, and Alt-Enter submits from any line, showing what it ended on")
-            Std.write_line("a line ending in a lone \\ keeps the submission open; the \\ is dropped")
-            Std.write_line("Up and Down move between lines, then to earlier submissions; Ctrl-D in an")
-            Std.write_line("empty submission leaves")
-            Std.write_line("Ctrl-Left and Ctrl-Right (or Alt-B and Alt-F) move by a word; Ctrl-U and")
-            Std.write_line("Ctrl-K delete to the start or end of the line, Ctrl-W the word before the")
-            Std.write_line("cursor; Ctrl-L clears the screen; Tab completes, listing the names on offer,")
-            Std.write_line("and Tab again chooses among them with Tab and the arrows, Enter or Escape;")
-            Std.write_line("Shift-Tab shows what the name at the cursor is")
-            Std.write_line("Ctrl-C while a submission runs interrupts it; the session carries on")
-            Std.write_line("Ctrl-C at the prompt sets what you have typed aside in history and starts again")
-            Std.write_line("what you end on is shown, unless you end on a statement or with a blank line")
-            Std.write_line("messages call a cell cell-3; in code it is cell3, as in cell3.x")
+            Std.write_line("Enter            submit a complete cell; a multi-line statement needs a blank line")
+            Std.write_line(". alone          submit, showing the value")
+            Std.write_line("Alt-Enter        submit from any line, showing the value")
+            Std.write_line("\\                continue on next line")
+            Std.write_line("Up, Down         move between lines, then history")
+            Std.write_line("Ctrl-Left/Right  word left/right (also Alt-B, Alt-F)")
+            Std.write_line("Ctrl-U, Ctrl-K   delete to start/end of line")
+            Std.write_line("Ctrl-W           delete word before cursor")
+            Std.write_line("Ctrl-L           clear screen")
+            Std.write_line("Tab              complete; again to choose")
+            Std.write_line("Shift-Tab        hover at cursor")
+            Std.write_line("Ctrl-C           interrupt a running cell; at the prompt, move input to history")
+            Std.write_line("Ctrl-D           exit, on an empty cell")
+            Std.write_line("")
+            Std.write_line("cell N is cell-N in messages, cellN in code")
 
             if _want_default_use then
-                Std.write_line("the compiler's default imports (use default) are in force in every cell")
+                Std.write_line("use default is in force")
             fi
         si
     si

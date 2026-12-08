@@ -108,7 +108,7 @@ echo "jupyter: the kernel went with its front end, after ${waited}s"
 
 # It has to have gone because it noticed, not by accident: the kernel
 # says why it stopped, and that line is what this is checking for.
-if ! grep -q "stopping: whatever started it has gone" "$scratch/abandoned.log"; then
+if ! grep -q "stopping: parent exited" "$scratch/abandoned.log"; then
     echo "jupyter: the kernel went, but not because it noticed its front end had:" >&2
     cat "$scratch/abandoned.log" >&2
     exit 1

@@ -58,7 +58,7 @@ namespace Ghul.Repl.Host is
                 fi
             fi
 
-            return ERROR("ghul.compiler doesn't include a {kind()} compiler for this platform; the wasm-built compiler, run under Node, supports every platform")
+            return ERROR("ghul.compiler: no {kind()} compiler for this platform")
         si
 
         /// Whether a release builds a Native AOT compiler for the .NET
@@ -84,7 +84,7 @@ namespace Ghul.Repl.Host is
             // The version names a directory and a URL, so anything that
             // could reach outside a single name is refused outright.
             if version.length == 0 \/ version.contains("/") \/ version.contains("\\") \/ version.contains("..") then
-                return ERROR("ghul.compiler {version} is not a version")
+                return ERROR("invalid version: {version}")
             fi
 
             let url = archive_url(version)
@@ -119,7 +119,7 @@ namespace Ghul.Repl.Host is
                     let unpacked = Path.join([scratch_directory, ARCHIVE_DIRECTORY])
 
                     if !File.exists(Path.join([unpacked, COMPILER_STORE.NATIVE_COMPILER_FILE_NAME])) then
-                        return ERROR("the {kind()} archive for ghul.compiler {version} doesn't contain a compiler")
+                        return ERROR("ghul.compiler {version}: no compiler in {kind()} archive")
                     fi
 
                     try
@@ -148,7 +148,7 @@ namespace Ghul.Repl.Host is
                 let answer = Ghul.Project.TRANSFER.get(client, url)
 
                 if !answer.is_success then
-                    return ERROR("ghul.compiler {version} doesn't include a {kind()} compiler for this platform (HTTP {answer.status})")
+                    return ERROR("ghul.compiler {version}: no {kind()} compiler for this platform (HTTP {answer.status})")
                 fi
 
                 let bytes = answer.body!
@@ -157,7 +157,7 @@ namespace Ghul.Repl.Host is
 
                 return OK(unit())
             catch e: Ghul.Exception
-                return ERROR("the {kind()} compiler for ghul.compiler {version} could not be downloaded ({e.get_type().name})")
+                return ERROR("cannot download {kind()} ghul.compiler {version}: {e.get_type().name}")
             finally
                 client.dispose()
             yrt
@@ -183,7 +183,7 @@ namespace Ghul.Repl.Host is
                     gzip.dispose()
                 yrt
             catch e: Ghul.Exception
-                return ERROR("the {kind()} compiler archive could not be read ({e.get_type().name})")
+                return ERROR("cannot read {kind()} compiler archive: {e.get_type().name}")
             finally
                 input.dispose()
             yrt

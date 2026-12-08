@@ -143,8 +143,8 @@ namespace Ghul.Cli.Tests is
         refreshing_a_current_component__says_it_is_up_to_date() is
             let fake = FAKE_COMPONENT("2.0.0", "2.0.0")
 
-            assert _run(said => COMPONENT_VERBS.refresh(fake, false)) =~ "0 | ghul: thing 2.0.0 is up to date"
-            assert _run(said => COMPONENT_VERBS.refresh(fake, true)) =~ "0 | ghul: thing 2.0.0 is up to date"
+            assert _run(said => COMPONENT_VERBS.refresh(fake, false)) =~ "0 | ghul: thing 2.0.0 up to date"
+            assert _run(said => COMPONENT_VERBS.refresh(fake, true)) =~ "0 | ghul: thing 2.0.0 up to date"
         si
 
         @Test()

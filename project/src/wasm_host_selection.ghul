@@ -54,8 +54,7 @@ namespace Ghul.Project is
         /// The wasmtime host, where the manifest or the global defaults
         /// name it, is fetched when it is missing and reported through
         /// `say`. Node, named or the built-in default, is never swapped for
-        /// another host: where it cannot be resolved the failure to report
-        /// names `ghul install node`.
+        /// another host: where it cannot be resolved that is the failure.
         effective(project: LOADED_PROJECT, global_host_wasm: string?, say: (string) -> void)
             -> Result[(host: string, executable: string), string] static is
             if chosen(project, global_host_wasm) =~ "node" then
@@ -72,7 +71,7 @@ namespace Ghul.Project is
         wasmtime_host(say: (string) -> void) -> Result[(host: string, executable: string), string] static is
             if resolve("wasmtime") == null then
                 if let (trouble): Result.ERROR = install(say) then
-                    return ERROR("{trouble}; the wasmtime host could not be installed, and ghul install wasmtime brings it in")
+                    return ERROR("cannot install wasmtime host: {trouble}")
                 fi
             fi
 
@@ -87,16 +86,16 @@ namespace Ghul.Project is
             if name =~ "node" then
                 if let (problem): Result.ERROR = NODE_RUNTIME.problem() then
                     if problem =~ "no Node.js" then
-                        return "Node.js wasn't found; ghul install node brings one in"
+                        return "node not found"
                     fi
 
-                    return "{problem}; ghul install node brings in one ghul can run with"
+                    return problem
                 fi
 
-                return "node was not found; ghul install node brings one in"
+                return "node not found"
             fi
 
-            return "the wasmtime host is not installed; ghul install wasmtime brings it in"
+            return "wasmtime host not installed"
         si
 
         /// Whether the wasm run the ladder chooses can go ahead here. A

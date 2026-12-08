@@ -120,7 +120,7 @@ namespace Ghul.Cli is
                     return OK(unit())
                 fi
 
-                return ERROR("{releases} does not exist")
+                return ERROR("{releases}: not found")
             fi
 
             let unreachable = Path.join([root, ".unreachable"])
@@ -128,14 +128,14 @@ namespace Ghul.Cli is
             if File.exists(unreachable) /\ Time.DateTime.utc_now - File.get_last_write_time_utc(unreachable) < Time.TimeSpan.from_minutes(10.0) then
                 let reason = File.read_all_text(unreachable).trim()
 
-                return ERROR("{_host()} could not be reached{if reason.length > 0 then " ({reason})" else "" fi}")
+                return ERROR("{_host()}: unreachable{if reason.length > 0 then ": {reason}" else "" fi}")
             fi
 
             if let (error): ERROR = _probe() then
                 Directory.create_directory(root)
                 File.write_all_text(unreachable, error)
 
-                return ERROR("{_host()} could not be reached ({error})")
+                return ERROR("{_host()}: unreachable: {error}")
             fi
 
             if File.exists(unreachable) then
@@ -163,7 +163,7 @@ namespace Ghul.Cli is
                 let cause = e.get_base_exception()
 
                 if isa System.Threading.Tasks.TaskCanceledException(cause) then
-                    return ERROR("didn't answer within 3 seconds")
+                    return ERROR("timed out")
                 fi
 
                 return ERROR(cause.message)
@@ -198,7 +198,7 @@ namespace Ghul.Cli is
             let platform = triple()
 
             if !platform? then
-                return ERROR("the llvm target builds only on Linux x64 and arm64")
+                return ERROR("llvm target: Linux x64 and arm64 only")
             fi
 
             let tag = latest_tag(range)
@@ -255,7 +255,7 @@ namespace Ghul.Cli is
                 let base = IO.Uri(releases).local_path
 
                 if !Directory.exists(base) then
-                    return ERROR("cannot list the ghul-llvm releases: {releases} does not exist")
+                    return ERROR("cannot list ghul-llvm releases: {releases}: not found")
                 fi
 
                 let listing = Text.StringBuilder()
@@ -270,14 +270,14 @@ namespace Ghul.Cli is
             let suffix = "/releases/download"
 
             if !releases.ends_with(suffix) then
-                return ERROR("cannot list the ghul-llvm releases at {releases}")
+                return ERROR("cannot list ghul-llvm releases: {releases}")
             fi
 
             let repository = releases.substring(0, releases.length - suffix.length)
             let listed = Ghul.Project.GIT.run(Collections.LIST[string](["ls-remote", "--tags", "--refs", repository]), null)
 
             if !listed.succeeded then
-                return ERROR("cannot list the ghul-llvm releases of {repository}: {listed.error.trim()}")
+                return ERROR("cannot list ghul-llvm releases: {repository}: {listed.error.trim()}")
             fi
 
             return OK(Ghul.Project.LIBRARY_RESOLVER.release_tags(listed.output))
@@ -299,7 +299,7 @@ namespace Ghul.Cli is
 
             Directory.create_directory(root)
 
-            let lock = FILE_LOCK.acquire(Path.join([root, ".lock"]), "ghul: waiting for another ghul process to fetch ghul-llvm {tag}...")
+            let lock = FILE_LOCK.acquire(Path.join([root, ".lock"]), "ghul: waiting for lock: ghul-llvm {tag}")
 
             try
                 if File.exists(binary) then
@@ -311,7 +311,7 @@ namespace Ghul.Cli is
                 fi
 
                 if !File.exists(binary) then
-                    return ERROR("ghul-llvm {tag} doesn't contain bin/ghul-llvm")
+                    return ERROR("ghul-llvm {tag}: bin/ghul-llvm missing")
                 fi
 
                 return OK(binary)
@@ -342,7 +342,7 @@ namespace Ghul.Cli is
             fi
 
             if !matches_checksum(archive!, Text.Encoding.utf8.get_string(checksum!)) then
-                return ERROR("{url} does not match its published sha256")
+                return ERROR("{url}: sha256 mismatch")
             fi
 
             let parent = Path.get_directory_name(directory)!
@@ -392,7 +392,7 @@ namespace Ghul.Cli is
             let platform = triple()
 
             if !platform? then
-                return ERROR("the native REPL runs only on Linux x64 and arm64")
+                return ERROR("native REPL: Linux x64 and arm64 only")
             fi
 
             // <root>/<tag>/<triple>/bin/ghul-llvm
@@ -406,7 +406,7 @@ namespace Ghul.Cli is
                 return OK(binary)
             fi
 
-            let lock = FILE_LOCK.acquire(Path.join([root, ".lock"]), "ghul: waiting for another ghul process to fetch the cell host {tag}...")
+            let lock = FILE_LOCK.acquire(Path.join([root, ".lock"]), "ghul: waiting for lock: cell host {tag}")
 
             try
                 if File.exists(binary) then
@@ -418,7 +418,7 @@ namespace Ghul.Cli is
                 fi
 
                 if !File.exists(binary) then
-                    return ERROR("the cell host {tag} doesn't contain bin/ghul-host")
+                    return ERROR("cell host {tag}: bin/ghul-host missing")
                 fi
 
                 return OK(binary)
@@ -442,7 +442,7 @@ namespace Ghul.Cli is
             let entries = Directory.get_file_system_entries(into)
 
             if entries.count != 1 \/ !Directory.exists(entries[0]) then
-                return ERROR("the archive doesn't have a single top-level directory")
+                return ERROR("archive has no single top-level directory")
             fi
 
             return OK(entries[0])
@@ -469,7 +469,7 @@ namespace Ghul.Cli is
                 let path = IO.Uri(url).local_path
 
                 if !File.exists(path) then
-                    return ERROR("{url} does not exist")
+                    return ERROR("{url}: not found")
                 fi
 
                 return OK(File.read_all_bytes(path))
@@ -483,12 +483,12 @@ namespace Ghul.Cli is
                 let answer = Ghul.Project.TRANSFER.get(client, url)
 
                 if !answer.is_success then
-                    return ERROR("{url} answered HTTP {answer.status}")
+                    return ERROR("{url}: HTTP {answer.status}")
                 fi
 
                 return OK(answer.body!)
             catch e: Ghul.Exception
-                return ERROR("{url} could not be read ({e.get_type().name})")
+                return ERROR("{url}: {e.get_type().name}")
             finally
                 client.dispose()
             yrt

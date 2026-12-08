@@ -143,7 +143,7 @@ namespace Ghul.Project is
 
                     if first.try_get_value(name, earlier ref) then
                         if earlier.path !~ entry.module.path then
-                            return "the extern function {name} is exported both by {_describe(earlier)} and by {_describe(entry.module)}"
+                            return "extern {name} exported by both {_describe(earlier)} and {_describe(entry.module)}"
                         fi
                     else
                         first[name] = entry.module
@@ -178,7 +178,7 @@ namespace Ghul.Project is
 
             for module in modules do
                 if !File.exists(module.path) then
-                    return ERROR("the wasm.externs module of {module.owner}, {module.path}, does not exist")
+                    return ERROR("{module.owner}: wasm.externs: {module.path}: not found")
                 fi
 
                 exports.add((module = module, names = exported_names(File.read_all_text(module.path))))

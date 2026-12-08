@@ -50,14 +50,14 @@ namespace Ghul.Project is
 
                 if argument =~ "--target" then
                     if i + 1 >= arguments.count then
-                        return ERROR("--target needs one or more targets, separated by commas: {BUILD_TARGETS.names}")
+                        return ERROR("--target: missing value")
                     fi
 
                     for name in arguments[i + 1].split([',']) do
                         let target = BUILD_TARGETS.named(name.trim())
 
                         if !target? then
-                            return ERROR("unknown target {name}; expected one of {BUILD_TARGETS.names}")
+                            return ERROR("unknown target: {name}")
                         fi
 
                         if !targets.contains(target) then
@@ -67,7 +67,7 @@ namespace Ghul.Project is
 
                     i = i + 2
                 elif directory? then
-                    return ERROR("expected one project name, not {argument} as well")
+                    return ERROR("unexpected argument: {argument}")
                 else
                     directory = argument
                     i = i + 1
@@ -75,7 +75,7 @@ namespace Ghul.Project is
             od
 
             if !directory? then
-                return ERROR("a project name is needed")
+                return ERROR("missing project name")
             fi
 
             if targets.count == 0 then
@@ -210,7 +210,7 @@ namespace Ghul.Project is
             let name = Path.get_file_name(Path.trim_ending_directory_separator(directory)) ?? ""
 
             if Directory.exists(directory) /\ Directory.get_file_system_entries(directory).count > 0 then
-                return ERROR("{command_line.directory} already exists and is not empty")
+                return ERROR("{command_line.directory}: directory not empty")
             fi
 
             let written = files(name, command_line.targets, floors, libraries, test_libraries)
@@ -218,9 +218,9 @@ namespace Ghul.Project is
             let read = MANIFEST_READER.read(manifest.text, Path.join([directory, manifest.path]))
 
             if let problems: ReadOutcome.PROBLEMS = read then
-                let first = if problems.problems.count > 0 then problems.problems[0].describe() else "it cannot be read" fi
+                let first = if problems.problems.count > 0 then problems.problems[0].describe() else "invalid manifest" fi
 
-                return ERROR("{name} cannot name a project: {first}")
+                return ERROR("{name}: {first}")
             fi
 
             for file in written do

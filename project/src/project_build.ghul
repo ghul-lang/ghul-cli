@@ -77,7 +77,7 @@ namespace Ghul.Project is
             let newest = LIBRARY_RESOLVER(cache).latest(RUNTIME_LIBRARY.NAME, RUNTIME_LIBRARY.repository())
             let floor = if newest? then newest!.substring(1) else "0.0.0" fi
 
-            return "the manifest must declare the library it compiles with; add to dependencies: \"ghul-runtime\": {{ \"version\": \">={floor}\" }}"
+            return "dependencies: ghul-runtime missing; add \"ghul-runtime\": {{ \"version\": \">={floor}\" }}"
         si
         /// The source libraries a build of `project` compiles in: the
         /// runtime library, which carries the core sources too, and then
@@ -237,7 +237,7 @@ namespace Ghul.Project is
             let listing = if project.target == BuildTarget.LLVM then mode.emit else null fi
 
             if listing? /\ !linker? then
-                say("--emit needs ghul-llvm, which writes the listing")
+                say("--emit: ghul-llvm not available")
                 return 1
             fi
 
@@ -344,7 +344,7 @@ namespace Ghul.Project is
             let config = Path.join([directory, "{Path.get_file_name_without_extension(output)}.runtimeconfig.json"])
 
             if !File.exists(config) then
-                say("the compiler didn't write a {Path.get_file_name(config)} to set invariant globalization in")
+                say("{Path.get_file_name(config)}: not found")
                 return 1
             fi
 
@@ -352,7 +352,7 @@ namespace Ghul.Project is
             let options: System.Text.Json.JsonElement mut
 
             if !document.root_element.try_get_property("runtimeOptions", options ref) then
-                say("{Path.get_file_name(config)} doesn't have a runtimeOptions section to set invariant globalization in")
+                say("{Path.get_file_name(config)}: no runtimeOptions section")
                 return 1
             fi
 
@@ -483,13 +483,13 @@ namespace Ghul.Project is
                 process.wait_for_exit()
 
                 if process.exit_code != 0 then
-                    say("ghul-llvm could not write the {LISTINGS.name(listing)} listing")
+                    say("ghul-llvm: cannot write {LISTINGS.name(listing)} listing")
                 fi
 
                 return process.exit_code
             fi
 
-            say("cannot start ghul-llvm {linker}; it is missing, or cannot be run")
+            say("cannot start ghul-llvm {linker}")
             return 1
         si
 
@@ -532,7 +532,7 @@ namespace Ghul.Project is
                 return process.exit_code
             fi
 
-            say("cannot start the compiler {start_info.file_name}; it is missing, or cannot be run")
+            say("cannot start compiler {start_info.file_name}")
             return 1
         si
 
@@ -582,7 +582,7 @@ namespace Ghul.Project is
             let all = LIST[string]()
 
             if project.manifest.kind == ManifestKind.LIBRARY then
-                return (file_name = "", arguments = all, problem = "{project.manifest.name} is a library, which cannot be run")
+                return (file_name = "", arguments = all, problem = "{project.manifest.name}: library cannot be run")
             fi
 
             let file_name mut = ""
@@ -597,7 +597,7 @@ namespace Ghul.Project is
 
                     file_name = pair.executable
                 else
-                    return (file_name = "", arguments = all, problem = "the wasm host for this run was not resolved")
+                    return (file_name = "", arguments = all, problem = "wasm host not resolved")
                 fi
             elif project.target == BuildTarget.LLVM then
                 file_name = output
@@ -726,17 +726,17 @@ namespace Ghul.Project is
                 fi
             catch e: System.ComponentModel.Win32Exception
                 if project.target == BuildTarget.WASM then
-                    say("the wasm host {to_run.file_name} could not be started")
+                    say("cannot start wasm host {to_run.file_name}")
                 elif project.target == BuildTarget.LLVM then
-                    say("{to_run.file_name} could not be run")
+                    say("cannot run {to_run.file_name}")
                 else
-                    say("dotnet was not found")
+                    say("dotnet not found")
                 fi
 
                 return 1
             yrt
 
-            say("failed to start {to_run.file_name}")
+            say("cannot start {to_run.file_name}")
             return 1
         si
     si

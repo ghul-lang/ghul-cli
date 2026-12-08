@@ -240,7 +240,7 @@ namespace Ghul.Cli.Tests is
                 cells)
 
             assert !shown.location?;
-            assert shown.render().starts_with("internal: the session prelude failed: ");
+            assert shown.render().starts_with("internal: session prelude: ");
         si
 
         // An error in an earlier definition the cell declared again is

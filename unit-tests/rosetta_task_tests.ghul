@@ -132,7 +132,7 @@ namespace Ghul.Cli.Tests is
             let found = ROSETTA_TASK.find(_index, "pair")
 
             assert !found?
-            _same("pair is solved more than one way; name one of pair/01-one, pair/02-two", (cast Result.ERROR(found)).error)
+            _same("pair: multiple solutions: pair/01-one, pair/02-two", (cast Result.ERROR(found)).error)
         si
 
         @Test()
@@ -169,8 +169,8 @@ namespace Ghul.Cli.Tests is
 
         @Test()
         an_unknown_slug_or_part_says_so() is
-            _error("ghul-rosetta-code doesn't have a solution to the Rosetta Code task nothing", ROSETTA_TASK.find(_index, "nothing"))
-            _error("pair doesn't have a part pair/03-three", ROSETTA_TASK.find(_index, "pair/03-three"))
+            _error("nothing: no solution in ghul-rosetta-code", ROSETTA_TASK.find(_index, "nothing"))
+            _error("pair: no part pair/03-three", ROSETTA_TASK.find(_index, "pair/03-three"))
         si
 
         @Test()

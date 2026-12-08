@@ -53,7 +53,7 @@ namespace Ghul.Repl.Host is
                     let path = IO.Uri(url).local_path
 
                     if !File.exists(path) then
-                        return ERROR("the feed at {url} does not exist")
+                        return ERROR("{url}: not found")
                     fi
 
                     text = File.read_all_text(path)
@@ -62,12 +62,12 @@ namespace Ghul.Repl.Host is
                         let answer = Ghul.Project.TRANSFER.get(client, url)
 
                         if !answer.is_success then
-                            return ERROR("the feed at {url} answered HTTP {answer.status}")
+                            return ERROR("{url}: HTTP {answer.status}")
                         fi
 
                         text = answer.text
                     catch e: Ghul.Exception
-                        return ERROR("the feed at {url} could not be read ({e.get_type().name})")
+                        return ERROR("{url}: {e.get_type().name}")
                     yrt
                 fi
 
@@ -80,7 +80,7 @@ namespace Ghul.Repl.Host is
                 od
 
                 if releases.count == 0 then
-                    return ERROR("the feed at {url} doesn't list any releases")
+                    return ERROR("{url}: no releases")
                 fi
 
                 return OK(releases[releases.count - 1])
@@ -122,7 +122,7 @@ namespace Ghul.Repl.Host is
             // The version names a directory and a URL, so anything that
             // could reach outside a single name is refused outright.
             if version.length == 0 \/ version.contains("/") \/ version.contains("\\") \/ version.contains("..") then
-                return ERROR("ghul.compiler {version} is not a version")
+                return ERROR("invalid version: {version}")
             fi
 
             Directory.create_directory(_store.root)
@@ -149,7 +149,7 @@ namespace Ghul.Repl.Host is
                     fi
 
                     if !File.exists(Path.join([scratch_directory, "ghul.dll"])) then
-                        return ERROR("the ghul.compiler {version} package doesn't contain a compiler")
+                        return ERROR("ghul.compiler {version}: no compiler in package")
                     fi
 
                     try
@@ -181,7 +181,7 @@ namespace Ghul.Repl.Host is
                 let path = IO.Uri(url).local_path
 
                 if !File.exists(path) then
-                    return ERROR("ghul.compiler {version} is not on the feed ({url} doesn't exist)")
+                    return ERROR("ghul.compiler {version}: not found: {url}")
                 fi
 
                 File.copy(path, destination, true)
@@ -195,7 +195,7 @@ namespace Ghul.Repl.Host is
                 let answer = Ghul.Project.TRANSFER.get(client, url)
 
                 if !answer.is_success then
-                    return ERROR("ghul.compiler {version} is not on the feed (HTTP {answer.status})")
+                    return ERROR("ghul.compiler {version}: HTTP {answer.status}")
                 fi
 
                 let bytes = answer.body!
@@ -204,7 +204,7 @@ namespace Ghul.Repl.Host is
 
                 return OK(unit())
             catch e: Ghul.Exception
-                return ERROR("ghul.compiler {version} could not be downloaded ({e.get_type().name})")
+                return ERROR("cannot download ghul.compiler {version}: {e.get_type().name}")
             finally
                 client.dispose()
             yrt
@@ -254,7 +254,7 @@ namespace Ghul.Repl.Host is
 
                 return OK(unit())
             catch e: Ghul.Exception
-                return ERROR("the ghul.compiler package could not be read ({e.get_type().name})")
+                return ERROR("cannot read ghul.compiler package: {e.get_type().name}")
             finally
                 zip.dispose()
             yrt

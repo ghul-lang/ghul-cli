@@ -117,7 +117,7 @@ namespace Ghul.Cli.Tests is
 
                 let missing = RUNTIME_ASSEMBLY.find(_manifest("app", DEPENDENCY.PATH("../ghul-runtime")), _cache(scratch), null)
 
-                assert _problem(missing).contains("declare a version") else _problem(missing)
+                assert _problem(missing).contains("no version declared") else _problem(missing)
             finally
                 Directory.delete(scratch, true)
             yrt

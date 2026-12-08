@@ -101,7 +101,7 @@ namespace Ghul.Cli.Tests is
         a_named_target_has_to_be_one_the_manifest_lists() is
             let chosen = PROJECT_LOADER.choose_target(_targets([BuildTarget.LLVM]), "wasm")
 
-            _same("the manifest does not list the target wasm; it lists llvm", chosen.problem ?? "")
+            _same("target wasm not in manifest; listed: llvm", chosen.problem ?? "")
         si
 
         @Test()
@@ -116,7 +116,7 @@ namespace Ghul.Cli.Tests is
         with_several_targets_one_has_to_be_named() is
             let chosen = PROJECT_LOADER.choose_target(_targets([BuildTarget.WASM, BuildTarget.LLVM]), null)
 
-            _same("the manifest lists more than one target; name one with --target: wasm, llvm", chosen.problem ?? "")
+            _same("--target required; listed: wasm, llvm", chosen.problem ?? "")
 
             let named = PROJECT_LOADER.choose_target(_targets([BuildTarget.WASM, BuildTarget.LLVM]), "wasm")
 
@@ -194,7 +194,7 @@ namespace Ghul.Cli.Tests is
         a_wasm_program_without_a_resolved_host_is_not_run() is
             let command = PROJECT_RUN.command(_project(ManifestKind.PROGRAM, BuildTarget.WASM), "/p/out/wasm/app.wasm", LIST[string](["a"]), null)
 
-            _same("the wasm host for this run was not resolved", command.problem ?? "")
+            _same("wasm host not resolved", command.problem ?? "")
         si
 
         @Test()
@@ -243,7 +243,7 @@ namespace Ghul.Cli.Tests is
         a_library_is_not_run() is
             let command = PROJECT_RUN.command(_project(ManifestKind.LIBRARY, BuildTarget.WASM), "/p/out/wasm/app.wasm", LIST[string](), null)
 
-            _same("app is a library, which cannot be run", command.problem ?? "")
+            _same("app: library cannot be run", command.problem ?? "")
         si
 
         @Test()
@@ -273,7 +273,7 @@ namespace Ghul.Cli.Tests is
 
         @Test()
         a_response_file_command_needs_an_output() is
-            _same("--output is required", RESPONSE_FILE_COMMAND_LINE.parse(LIST[string](["--target", "wasm"])).problem ?? "")
+            _same("--output required", RESPONSE_FILE_COMMAND_LINE.parse(LIST[string](["--target", "wasm"])).problem ?? "")
 
             let parsed = RESPONSE_FILE_COMMAND_LINE.parse(LIST[string](["--output", "r", "--source-globs", "g", "--target", "wasm"]))
 
@@ -315,8 +315,8 @@ namespace Ghul.Cli.Tests is
             assert parsed.optimise =~ 3
             assert PROJECT_COMMAND_LINE.parse(LIST[string](["--emit", "ll"]), false).emit =~ Listing.LL
             assert !PROJECT_COMMAND_LINE.parse(LIST[string](), false).emit?
-            _same("--emit needs asm or ll", PROJECT_COMMAND_LINE.parse(LIST[string](["--emit", "obj"]), false).problem ?? "")
-            _same("--emit needs asm or ll", PROJECT_COMMAND_LINE.parse(LIST[string](["--emit"]), false).problem ?? "")
+            _same("--emit: must be asm or ll", PROJECT_COMMAND_LINE.parse(LIST[string](["--emit", "obj"]), false).problem ?? "")
+            _same("--emit: must be asm or ll", PROJECT_COMMAND_LINE.parse(LIST[string](["--emit"]), false).problem ?? "")
             assert PROJECT_COMMAND_LINE.names_project(LIST[string](["--emit", "asm"]))
         si
 
@@ -327,7 +327,7 @@ namespace Ghul.Cli.Tests is
             assert !parsed.problem?
             assert parsed.optimise =~ 1
             assert !PROJECT_COMMAND_LINE.parse(LIST[string](), false).optimise?
-            _same("--optimise needs a level from 0 to 3", PROJECT_COMMAND_LINE.parse(LIST[string](["--optimise", "4"]), false).problem ?? "")
+            _same("--optimise: must be 0-3", PROJECT_COMMAND_LINE.parse(LIST[string](["--optimise", "4"]), false).problem ?? "")
             assert PROJECT_COMMAND_LINE.names_project(LIST[string](["--optimise", "1"]))
         si
 
@@ -345,7 +345,7 @@ namespace Ghul.Cli.Tests is
         a_target_option_needs_a_name() is
             let parsed = PROJECT_COMMAND_LINE.parse(LIST[string](["--target"]), false)
 
-            _same("--target needs a target name", parsed.problem ?? "")
+            _same("--target: missing value", parsed.problem ?? "")
         si
     si
 si

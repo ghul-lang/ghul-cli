@@ -137,7 +137,7 @@ namespace Ghul.Cli.Tests is
         missing_output_is_reported_as_the_end_of_it() is
             let found = SNAPSHOT_COMPARE.difference("one\ntwo", "one") ?? ""
 
-            assert found =~ "line 2: expected \"two\", got the end of the output" else found
+            assert found =~ "line 2: expected \"two\", got end of output" else found
         si
 
         @Test()
@@ -182,7 +182,7 @@ namespace Ghul.Cli.Tests is
 
             let problems = SNAPSHOT_RUN.judge(directory, "wasm", SNAPSHOT_OUTCOME("", "", -1, true))
 
-            assert problems.count == 1 /\ problems[0].contains("stopped") else string.join("; ", problems)
+            assert problems.count == 1 /\ problems[0].contains("timed out") else string.join("; ", problems)
 
             Directory.delete(root, true)
         si

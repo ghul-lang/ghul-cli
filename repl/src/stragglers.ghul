@@ -38,10 +38,7 @@ namespace Ghul.Repl is
 
             let shown = users |> Ghul.Pipes.take(_LIMIT) |> Ghul.Pipes.join(", ")
             let more = if users.count > _LIMIT then " and {users.count - _LIMIT} more" else "" fi
-            let verb = if users.count == 1 then "takes" else "take" fi
-            let them = if users.count == 1 then "it" else "them" fi
-
-            return "ghul: {shown}{more} still {verb} the earlier {name}; redefine {them} to use the new one"
+            return "ghul: still using previous {name}: {shown}{more}"
         si
 
         _find_type(assembly: Assembly, cell: string, name: string) -> Ghul.Type? static is

@@ -39,7 +39,7 @@ namespace Ghul.Cli.Tests is
             let request = COMPILER_REQUEST.resolve(null, null, "64.5.38")
 
             assert isa CompilerRequest.PROBLEM(request)
-            assert (cast CompilerRequest.PROBLEM(request)).message.contains("GHUL_COMPILER_VERSION is not supported")
+            assert (cast CompilerRequest.PROBLEM(request)).message.contains("GHUL_COMPILER_VERSION not supported")
         si
 
         @Test()

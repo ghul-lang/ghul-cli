@@ -74,7 +74,7 @@ namespace Ghul.Project is
                 for other in group do
                     if other.dependency.soname !~ first.dependency.soname then
                         problems.add(
-                            "{first.declarer} declares the native library {first.dependency.name} as {first.dependency.soname}, and {other.declarer} as {other.dependency.soname}")
+                            "native library {first.dependency.name}: conflicting sonames: {first.dependency.soname} ({first.declarer}), {other.dependency.soname} ({other.declarer})")
                     fi
                 od
 
@@ -142,10 +142,10 @@ namespace Ghul.Project is
                 let found = system.find_shared(library, library_paths)
 
                 if !found? then
-                    problems.add(_missing(first, true, "a shared library lib{library}.so, such as {dependency.soname}, wasn't found where the dynamic loader looks or in llvm.library-paths"))
+                    problems.add(_missing(first, true, "lib{library}.so not found"))
                 elif i == 0 /\ found.soname !~ dependency.soname then
                     problems.add(
-                        "{first.declarer} needs the native library {dependency.name} as {dependency.soname}, but the one found, {found.path}, is {_soname_text(found)}")
+                        "{first.declarer}: native library {dependency.name}: expected {dependency.soname}, found {found.path} ({_soname_text(found)})")
                 else
                     result.add(library)
 
@@ -161,7 +161,7 @@ namespace Ghul.Project is
         si
 
         _soname_text(found: FOUND_LIBRARY) -> string static =>
-            if found.soname.length == 0 then "a library with no soname" else found.soname fi
+            if found.soname.length == 0 then "no soname" else found.soname fi
 
         // Each declarer's range against the version pkg-config gives, or the
         // one the file name carries where the declaration says that is the
@@ -174,7 +174,7 @@ namespace Ghul.Project is
                 if let version = from_pkg_config then
                     (version, "pkg-config")
                 elif dependency.file_version /\ found.version.length > 0 then
-                    (found.version, "the name of {found.path}")
+                    (found.version, found.path)
                 else
                     ("", "")
                 fi
@@ -193,7 +193,7 @@ namespace Ghul.Project is
                 if let range = item.dependency.version then
                     if !range.admits(version) then
                         problems.add(
-                            "{item.declarer} needs the native library {dependency.name} at {range}, but the one found is {text} ({source})")
+                            "{item.declarer}: native library {dependency.name}: need {range}, found {text} ({source})")
                     fi
                 fi
             od
@@ -224,16 +224,13 @@ namespace Ghul.Project is
                 if let directory = found then
                     if system.is_glibc /\ is_system_directory(directory) then
                         problems.add(_missing(first, false,
-                            "{Path.combine(directory, archive)} is glibc's, and this program links statically against musl; "
-                            "link it dynamically against the system's {first.dependency.soname} with \"llvm\": {{ \"link-mode\": \"dynamic\" }}"))
+                            "{Path.combine(directory, archive)}: glibc archive; static link needs musl"))
                     else
                         result.add(library)
                     fi
                 else
                     problems.add(_missing(first, false,
-                        "this program links statically, and no {archive} built for musl was found in llvm.library-paths or llvm.link; "
-                        "link it dynamically against the system's {first.dependency.soname} with \"llvm\": {{ \"link-mode\": \"dynamic\" }}, "
-                        "or add the directory of a musl {archive} to llvm.library-paths"))
+                        "no musl {archive} in llvm.library-paths or llvm.link"))
                 fi
             od
 
@@ -246,9 +243,9 @@ namespace Ghul.Project is
             let dependency = item.dependency
             let wanted = if let range = dependency.version then " ({range})" else "" fi
             let hints = dependency.install |> Ghul.Pipes.map(pair => "{pair.key}: {pair.value}") |> Ghul.Pipes.join(", ")
-            let install = if installing_helps /\ hints.length > 0 then "\n  to install it: {hints}" else "" fi
+            let install = if installing_helps /\ hints.length > 0 then "\n  install: {hints}" else "" fi
 
-            return "{item.declarer} needs the native library {dependency.name}{wanted}: {why}{install}"
+            return "{item.declarer}: native library {dependency.name}{wanted}: {why}{install}"
         si
 
         /// Whether `directory` is one of the C library's own: where the

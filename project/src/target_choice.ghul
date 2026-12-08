@@ -59,7 +59,7 @@ namespace Ghul.Project is
                     fi
                 od
 
-                return CHOSEN_TARGET(null, null, "the manifest does not list the target {name}; it lists {_names(listed)}")
+                return CHOSEN_TARGET(null, null, "target {name} not in manifest; listed: {_names(listed)}")
             fi
 
             if listed.count == 1 then
@@ -107,7 +107,7 @@ namespace Ghul.Project is
                 // because those before it could not be built does.
                 let reason =
                     if reasons.count > 0 /\ explain /\ reasons[0].length > 0 then
-                        "{reasons[0]}, so building for {BUILD_TARGETS.name(target)}"
+                        "{reasons[0]}; building for {BUILD_TARGETS.name(target)}"
                     elif reasons.count > 0 then
                         "building for {BUILD_TARGETS.name(target)}"
                     else
@@ -137,7 +137,7 @@ namespace Ghul.Project is
                     return CHOSEN_TARGET(target, null, null)
                 fi
 
-                return CHOSEN_TARGET(null, null, "GHUL_TARGET is '{name}', which is not a target ghul builds: {BUILD_TARGETS.names}")
+                return CHOSEN_TARGET(null, null, "GHUL_TARGET: unknown target: {name}")
             fi
 
             if !llvm_released then
@@ -162,12 +162,12 @@ namespace Ghul.Project is
             od
 
             let message = Text.StringBuilder(
-                if is_script then "this machine can't build this script for {listed}"
-                else "this machine can't build {listed}, which this project builds for" fi)
+                if is_script then "cannot build script for {listed}"
+                else "cannot build project for {listed}" fi)
 
             for i in 0..targets.count do
                 if reasons[i].length > 0 then
-                    message.append("\n  to build for {BUILD_TARGETS.name(targets[i])}: {reasons[i]}")
+                    message.append("\n  {BUILD_TARGETS.name(targets[i])}: {reasons[i]}")
                 fi
             od
 

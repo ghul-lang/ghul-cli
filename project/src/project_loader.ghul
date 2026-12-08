@@ -144,14 +144,14 @@ namespace Ghul.Project is
                     fi
                 od
 
-                return (target = BuildTarget.WASM, problem = "the manifest does not list the target {name}; it lists {listed}")
+                return (target = BuildTarget.WASM, problem = "target {name} not in manifest; listed: {listed}")
             fi
 
             if targets.count == 1 then
                 return (target = targets[0], problem = null)
             fi
 
-            return (target = BuildTarget.WASM, problem = "the manifest lists more than one target; name one with --target: {listed}")
+            return (target = BuildTarget.WASM, problem = "--target required; listed: {listed}")
         si
 
         /// Why the manifest is not something to build, or null for a program or
@@ -161,11 +161,11 @@ namespace Ghul.Project is
         /// - directory: the directory holding it
         not_a_project(manifest: MANIFEST, directory: string) -> string? static is
             if manifest.kind == ManifestKind.WORKSPACE then
-                return "{directory} is a workspace, which owns no sources; build one of its members"
+                return "{directory}: workspace has no sources"
             fi
 
             if manifest.kind == ManifestKind.COLLECTION then
-                return "{directory} is a collection of independent projects, which owns no sources; build one of them"
+                return "{directory}: collection has no sources"
             fi
 
             return null

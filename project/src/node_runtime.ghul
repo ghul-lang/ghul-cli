@@ -10,7 +10,7 @@ namespace Ghul.Project is
 
         /// The releases that run a wasm build, as the messages naming them
         /// read.
-        MINIMUM: string static => "22.19 or later on the 22 line, 24.15 or later on the 24 line, or 25 or later"
+        MINIMUM: string static => "22.19+, 24.15+ or 25+"
 
         /// Why the Node.js on PATH cannot run a wasm build, succeeding
         /// where it can: `no Node.js` where there is none, or the version
@@ -29,12 +29,12 @@ namespace Ghul.Project is
             return OK(unit())
         si
 
-        /// Why a wasm build cannot be run here, as a sentence on its own:
-        /// what `problem` says, with no Node.js at all said in full.
+        /// Why a wasm build cannot be run here: what `problem` says, with no
+        /// Node.js at all reported as node not found.
         run_problem() -> Result[unit, string] static is
             if let (problem): Result.ERROR = problem() then
                 if problem =~ "no Node.js" then
-                    return ERROR("node was not found; running the wasm target needs Node.js {MINIMUM}")
+                    return ERROR("node not found")
                 fi
 
                 return ERROR(problem)
@@ -56,14 +56,14 @@ namespace Ghul.Project is
             let minor mut = 0
 
             if parts.count < 2 \/ !int.try_parse(parts[0], major ref) \/ !int.try_parse(parts[1], minor ref) then
-                return "node --version answered '{text}', which is not a version"
+                return "node --version: unrecognised output: {text}"
             fi
 
             if is_supported(major, minor) then
                 return null
             fi
 
-            return "Node.js {text} cannot run the wasm target, which needs Node.js {MINIMUM}"
+            return "node {text}: unsupported version; need {MINIMUM}"
         si
 
         /// Whether Node.js `major`.`minor` runs a wasm build.

@@ -16,7 +16,7 @@ namespace Ghul.Cli.Tests is
     // real machine's words; for the others, an empty reason, which the
     // message leaves out.
     _reason(target: BuildTarget) -> string =>
-        if target == BuildTarget.LLVM then "couldn't fetch ghul-llvm (the download timed out)" else "" fi
+        if target == BuildTarget.LLVM then "cannot fetch ghul-llvm: timed out" else "" fi
 
     // A machine that can build exactly the targets it is given.
     class _MACHINE(_can: ARRAY[BuildTarget]): TargetAvailability is
@@ -116,7 +116,7 @@ namespace Ghul.Cli.Tests is
         a_named_dotnet_target_is_taken_where_the_manifest_lists_it() is
             let refused = TARGET_CHOICE.choose(_all, "dotnet", _MACHINE([BuildTarget.WASM]))
 
-            assert refused.problem =~ "the manifest does not list the target dotnet; it lists wasm, llvm" else refused.problem ?? "null"
+            assert refused.problem =~ "target dotnet not in manifest; listed: wasm, llvm" else refused.problem ?? "null"
 
             let chosen = TARGET_CHOICE.choose(LIST[BuildTarget]([BuildTarget.LLVM, BuildTarget.DOTNET]), "dotnet", _MACHINE([BuildTarget.WASM]))
 
@@ -127,7 +127,7 @@ namespace Ghul.Cli.Tests is
         a_named_target_the_manifest_does_not_list_is_a_problem() is
             let listed = LIST[BuildTarget]([BuildTarget.WASM])
 
-            assert (TARGET_CHOICE.choose(listed, "llvm", _MACHINE([BuildTarget.LLVM])).problem ?? "").contains("does not list the target llvm")
+            assert (TARGET_CHOICE.choose(listed, "llvm", _MACHINE([BuildTarget.LLVM])).problem ?? "").contains("target llvm not in manifest")
         si
 
         @Test()
@@ -147,7 +147,7 @@ namespace Ghul.Cli.Tests is
             let chosen = TARGET_CHOICE.choose(listed, null, _MACHINE([]))
 
             assert !chosen.target?
-            assert chosen.problem =~ "this machine can't build llvm or wasm, which this project builds for\n  to build for llvm: couldn't fetch ghul-llvm (the download timed out)" else chosen.problem ?? "null"
+            assert chosen.problem =~ "cannot build project for llvm or wasm\n  llvm: cannot fetch ghul-llvm: timed out" else chosen.problem ?? "null"
         si
 
         @Test()
@@ -155,7 +155,7 @@ namespace Ghul.Cli.Tests is
             let listed = LIST[BuildTarget]([BuildTarget.WASM, BuildTarget.DOTNET, BuildTarget.LLVM])
             let chosen = TARGET_CHOICE.choose(listed, null, _MACHINE([]))
 
-            assert chosen.problem =~ "this machine can't build wasm, dotnet or llvm, which this project builds for\n  to build for llvm: couldn't fetch ghul-llvm (the download timed out)" else chosen.problem ?? "null"
+            assert chosen.problem =~ "cannot build project for wasm, dotnet or llvm\n  llvm: cannot fetch ghul-llvm: timed out" else chosen.problem ?? "null"
         si
 
         @Test()
@@ -178,7 +178,7 @@ namespace Ghul.Cli.Tests is
             let chosen = TARGET_CHOICE.for_script(null, true, _MACHINE([BuildTarget.WASM]))
 
             assert chosen.target =~ BuildTarget.WASM else chosen.problem ?? "null"
-            assert chosen.reason =~ "couldn't fetch ghul-llvm (the download timed out), so building for wasm" else chosen.reason ?? "null"
+            assert chosen.reason =~ "cannot fetch ghul-llvm: timed out; building for wasm" else chosen.reason ?? "null"
         si
 
         @Test()
@@ -194,7 +194,7 @@ namespace Ghul.Cli.Tests is
             let unknown = TARGET_CHOICE.for_script("jvm", false, _MACHINE([BuildTarget.WASM]))
 
             assert !unknown.target?
-            assert unknown.problem =~ "GHUL_TARGET is 'jvm', which is not a target ghul builds: wasm, llvm, dotnet" else unknown.problem ?? "null"
+            assert unknown.problem =~ "GHUL_TARGET: unknown target: jvm" else unknown.problem ?? "null"
 
             let dotnet = TARGET_CHOICE.for_script("dotnet", false, _MACHINE([BuildTarget.WASM]))
 
@@ -202,11 +202,11 @@ namespace Ghul.Cli.Tests is
 
             let nothing = TARGET_CHOICE.for_script(null, false, _MACHINE([]))
 
-            assert nothing.problem =~ "this machine can't build this script for wasm" else nothing.problem ?? "null"
+            assert nothing.problem =~ "cannot build script for wasm" else nothing.problem ?? "null"
 
             let neither = TARGET_CHOICE.for_script(null, true, _MACHINE([]))
 
-            assert neither.problem =~ "this machine can't build this script for llvm or wasm\n  to build for llvm: couldn't fetch ghul-llvm (the download timed out)" else neither.problem ?? "null"
+            assert neither.problem =~ "cannot build script for llvm or wasm\n  llvm: cannot fetch ghul-llvm: timed out" else neither.problem ?? "null"
         si
     si
 si

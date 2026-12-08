@@ -130,14 +130,14 @@ namespace Ghul.Cli.Tests is
         inherit_false__takes_nothing_from_the_collection() is
             let messages = _messages(_project("{{ \"inherit\": false }}"))
 
-            assert messages.contains("name: a name is required");
+            assert messages.contains("name: missing");
         si
 
         @Test()
         inherit_that_is_not_a_boolean__is_a_problem() is
             let messages = _messages(_project("{{ \"inherit\": \"no\" }}"))
 
-            assert messages.contains("inherit: the value is not a boolean");
+            assert messages.contains("inherit: not a boolean");
         si
 
         @Test()
@@ -246,7 +246,7 @@ namespace Ghul.Cli.Tests is
 
             _write(app, "{{}}")
 
-            assert _messages(app).contains("the folder name 'Not_A_Name' is not a valid name");
+            assert _messages(app).contains("directory name Not_A_Name");
         si
 
         @Test()
@@ -257,7 +257,7 @@ namespace Ghul.Cli.Tests is
 
             _write(app, "{{ \"targets\": [\"wasm\"] }}")
 
-            assert _messages(app).contains("{collection}: defaults.name: a project writes this for itself");
+            assert _messages(app).contains("{collection}: defaults.name: not allowed in collection defaults");
         si
 
         @Test()

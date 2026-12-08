@@ -62,19 +62,19 @@ namespace Ghul.Cli is
         /// - executable: the running executable's path
         install_root(executable: string?) -> Result[string, string] static is
             if !executable? \/ executable.length == 0 then
-                return ERROR("the running executable could not be found")
+                return ERROR("cannot locate running executable")
             fi
 
             let resolved = _resolve_link(executable)
             let root = Path.get_directory_name(resolved)
 
             if !root? \/ Path.get_file_name(resolved) !~ EXECUTABLE then
-                return ERROR("{resolved} was not installed by an install script")
+                return ERROR("{resolved}: not installed by install script")
             fi
 
             for entry in Directory.get_file_system_entries(root) do
                 if !_installed_file(Path.get_file_name(entry)!) then
-                    return ERROR("{root} holds more than the ghul executable, so it was not installed by an install script")
+                    return ERROR("{root}: not installed by install script")
                 fi
             od
 
@@ -163,7 +163,7 @@ namespace Ghul.Cli is
                 return OK(tag)
             fi
 
-            return ERROR("{url} didn't name a release")
+            return ERROR("{url}: no release tag")
         si
 
         /// The name a release publishes the archive for `rid` under: a .zip
@@ -203,7 +203,7 @@ namespace Ghul.Cli is
             fi
 
             if !matches_checksum(script!, Text.Encoding.utf8.get_string(checksum!)) then
-                return ERROR("{url} does not match its published sha256")
+                return ERROR("{url}: sha256 mismatch")
             fi
 
             return OK(script!)
@@ -219,7 +219,7 @@ namespace Ghul.Cli is
                 let path = IO.Uri(url).local_path
 
                 if !File.exists(path) then
-                    return ERROR("{url} does not exist")
+                    return ERROR("{url}: not found")
                 fi
 
                 return OK(File.read_all_bytes(path))
@@ -234,12 +234,12 @@ namespace Ghul.Cli is
                 let answer = Ghul.Project.TRANSFER.get(client, url)
 
                 if !answer.is_success then
-                    return ERROR("{url} answered HTTP {answer.status}")
+                    return ERROR("{url}: HTTP {answer.status}")
                 fi
 
                 return OK(answer.body!)
             catch e: Ghul.Exception
-                return ERROR("{url} could not be read ({e.get_type().name})")
+                return ERROR("{url}: {e.get_type().name}")
             finally
                 client.dispose()
             yrt

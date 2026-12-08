@@ -54,7 +54,7 @@ namespace Ghul.Repl.Host is
             let process = System.Diagnostics.Process.start(start_info)
 
             if !process? then
-                throw Ghul.Exception("the compile server did not start")
+                throw Ghul.Exception("compile server failed to start")
             fi
 
             _process = process
@@ -153,7 +153,7 @@ namespace Ghul.Repl.Host is
             if _is_unannounced then
                 _is_unannounced = false
 
-                _say("ghul: the compile server did not start; starting the compiler for each cell instead")
+                _say("ghul: compile server failed to start; compiling per cell")
             fi
 
             System.Threading.Monitor.enter(_exchange_lock)
@@ -216,7 +216,7 @@ namespace Ghul.Repl.Host is
                 let first = server.await_ready(READY_TIMEOUT_MS)
 
                 if !first? \/ !_says_ready(first) then
-                    return _give_up(server, "the compile server did not start")
+                    return _give_up(server, "compile server failed to start")
                 fi
 
                 _is_ready = true
@@ -227,13 +227,13 @@ namespace Ghul.Repl.Host is
             let answer = server.exchange(_request_line(request), REPLY_TIMEOUT_MS)
 
             if !answer? then
-                return _give_up(server, "the compile server stopped answering")
+                return _give_up(server, "compile server not responding")
             fi
 
             let reply = COMPILE_SERVER_REPLY.parse(answer, "{request.name}.ghul")
 
             if !reply? then
-                return _give_up(server, "the compile server sent something that is not a reply")
+                return _give_up(server, "compile server: malformed reply")
             fi
 
             case reply.status
@@ -248,7 +248,7 @@ namespace Ghul.Repl.Host is
                     return COMPILE_RESULT(null, reply.diagnostics)
                 fi
 
-                return _give_up(server, "the compile server refused a request: {reply.message ?? "no reason given"}")
+                return _give_up(server, "compile server: request refused: {reply.message ?? "no reason"}")
             esac
         si
 
@@ -285,7 +285,7 @@ namespace Ghul.Repl.Host is
                 fi
 
                 if !_says_ready(first) then
-                    _give_up(server, "the compile server did not start")
+                    _give_up(server, "compile server failed to start")
 
                     return null
                 fi
@@ -296,7 +296,7 @@ namespace Ghul.Repl.Host is
             let answer = server.exchange(_check_line(text), REPLY_TIMEOUT_MS)
 
             if !answer? then
-                _give_up(server, "the compile server stopped answering")
+                _give_up(server, "compile server not responding")
 
                 return null
             fi
@@ -304,7 +304,7 @@ namespace Ghul.Repl.Host is
             let reply = COMPILE_SERVER_REPLY.parse(answer, "check.ghul")
 
             if !reply? then
-                _give_up(server, "the compile server sent something that is not a reply")
+                _give_up(server, "compile server: malformed reply")
 
                 return null
             fi
@@ -343,7 +343,7 @@ namespace Ghul.Repl.Host is
                 m => Ghul.Repl.cell_label_for(int.parse(m.groups[1].value)))
 
             if !_is_closing then
-                _say("ghul: {labelled}; starting the compiler for each cell instead")
+                _say("ghul: {labelled}; compiling per cell")
             fi
 
             server.close()

@@ -32,26 +32,13 @@ usage() {
     cat <<EOF
 usage: install.sh [--version <tag>] [--dir <path>] [--node | --no-node] [--dry-run] [--help]
 
-  --version <tag>   the ghul-cli release to install, 'latest' by default;
-                    where the latest has no archive for this platform, the
-                    newest release that has one
-  --dir <path>      where to install it, ${DEFAULT_ROOT} by default
-  --node            fetch Node.js now, unless a usable one is found
+  --version <tag>   release to install (default: latest built for this platform)
+  --dir <path>      install directory (default: ${DEFAULT_ROOT})
+  --node            fetch Node.js 24 unless node 22.19+, 24.15+ or 25+ is found
+                    (default on macOS)
   --no-node         do not fetch Node.js
-  --dry-run         report what would happen and install nothing
+  --dry-run         show what would be done
   --help            this text
-
-ghul runs wasm programs with Node.js 22.19 or later on the 22 line, 24.15 or
-later on the 24 line, or 25 or later, and fetches one the first time a wasm
-run needs it. On macOS, where wasm is the default target, the script fetches
-the newest Node.js 24 into ~/.local/share/ghul/node (or XDG_DATA_HOME) unless
-a node on PATH will do or --no-node is given; on Linux only --node does.
-
-The tool goes to ~/.local/opt/ghul and is linked from ~/.local/bin/ghul; where
-that directory is not on PATH, the script prints the line to add. It ships no
-compiler: the first build fetches one into the ghul-cli cache
-(~/.cache/ghul-cli, or XDG_CACHE_HOME where that is set), where 'ghul cache
-clear' clears it, and 'ghul update' keeps it current.
 EOF
 }
 
@@ -116,7 +103,7 @@ want_node=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --version)
-            [ $# -ge 2 ] || fail "--version needs a release tag"
+            [ $# -ge 2 ] || fail "--version: missing value"
             version="$2"
             shift 2
             ;;
@@ -125,7 +112,7 @@ while [ $# -gt 0 ]; do
             shift
             ;;
         --dir)
-            [ $# -ge 2 ] || fail "--dir needs a path"
+            [ $# -ge 2 ] || fail "--dir: missing value"
             root="$2"
             shift 2
             ;;
@@ -168,13 +155,13 @@ machine="$(uname -m)"
 case "${os}" in
     Linux) os_name="linux" ;;
     Darwin) os_name="osx" ;;
-    *) fail "ghul-cli is not built for ${os}; install the .NET SDK and run 'dotnet tool install -g ghul.cli' instead" ;;
+    *) fail "unsupported platform: ${os}; use dotnet tool install -g ghul.cli" ;;
 esac
 
 case "${machine}" in
     x86_64 | amd64) arch_name="x64" ;;
     aarch64 | arm64) arch_name="arm64" ;;
-    *) fail "ghul-cli is not built for ${machine} on ${os_name}" ;;
+    *) fail "unsupported platform: ${os_name}-${machine}" ;;
 esac
 
 rid="${os_name}-${arch_name}"
@@ -185,7 +172,7 @@ rid="${os_name}-${arch_name}"
 # on macOS.
 case "${rid}" in
     linux-x64 | linux-arm64 | osx-arm64) ;;
-    *) fail "ghul-cli is not built for ${rid}; install the .NET SDK and run 'dotnet tool install -g ghul.cli' instead" ;;
+    *) fail "unsupported platform: ${rid}; use dotnet tool install -g ghul.cli" ;;
 esac
 
 # On Linux ghul builds native programs and a wasm run fetches Node.js when it
@@ -210,7 +197,7 @@ elif command -v wget >/dev/null 2>&1; then
     fetch_to_stdout() { wget -qO- "$1"; }
     final_url() { wget -q --spider -S "$1" 2>&1 | sed -n 's/^ *[Ll]ocation: *//p' | tail -n 1; }
 else
-    fail "ghul-cli needs curl or wget to download; install one of them"
+    fail "curl or wget required"
 fi
 
 # sha256sum on Linux, shasum on macOS, which has no sha256sum.
@@ -219,7 +206,7 @@ if command -v sha256sum >/dev/null 2>&1; then
 elif command -v shasum >/dev/null 2>&1; then
     checksum_of() { shasum -a 256 "$1" | cut -d' ' -f1; }
 else
-    fail "checking the download needs sha256sum or shasum; install one of them"
+    fail "sha256sum or shasum required"
 fi
 
 # --- which release -----------------------------------------------------------
@@ -257,17 +244,17 @@ if [ "${version}" = "latest" ]; then
     fi
 
     if [ -z "${version}" ]; then
-        fail "the latest release of ${REPOSITORY} could not be read"
+        fail "cannot determine latest release of ${REPOSITORY}"
     fi
 
     # A release can come without the arm64 archive, where its arm64 build did
     # not succeed; the newest release that has one is installed instead.
     if ! fetch "${downloads}/${version}/ghul-cli-${rid}.tar.gz.sha256" /dev/null 2>/dev/null; then
-        index="$(fetch_to_stdout "${releases_index}")" || fail "the releases of ${REPOSITORY} could not be read"
+        index="$(fetch_to_stdout "${releases_index}")" || fail "cannot read ${releases_index}"
         found=$(printf '%s' "${index}" | grep -o "\"browser_download_url\": *\"[^\"]*/ghul-cli-${rid}.tar.gz\"" | head -n 1 | sed 's|.*"\([^"]*\)"$|\1|')
 
         if [ -z "${found}" ]; then
-            fail "the recent releases of ${REPOSITORY} don't include ghul-cli-${rid}.tar.gz"
+            fail "no recent release has ghul-cli-${rid}.tar.gz"
         fi
 
         version=$(printf '%s' "${found}" | sed 's|.*/download/\([^/]*\)/[^/]*$|\1|')
@@ -338,13 +325,12 @@ fi
 bin_dir="${HOME}/.local/bin"
 
 if [ "${dry_run}" = "true" ]; then
-    say "dry run: would install ghul-cli ${version#v} in ${root}, linked from ${bin_dir}/ghul"
-    say "  from ${base}/${archive}"
+    say "fetch ${base}/${archive}"
+    say "install ghul-cli ${version#v} to ${root}"
+    say "link ${bin_dir}/ghul"
 
     if [ -z "${node_found}" ] && [ "${want_node}" = "true" ]; then
-        say "would fetch Node.js 24 from ${node_base} into ${node_root}"
-    else
-        say "would not fetch Node.js"
+        say "fetch Node.js 24 from ${node_base} to ${node_root}"
     fi
 
     exit 0
@@ -352,7 +338,7 @@ fi
 
 # --- fetch and check ---------------------------------------------------------
 
-work="$(mktemp -d 2>/dev/null || mktemp -d -t ghul-cli)" || fail "a temporary directory could not be made"
+work="$(mktemp -d 2>/dev/null || mktemp -d -t ghul-cli)" || fail "cannot create temporary directory"
 
 # Anything already downloaded into the work directory goes away with it, so an
 # interrupted run leaves nothing of itself behind.
@@ -362,28 +348,28 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-fetch "${base}/${archive}" "${work}/${archive}" || fail "the download failed; is ${version} a release of ${REPOSITORY}?"
+fetch "${base}/${archive}" "${work}/${archive}" || fail "cannot fetch ${base}/${archive}"
 
 if fetch "${base}/${archive}.sha256" "${work}/${archive}.sha256" 2>/dev/null; then
     expected="$(cut -d' ' -f1 < "${work}/${archive}.sha256")"
     actual="$(checksum_of "${work}/${archive}")"
 
     if [ "${expected}" != "${actual}" ]; then
-        fail "the download is corrupt: expected sha256 ${expected}, got ${actual}"
+        fail "${archive}: sha256 mismatch: expected ${expected}, got ${actual}"
     fi
 else
     spin_stop
-    say "ghul: ghul-cli ${version#v} doesn't have a published sha256, so it wasn't checked"
+    say "ghul: warning: ${archive}: no published sha256; not verified"
     spin_start "installing ghul-cli"
 fi
 
 # --- unpack ------------------------------------------------------------------
 
 mkdir -p "${work}/unpack"
-tar -xzf "${work}/${archive}" -C "${work}/unpack" || fail "the archive could not be unpacked"
+tar -xzf "${work}/${archive}" -C "${work}/unpack" || fail "cannot unpack ${archive}"
 
 if [ ! -x "${work}/unpack/ghul" ]; then
-    fail "the archive doesn't have a ghul executable at its root"
+    fail "${archive}: no ghul executable"
 fi
 
 # --- install -----------------------------------------------------------------
@@ -394,12 +380,12 @@ staged="${root}.new.$$"
 
 rm -rf "${staged}"
 mkdir -p "$(dirname "${root}")/$(basename "${staged}")"
-mv "${work}/unpack/ghul" "${staged}/ghul" || fail "the tool could not be staged"
+mv "${work}/unpack/ghul" "${staged}/ghul" || fail "cannot stage ${staged}"
 
 previous=""
 if [ -d "${root}" ]; then
     previous="${root}.old.$$"
-    mv "${root}" "${previous}" || fail "the installed tool could not be moved aside"
+    mv "${root}" "${previous}" || fail "cannot move ${root} aside"
 fi
 
 if ! mv "${staged}" "${root}"; then
@@ -408,7 +394,7 @@ if ! mv "${staged}" "${root}"; then
         mv "${previous}" "${root}" || true
     fi
 
-    fail "the tool could not be installed into ${root}"
+    fail "cannot install to ${root}"
 fi
 
 rm -rf "${previous}"
@@ -421,7 +407,7 @@ if [ -z "${node_found}" ] && [ "${want_node}" = "true" ]; then
     spin_start "installing Node.js"
 
     node_sums="$(fetch_to_stdout "${node_base}/latest-v24.x/SHASUMS256.txt")" \
-        || fail "the Node.js release list could not be read from ${node_base}"
+        || fail "cannot read ${node_base}/latest-v24.x/SHASUMS256.txt"
 
     # xz is half the size of gzip, where there is an xz to unpack it with.
     if command -v xz >/dev/null 2>&1; then
@@ -434,7 +420,7 @@ if [ -z "${node_found}" ] && [ "${want_node}" = "true" ]; then
 
     node_line="$(printf '%s\n' "${node_sums}" | grep " node-v[0-9.]*-${node_platform}\.${node_ext}\$" | head -n 1 || true)"
 
-    [ -n "${node_line}" ] || fail "nodejs.org doesn't have a Node.js 24 release for ${node_platform}"
+    [ -n "${node_line}" ] || fail "no Node.js 24 release for ${node_platform}"
 
     node_sum="${node_line%% *}"
     node_file="${node_line##* }"
@@ -442,10 +428,10 @@ if [ -z "${node_found}" ] && [ "${want_node}" = "true" ]; then
     node_version="${node_version%%-*}"
 
     fetch "${node_base}/latest-v24.x/${node_file}" "${work}/${node_file}" \
-        || fail "${node_file} could not be downloaded"
+        || fail "cannot fetch ${node_file}"
 
     if [ "$(checksum_of "${work}/${node_file}")" != "${node_sum}" ]; then
-        fail "${node_file} is corrupt: it does not match the release's SHASUMS256.txt"
+        fail "${node_file}: sha256 mismatch"
     fi
 
     # Unpacked beside its final place and moved in, as the tool is, so a
@@ -456,12 +442,12 @@ if [ -z "${node_found}" ] && [ "${want_node}" = "true" ]; then
     mkdir -p "${node_staged}"
 
     tar ${node_unpack} "${work}/${node_file}" -C "${node_staged}" --strip-components=1 \
-        || fail "${node_file} could not be unpacked"
+        || fail "cannot unpack ${node_file}"
 
-    [ -x "${node_staged}/bin/node" ] || fail "${node_file} doesn't contain bin/node"
+    [ -x "${node_staged}/bin/node" ] || fail "${node_file}: bin/node missing"
 
     rm -rf "${node_root:?}/${node_version}"
-    mv "${node_staged}" "${node_root}/${node_version}" || fail "Node.js could not be installed into ${node_root}"
+    mv "${node_staged}" "${node_root}/${node_version}" || fail "cannot install Node.js to ${node_root}"
 
     step_done "Node.js ${node_version} installed"
 fi
@@ -478,12 +464,7 @@ else
     case ":${PATH}:" in
         *":${bin_dir}:"*) ;;
         *)
-            say ""
-            say "${bin_dir} is not on your PATH; add this to your shell profile:"
-            say "    export PATH=\"${bin_dir}:\${PATH}\""
+            say "ghul: warning: ${bin_dir} not in PATH"
             ;;
     esac
 fi
-
-say ""
-say "start with: ghul new hello && cd hello && ghul run"

@@ -101,7 +101,7 @@ namespace Ghul.Project is
             od
 
             if total > 0L /\ got != total then
-                throw IO.IOException("the answer ended after {got} of its {total} bytes")
+                throw IO.IOException("truncated response: {got} of {total} bytes")
             fi
 
             return memory.to_array()

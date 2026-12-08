@@ -61,12 +61,12 @@ namespace Ghul.Jupyter is
 
                 if let pid = parent then
                     if !_is_alive(pid) then
-                        _stop("the front end ({pid}) it was started by has gone")
+                        _stop("parent {pid} exited")
 
                         return
                     fi
                 elif !started_orphaned /\ _was_reparented() then
-                    _stop("whatever started it has gone")
+                    _stop("parent exited")
 
                     return
                 fi

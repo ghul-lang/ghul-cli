@@ -66,7 +66,7 @@ namespace Ghul.Cli.Tests is
                 let fetched = toolchain.executable("v1.0.0", TRIPLE)
 
                 assert !fetched?
-                assert (cast Result.ERROR(fetched)).error.contains("does not match its published sha256") else (cast Result.ERROR(fetched)).error
+                assert (cast Result.ERROR(fetched)).error.contains("sha256 mismatch") else (cast Result.ERROR(fetched)).error
                 assert !Directory.exists(Path.combine(scratch, "cache", "v1.0.0", TRIPLE))
             finally
                 Directory.delete(scratch, true)

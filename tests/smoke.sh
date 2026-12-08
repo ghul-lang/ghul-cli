@@ -466,7 +466,7 @@ repl_carry_out="$(dotnet "$cli" repl < "$repl_carry_in" 2>"$scratch/repl-carry.e
 }
 # A cell's diagnostics and notes go to standard error with its output.
 repl_carry_all="$repl_carry_out$(cat "$scratch/repl-carry.err")"
-for expected in "carried 32 8 1 end" "area still takes the earlier POINT"; do
+for expected in "carried 32 8 1 end" "still using previous POINT: area"; do
     if [[ "$repl_carry_all" != *"$expected"* ]]; then
         echo "smoke: expected the repl to show '$expected', got:" >&2
         echo "$repl_carry_out" >&2
@@ -615,7 +615,7 @@ fi
 # The compile server is the default, so every session above went through
 # it; none of them should have had to fall back.
 for err in "$scratch/repl.err" "$scratch/repl-values.err" "$scratch/repl-extend.err" "$scratch/repl-bad.err"; do
-    if grep -q "instead" "$err"; then
+    if grep -q "compiling per cell" "$err"; then
         echo "smoke: a session fell back from the compile server:" >&2
         cat "$err" >&2
         exit 1
@@ -786,7 +786,7 @@ echo "smoke: 'ghul add' takes a ghul-lang library by name, and asks for the URL 
         echo "smoke: 'ghul add' took a name it does not know without a URL" >&2
         exit 1
     fi
-    grep -q "give the git URL of unknown-lib" "$scratch/add.out" || { cat "$scratch/add.out" >&2; exit 1; }
+    grep -q "unknown-lib: unknown library" "$scratch/add.out" || { cat "$scratch/add.out" >&2; exit 1; }
 )
 
 echo "smoke: all checks passed" >&2

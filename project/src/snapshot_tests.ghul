@@ -122,11 +122,11 @@ namespace Ghul.Project is
         /// - directory: the case's directory
         unsupported(directory: string) -> string? static is
             if File.exists(Path.join([directory, "run.session"])) then
-                return "run.session is not supported by ghul test; ghul-test runs it"
+                return "run.session requires ghul-test"
             fi
 
             if File.exists(Path.join([directory, "run.check"])) then
-                return "run.check is not supported by ghul test; ghul-test runs it"
+                return "run.check requires ghul-test"
             fi
 
             return null
@@ -202,11 +202,11 @@ namespace Ghul.Project is
                 return "line {i + 1}: expected {_shown(wanted)}, got {_shown(got)}"
             od
 
-            return "the output differs only in its line endings"
+            return "output differs in line endings only"
         si
 
         _shown(line: string?) -> string static =>
-            if let text = line then Ghul.inspect([text]).substring(1, Ghul.inspect([text]).length - 2) else "the end of the output" fi
+            if let text = line then Ghul.inspect([text]).substring(1, Ghul.inspect([text]).length - 2) else "end of output" fi
     si
 
     /// What one run of the program for a case did.
@@ -250,12 +250,10 @@ namespace Ghul.Project is
 
             if cases.count == 0 then
                 if !capture then
-                    let example = Path.join([snapshots, SNAPSHOT_CASES.DEFAULT, "run.expected"]).replace('\\', '/')
-
                     if !Directory.exists(root) then
-                        say("the snapshots directory {snapshots} doesn't exist; create {example}, or run ghul test --capture to write it from the program's current output")
+                        say("{snapshots}: not found")
                     else
-                        say("{snapshots} doesn't have any cases; add a directory holding a run.expected, such as {example}, or run ghul test --capture to write it from the program's current output")
+                        say("{snapshots}: no test cases")
                     fi
 
                     return 2
@@ -292,7 +290,7 @@ namespace Ghul.Project is
                 let outcome = _run_case(snapshot, command.file_name, command.arguments, project.directory)
 
                 if !outcome? then
-                    say("{command.file_name} could not be started")
+                    say("cannot start {command.file_name}")
                     return 2
                 fi
 
@@ -323,7 +321,7 @@ namespace Ghul.Project is
                 fi
 
                 if Directory.get_files(snapshot.directory, "*.png.expected").count > 0 then
-                    IO.Std.write_line("# {snapshot.name}: its .png.expected images are not compared by ghul test")
+                    IO.Std.write_line("# {snapshot.name}: .png.expected not compared")
                 fi
             od
 
@@ -342,7 +340,7 @@ namespace Ghul.Project is
             let problems = LIST[string]()
 
             if outcome.timed_out then
-                problems.add("the program was stopped after {TIMEOUT_MILLISECONDS / 1000} seconds")
+                problems.add("timed out after {TIMEOUT_MILLISECONDS / 1000} seconds")
                 return problems
             fi
 

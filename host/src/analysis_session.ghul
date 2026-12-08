@@ -65,7 +65,7 @@ namespace Ghul.Repl.Host is
             let process = System.Diagnostics.Process.start(start_info)
 
             if !process? then
-                throw Ghul.Exception("the analyser did not start")
+                throw Ghul.Exception("analyser failed to start")
             fi
 
             _process = process
@@ -313,7 +313,7 @@ namespace Ghul.Repl.Host is
             let reply = connection.exchange(line, kind, REPLY_TIMEOUT_MS)
 
             if !reply? then
-                _give_up("the analyser stopped answering")
+                _give_up("analyser not responding")
             fi
 
             return reply
@@ -328,7 +328,7 @@ namespace Ghul.Repl.Host is
                 let started = _start()
 
                 if !started? then
-                    _give_up("the analyser did not start")
+                    _give_up("analyser failed to start")
 
                     return null
                 fi
@@ -338,13 +338,13 @@ namespace Ghul.Repl.Host is
                 let capabilities = started.capabilities(STARTUP_TIMEOUT_MS)
 
                 if !capabilities? then
-                    _give_up("the analyser did not start")
+                    _give_up("analyser failed to start")
 
                     return null
                 fi
 
                 if !companions? /\ !(capabilities |> Ghul.Pipes.any(c => c =~ "add-references")) then
-                    _give_up("the installed compiler cannot show a session's earlier cells to its analyser")
+                    _give_up("installed ghul.compiler cannot analyse earlier cells")
 
                     return null
                 fi
@@ -360,7 +360,7 @@ namespace Ghul.Repl.Host is
                 _pending.clear()
 
                 if let message = ANALYSER_FRAMES.text_of(reply, "message") then
-                    _give_up("the analyser could not take an earlier cell: {message}")
+                    _give_up("analyser rejected earlier cell: {message}")
 
                     return null
                 fi
@@ -371,7 +371,7 @@ namespace Ghul.Repl.Host is
 
         _give_up(reason: string) is
             if !_is_unavailable then
-                _say("ghul: {reason}; completion and hover are off for this session")
+                _say("ghul: {reason}; completion and hover disabled")
             fi
 
             _is_unavailable = true

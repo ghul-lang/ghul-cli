@@ -35,7 +35,7 @@ namespace Ghul.Project is
 
                 if argument =~ "--target" then
                     if i + 1 >= arguments.count then
-                        return PROJECT_COMMAND_LINE(null, false, null, null, overrides, program, "--target needs a target name")
+                        return PROJECT_COMMAND_LINE(null, false, null, null, overrides, program, "--target: missing value")
                     fi
 
                     target = arguments[i + 1]
@@ -47,7 +47,7 @@ namespace Ghul.Project is
                     let level = if i + 1 < arguments.count then arguments[i + 1] else "" fi
 
                     if level !~ "0" /\ level !~ "1" /\ level !~ "2" /\ level !~ "3" then
-                        return PROJECT_COMMAND_LINE(null, false, null, null, overrides, program, "--optimise needs a level from 0 to 3")
+                        return PROJECT_COMMAND_LINE(null, false, null, null, overrides, program, "--optimise: must be 0-3")
                     fi
 
                     optimise = int.parse(level)
@@ -56,14 +56,14 @@ namespace Ghul.Project is
                     let listing = if i + 1 < arguments.count then LISTINGS.parse(arguments[i + 1]) else null fi
 
                     if !listing? then
-                        return PROJECT_COMMAND_LINE(null, false, null, null, overrides, program, "--emit needs asm or ll")
+                        return PROJECT_COMMAND_LINE(null, false, null, null, overrides, program, "--emit: must be asm or ll")
                     fi
 
                     emit = listing
                     i = i + 2
                 elif BUILD_OVERRIDES.is_option(argument) then
                     if i + 1 >= arguments.count then
-                        return PROJECT_COMMAND_LINE(null, false, null, null, overrides, program, "{argument} needs a value")
+                        return PROJECT_COMMAND_LINE(null, false, null, null, overrides, program, "{argument}: missing value")
                     fi
 
                     let problem: string? mut = null
@@ -71,7 +71,7 @@ namespace Ghul.Project is
                     if let changed = BUILD_OVERRIDES.with(overrides, argument, arguments[i + 1], problem ref) then
                         overrides = changed
                     else
-                        return PROJECT_COMMAND_LINE(null, false, null, null, overrides, program, problem ?? "{argument} is not valid")
+                        return PROJECT_COMMAND_LINE(null, false, null, null, overrides, program, problem ?? "{argument}: invalid")
                     fi
 
                     i = i + 2

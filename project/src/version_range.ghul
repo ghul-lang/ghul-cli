@@ -48,7 +48,7 @@ namespace Ghul.Project is
             let version: System.Version? mut
 
             if parts.count != 3 \/ !System.Version.try_parse(digits, version ref) \/ !version? then
-                return Result.ERROR("'{text}' is not a version range: write x.y.z, optionally after ^, ~ or >=")
+                return Result.ERROR("invalid version range: {text}")
             fi
 
             return Result.OK(VERSION_RANGE(kind, version))
@@ -133,7 +133,7 @@ namespace Ghul.Project is
                 return null
             fi
 
-            return "{tool} {version} is outside {range} that the project's {PROJECT_TOOLS.key(tool)} names"
+            return "{tool} {version} does not satisfy {PROJECT_TOOLS.key(tool)} {range}"
         si
     si
 si
