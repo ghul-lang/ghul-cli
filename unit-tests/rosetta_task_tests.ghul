@@ -217,7 +217,16 @@ namespace Ghul.Cli.Tests is
 
             assert !text.contains("ghul-raster") else text
             assert text.contains("\"ghul-runtime\": {{ \"version\": \">=3.4.0\" }}") else text
-            assert text.contains("\"targets\": [\"wasm\", \"llvm\"]") else text
+            assert text.contains("\"targets\": [\"llvm\", \"wasm\"]") else text
+        si
+
+        @Test()
+        a_part_lists_llvm_first_where_the_machine_builds_native_executables() is
+            let both = LIST[BuildTarget]([BuildTarget.WASM, BuildTarget.LLVM])
+
+            _same("llvm,wasm", _targets(ROSETTA_TASK.ordered_targets(both, true)))
+            _same("wasm,llvm", _targets(ROSETTA_TASK.ordered_targets(both, false)))
+            _same("wasm", _targets(ROSETTA_TASK.ordered_targets(LIST[BuildTarget]([BuildTarget.WASM]), true)))
         si
 
         @Test()

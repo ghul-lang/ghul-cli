@@ -662,7 +662,7 @@ namespace Ghul.Cli is
                 new_project_libraries()
             fi
 
-        let manifest = Ghul.Project.ROSETTA_TASK.manifest_text(name, part, part.targets, found!.raster_version, floors, libraries, found!.diagnostics)
+        let manifest = Ghul.Project.ROSETTA_TASK.manifest_text(name, part, Ghul.Project.ROSETTA_TASK.ordered_targets(part.targets, LLVM_TOOLCHAIN.triple()?), found!.raster_version, floors, libraries, found!.diagnostics)
         let check = Ghul.Project.MANIFEST_READER.read(manifest, Path.join([directory, Ghul.Project.MANIFEST_LOCATION.FILE_NAME]))
 
         if let problems: Ghul.Project.ReadOutcome.PROBLEMS = check then
@@ -1026,7 +1026,7 @@ namespace Ghul.Cli is
 
         let source = script_bytes(script_ref)
 
-        let chosen = script_target(false)
+        let chosen = script_target()
 
         if !chosen? then
             return 1
@@ -1074,7 +1074,7 @@ namespace Ghul.Cli is
 
         let source = script_bytes(script_ref)
 
-        if let chosen: Ghul.Project.CHOSEN_TARGET = script_target(true) then
+        if let chosen: Ghul.Project.CHOSEN_TARGET = script_target() then
             return run_native_script(source, chosen.target!, chosen.reason, script_args, no_cache)
         fi
 
@@ -1082,9 +1082,8 @@ namespace Ghul.Cli is
     si
 
     // The target a script is built for, as a run or a compile of it chooses
-    // it, or null with the reason reported. `will_run` says whether what is
-    // built is run as well, which a wasm build needs something to run under.
-    script_target(will_run: bool) -> Ghul.Project.CHOSEN_TARGET? is
+    // it, or null with the reason reported.
+    script_target() -> Ghul.Project.CHOSEN_TARGET? is
         let host_problem: string? mut = null
         let global_host = Ghul.Project.GLOBAL_DEFAULTS.read(Ghul.Project.GLOBAL_DEFAULTS.path(), host_problem ref).host_wasm
 
@@ -1097,7 +1096,7 @@ namespace Ghul.Cli is
             Ghul.Project.TARGET_CHOICE.for_script(
                 environment_target(),
                 LLVM_TOOLCHAIN.triple()?,
-                MACHINE_TARGETS(will_run, true, global_host, null))
+                MACHINE_TARGETS(true, global_host, null))
 
         if let problem: string = chosen.problem then
             LOG.say("{problem}")
@@ -1631,7 +1630,7 @@ namespace Ghul.Cli is
         let named = command_line.target ?? environment_target()
 
         let chosen = Ghul.Project.PROJECT_LOADER.choose(
-            Directory.get_current_directory(), named, MACHINE_TARGETS(wants_run, false, global_defaults.host_wasm, Ghul.Project.PROJECT_LOADER.host_wasm(Directory.get_current_directory())))
+            Directory.get_current_directory(), named, MACHINE_TARGETS(false, global_defaults.host_wasm, Ghul.Project.PROJECT_LOADER.host_wasm(Directory.get_current_directory())))
 
         if let problem: string = chosen.problem then
             say(problem)
@@ -2127,13 +2126,16 @@ namespace Ghul.Cli is
                 return 0
             fi
 
-            // The target a build would choose, except that a wasm build
-            // counts as buildable without Node.js: an editor analyses the
-            // project, it does not run it.
+            // The target a build would choose, so an editor analyses the
+            // project as it is built. Global defaults that can't be read are
+            // left out here; the build itself reports them.
             let named = options.target ?? environment_target()
+            let global_problem: string? mut = null
+            let global_host = Ghul.Project.GLOBAL_DEFAULTS.read(Ghul.Project.GLOBAL_DEFAULTS.path(), global_problem ref).host_wasm
 
             let chosen = Ghul.Project.PROJECT_LOADER.choose(
-                Directory.get_current_directory(), named, MACHINE_TARGETS(false, false, null, null))
+                Directory.get_current_directory(), named,
+                MACHINE_TARGETS(false, global_host, Ghul.Project.PROJECT_LOADER.host_wasm(Directory.get_current_directory())))
 
             if let problem: string = chosen.problem then
                 say(problem)

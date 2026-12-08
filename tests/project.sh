@@ -545,6 +545,29 @@ IO.Std.write_line("2 + 3 is {NativeAdder.add(2, 3)}")
 GHUL
     out="$(cd "$consumer" && dotnet "$cli" run 2>/dev/null)" || fail "the llvm program depending on a library with a native object failed to build or run"
     check "$out" "2 + 3 is 5" "llvm program with a library's native object"
+
+    # ghul build chooses the target ghul run would. A node too old to run
+    # wasm stands in for a machine without Node.js: wasm, listed first, is
+    # passed over for llvm, which builds and runs with what is installed.
+    echo "project: ghul build chooses llvm over wasm without a Node.js that runs it, and wasm with one..." >&2
+    both="$scratch/both"
+    mkdir -p "$both/src" "$scratch/old-node"
+    cat > "$both/ghul-project.json" <<'JSON'
+{
+    "name": "both",
+    "targets": ["wasm", "llvm"],
+    "dependencies": { "ghul-runtime": { "version": ">=0.0.0" } }
+}
+JSON
+    echo 'IO.Std.write_line("both")' > "$both/src/main.ghul"
+    printf '#!/bin/sh\necho v10.0.0\n' > "$scratch/old-node/node"
+    chmod +x "$scratch/old-node/node"
+    err="$(cd "$both" && PATH="$scratch/old-node:$PATH" dotnet "$cli" build 2>&1)" || fail "ghul build without a usable Node.js failed: $err"
+    [[ -d "$both/out/llvm" && ! -e "$both/out/wasm" ]] || fail "ghul build without a usable Node.js did not build for llvm alone: $(ls "$both/out")"
+    [[ "$err" != *"building for"* ]] || fail "ghul build reported passing over wasm, which it can build: $err"
+    rm -rf "${both:?}/out"
+    (cd "$both" && dotnet "$cli" build >&2) || fail "ghul build with Node.js failed"
+    [[ -d "$both/out/wasm" && ! -e "$both/out/llvm" ]] || fail "ghul build with Node.js did not build for wasm, the first target listed: $(ls "$both/out")"
 else
     echo "project: skipping the native link tests: they need Linux and a cc on the PATH" >&2
 fi

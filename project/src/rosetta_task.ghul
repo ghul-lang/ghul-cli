@@ -178,7 +178,7 @@ namespace Ghul.Project is
         ///
         /// - name: the project's name
         /// - part: the solution
-        /// - targets: the targets the project builds for
+        /// - targets: the targets the project builds for, written in this order
         /// - raster_version: the ghul.raster release to compile in, or null
         /// - floors: the oldest release of each tool the project is written with, as `>=` ranges
         /// - libraries: the oldest release of ghul-runtime the project is written with, as `ghul new` writes them
@@ -193,11 +193,7 @@ namespace Ghul.Project is
             diagnostics: Collections.List[(option: string, names: Collections.List[string])]
         ) -> string static is
             let raster = raster_release(raster_version, targets)
-            // The first target listed is the one built where the machine can
-            // build it, and a solution is built for wasm unless llvm is asked
-            // for, so wasm comes first.
-            let ordered = (targets |> filter(t => t == BuildTarget.WASM) |> list()) ++ (targets |> filter(t => t != BuildTarget.WASM) |> list())
-            let quoted = string.join(", ", ordered |> map(t => "\"{BUILD_TARGETS.name(t)}\""))
+            let quoted = string.join(", ", targets |> map(t => "\"{BUILD_TARGETS.name(t)}\""))
 
             let tools_text = MANIFEST_TEXT.requirements(floors, targets)
 
@@ -289,6 +285,16 @@ namespace Ghul.Project is
 
         /// The first ghul.raster release that builds for wasm.
         RASTER_FOR_WASM: string static => "0.12.0"
+
+        /// The targets a part's project lists, in the order `ghul new` lists
+        /// them: llvm first where the machine builds native executables, so a
+        /// build is native there, and wasm first elsewhere.
+        ///
+        /// - targets: the targets the part builds for
+        /// - builds_native: whether the machine is one ghul-llvm supports
+        ordered_targets(targets: Collections.List[BuildTarget], builds_native: bool) -> LIST[BuildTarget] static =>
+            LIST[BuildTarget](
+                PROJECT_SCAFFOLD.default_targets(builds_native) |> filter(t => targets |> any(listed => listed == t)))
 
         // The targets a part builds for, the one to run first: native where
         // the index says the part passes there, then WebAssembly.

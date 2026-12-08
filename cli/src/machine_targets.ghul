@@ -12,15 +12,15 @@ namespace Ghul.Cli is
     /// wasmtime host it lacks. `is_ready` says whether a target can be built
     /// and run with what is already installed: llvm wherever it can be built,
     /// since ghul-llvm is part of the toolchain a build fetches, and wasm
-    /// where the build is not to be run or the host the manifest, the
-    /// machine's global defaults or the built-in default chooses is installed.
+    /// where the host the manifest, the machine's global defaults or the
+    /// built-in default chooses is installed. The answer is the same whether
+    /// the command builds, runs or tests, so each chooses the same target.
     ///
-    /// - will_run: whether what is built is to be run as well
     /// - is_script: whether a script is being built rather than a project
     /// - global_host_wasm: the machine's global default wasm host
     /// - manifest_host_wasm: the host the project's manifest names for wasm,
     ///   or null for a script, which has no manifest
-    class MACHINE_TARGETS(_will_run: bool, _is_script: bool, _global_host_wasm: string?, _manifest_host_wasm: string?): Ghul.Project.TargetAvailability is
+    class MACHINE_TARGETS(_is_script: bool, _global_host_wasm: string?, _manifest_host_wasm: string?): Ghul.Project.TargetAvailability is
         why_not(target: BuildTarget) -> Result[unit, string] =>
             case target
             when BuildTarget.LLVM then _why_not_llvm()
@@ -38,7 +38,8 @@ namespace Ghul.Cli is
             when BuildTarget.LLVM then true
             when BuildTarget.DOTNET then true
             when BuildTarget.WASM then
-                !_will_run \/ Ghul.Project.WASM_HOST_SELECTION.chosen_for_wasm(_manifest_host_wasm, _global_host_wasm)
+                Ghul.Project.WASM_HOST_SELECTION.resolve(
+                    Ghul.Project.WASM_HOST_SELECTION.chosen_for_runtime(_manifest_host_wasm, _global_host_wasm))?
             esac
 
         _why_not_llvm() -> Result[unit, string] is
