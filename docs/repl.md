@@ -273,10 +273,7 @@ an older compiler, each one says that it isn't available, and the session
 shows values without their types.
 
 The first time you use one of these commands, or the first time a submission
-ends on a value, the session starts a compiler in analysis mode, which takes
-a second or two. After that, an answer takes tens of milliseconds. Straight
-after a cell it takes a little longer, because the analyzer reads the new
-cell first.
+ends on a value, the session starts a compiler in analysis mode.
 
 In the .NET session, `:ref FILE` makes a .NET assembly available to every
 later cell. `:nuget PACKAGE` does the same for a NuGet package and everything
@@ -293,7 +290,7 @@ some long identifier
 ```
 
 To restore a package, the session runs `dotnet publish` on a small project
-that references it, so the first package takes a few seconds. `:reset` starts
+that references it. `:reset` starts
 a session with no references. The native session doesn't support `:ref` or
 `:nuget` yet, and says so.
 
@@ -325,20 +322,12 @@ without editing. The rules for submitting a cell are the same, with one
 difference: a construct written over several lines submits the cell when it
 closes. A `.` line and a line that ends in `\` work as they do at a terminal.
 
-## speed
-
-In the native session, each cell takes about one to two seconds from Enter
-to its answer.
+## the compiler in the .NET session
 
 The .NET session starts one compiler before the first prompt and keeps it
-running, so the compiler warms up while you type. The first cell takes most
-of a second. After that, a cell takes a few tens of milliseconds from Enter
-to its answer. That time includes the check for whether the line finishes
-the cell.
-
-In the .NET session, `ghul repl --no-server` starts the compiler again for
-each cell, which takes about a second a cell. If the running compiler fails or stops answering,
-the session switches to this mode by itself and says so once.
+running for the whole session. `ghul repl --no-server` starts the compiler
+again for each cell instead. If the running compiler fails or stops
+answering, the session switches to this mode by itself and says so once.
 
 ## how a session is built
 

@@ -91,9 +91,8 @@ dotnet tool install -g ghul.cli
 Once `ghul` is installed this way, it needs the .NET runtime to run. It does
 everything the native executable does, and also:
 
-- runs the REPL on macOS and Windows, and runs each cell in tens of
-  milliseconds rather than a second or two, with `:ref` and `:nuget` for
-  .NET assemblies and packages
+- runs the REPL on macOS and Windows, with `:ref` and `:nuget` for .NET
+  assemblies and packages
 - provides the Jupyter kernel
 
 To update `ghul`, run `dotnet tool update -g ghul.cli`.
@@ -172,8 +171,8 @@ wasm target supports, and is updated as the gaps close.
 ### the REPL
 
 On Linux x64 and arm64, `ghul repl` compiles each cell to native code and
-runs it in a host process that keeps every earlier cell loaded. Each cell
-takes about one to two seconds. The session needs `ghul-llvm`, which `ghul`
+runs it in a host process that keeps every earlier cell loaded. The session
+needs `ghul-llvm`, which `ghul`
 fetches the first time. Ctrl-C stops a running cell and keeps the session
 open, and completion and hover work.
 
