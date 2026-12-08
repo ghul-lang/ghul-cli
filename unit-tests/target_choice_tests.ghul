@@ -12,10 +12,11 @@ namespace Ghul.Cli.Tests is
     use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
     use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
 
-    // Why the test machines can't build `target`: for llvm, what it takes, as
-    // the real machine says it; for the others, nothing more to add.
+    // Why the test machines can't build `target`: for llvm, a reason in the
+    // real machine's words; for the others, an empty reason, which the
+    // message leaves out.
     _reason(target: BuildTarget) -> string =>
-        if target == BuildTarget.LLVM then "ghul-llvm only supports Linux x64 and arm64" else "" fi
+        if target == BuildTarget.LLVM then "couldn't fetch ghul-llvm (the download timed out)" else "" fi
 
     // A machine that can build exactly the targets it is given.
     class _MACHINE(_can: ARRAY[BuildTarget]): TargetAvailability is
@@ -146,7 +147,7 @@ namespace Ghul.Cli.Tests is
             let chosen = TARGET_CHOICE.choose(listed, null, _MACHINE([]))
 
             assert !chosen.target?
-            assert chosen.problem =~ "this machine can't build llvm or wasm, which this project builds for\n  to build for llvm: ghul-llvm only supports Linux x64 and arm64" else chosen.problem ?? "null"
+            assert chosen.problem =~ "this machine can't build llvm or wasm, which this project builds for\n  to build for llvm: couldn't fetch ghul-llvm (the download timed out)" else chosen.problem ?? "null"
         si
 
         @Test()
@@ -154,7 +155,7 @@ namespace Ghul.Cli.Tests is
             let listed = LIST[BuildTarget]([BuildTarget.WASM, BuildTarget.DOTNET, BuildTarget.LLVM])
             let chosen = TARGET_CHOICE.choose(listed, null, _MACHINE([]))
 
-            assert chosen.problem =~ "this machine can't build wasm, dotnet or llvm, which this project builds for\n  to build for llvm: ghul-llvm only supports Linux x64 and arm64" else chosen.problem ?? "null"
+            assert chosen.problem =~ "this machine can't build wasm, dotnet or llvm, which this project builds for\n  to build for llvm: couldn't fetch ghul-llvm (the download timed out)" else chosen.problem ?? "null"
         si
 
         @Test()
@@ -177,7 +178,7 @@ namespace Ghul.Cli.Tests is
             let chosen = TARGET_CHOICE.for_script(null, true, _MACHINE([BuildTarget.WASM]))
 
             assert chosen.target =~ BuildTarget.WASM else chosen.problem ?? "null"
-            assert chosen.reason =~ "building for wasm, since ghul-llvm only supports Linux x64 and arm64" else chosen.reason ?? "null"
+            assert chosen.reason =~ "couldn't fetch ghul-llvm (the download timed out), so building for wasm" else chosen.reason ?? "null"
         si
 
         @Test()
@@ -201,7 +202,11 @@ namespace Ghul.Cli.Tests is
 
             let nothing = TARGET_CHOICE.for_script(null, false, _MACHINE([]))
 
-            assert nothing.problem =~ "this machine can't build wasm, which a script builds for" else nothing.problem ?? "null"
+            assert nothing.problem =~ "this machine can't build this script for wasm" else nothing.problem ?? "null"
+
+            let neither = TARGET_CHOICE.for_script(null, true, _MACHINE([]))
+
+            assert neither.problem =~ "this machine can't build this script for llvm or wasm\n  to build for llvm: couldn't fetch ghul-llvm (the download timed out)" else neither.problem ?? "null"
         si
     si
 si

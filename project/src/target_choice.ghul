@@ -88,15 +88,13 @@ namespace Ghul.Project is
                 fallback = fallback ?? chosen
             od
 
-            return fallback ?? CHOSEN_TARGET(null, null, _cannot_build("this project", listed, unbuildable))
+            return fallback ?? CHOSEN_TARGET(null, null, _cannot_build(false, listed, unbuildable))
         si
 
-        // The first of `order` the machine can build, with why where those
-        // before it could not be; `subject` is what builds for them, named in
-        // the problem,
-        // and `explain` adds to the reason why the first target could not
-        // be built.
-        _first_buildable(order: Collections.List[BuildTarget], availability: TargetAvailability, subject: string, explain: bool) -> CHOSEN_TARGET static is
+        // The first of `order` the machine can build for a script, with why
+        // where those before it could not be; `explain` adds why the first
+        // target could not be built.
+        _first_buildable(order: Collections.List[BuildTarget], availability: TargetAvailability, explain: bool) -> CHOSEN_TARGET static is
             let reasons = LIST[string]()
 
             for target in order do
@@ -109,7 +107,7 @@ namespace Ghul.Project is
                 // because those before it could not be built does.
                 let reason =
                     if reasons.count > 0 /\ explain /\ reasons[0].length > 0 then
-                        "building for {BUILD_TARGETS.name(target)}, since {reasons[0]}"
+                        "{reasons[0]}, so building for {BUILD_TARGETS.name(target)}"
                     elif reasons.count > 0 then
                         "building for {BUILD_TARGETS.name(target)}"
                     else
@@ -119,7 +117,7 @@ namespace Ghul.Project is
                 return CHOSEN_TARGET(target, reason, null)
             od
 
-            return CHOSEN_TARGET(null, null, _cannot_build(subject, order, reasons))
+            return CHOSEN_TARGET(null, null, _cannot_build(true, order, reasons))
         si
 
         /// The target for a script, which has no manifest: the one
@@ -143,16 +141,16 @@ namespace Ghul.Project is
             fi
 
             if !llvm_released then
-                return _first_buildable(LIST[BuildTarget]([BuildTarget.WASM]), availability, "a script", false)
+                return _first_buildable(LIST[BuildTarget]([BuildTarget.WASM]), availability, false)
             fi
 
-            return _first_buildable(LIST[BuildTarget](SCRIPT_ORDER), availability, "a script", true)
+            return _first_buildable(LIST[BuildTarget](SCRIPT_ORDER), availability, true)
         si
 
         // What a build is told where the machine can't build any of `targets`,
-        // which `subject` builds for: one line naming them, then, for each
-        // one whose reason says more than that, what it takes.
-        _cannot_build(subject: string, targets: Collections.List[BuildTarget], reasons: Collections.List[string]) -> string static is
+        // which the project or the script builds for: one line naming them,
+        // then, for each one whose reason says more than that, what it takes.
+        _cannot_build(is_script: bool, targets: Collections.List[BuildTarget], reasons: Collections.List[string]) -> string static is
             let listed = Text.StringBuilder()
 
             for i in 0..targets.count do
@@ -163,7 +161,9 @@ namespace Ghul.Project is
                 listed.append(BUILD_TARGETS.name(targets[i]))
             od
 
-            let message = Text.StringBuilder("this machine can't build {listed}, which {subject} builds for")
+            let message = Text.StringBuilder(
+                if is_script then "this machine can't build this script for {listed}"
+                else "this machine can't build {listed}, which this project builds for" fi)
 
             for i in 0..targets.count do
                 if reasons[i].length > 0 then

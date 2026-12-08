@@ -61,7 +61,7 @@ namespace Ghul.Cli is
             fi
 
             if let (problem): Result.ERROR = toolchain.fetch_problem() then
-                return ERROR("ghul-llvm has to be fetched first, and fetching it failed: {problem}")
+                return ERROR("couldn't fetch ghul-llvm ({problem})")
             fi
 
             return OK(unit())
