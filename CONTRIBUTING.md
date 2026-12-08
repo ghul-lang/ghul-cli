@@ -1,5 +1,7 @@
 # contributing to ghul-cli
 
+To build ghul-cli from source and run its tests:
+
 ```sh
 dotnet tool restore
 dotnet build
