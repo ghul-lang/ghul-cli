@@ -30,20 +30,21 @@ chmod +x greet.ghul
 # hello, world
 ```
 
-Without the `#!` line, name the script:
+If the script doesn't have a `#!` line, pass it to `ghul` by name:
 
 ```sh
 ghul greet.ghul world
 ```
 
-A script that declares no namespace gets the compiler's default imports
-(`use default`), so it can use `write_line`, the pipes and the collections
-with no `use`. This needs `ghul.compiler` 60.2.0 or newer. With an older
-compiler, a script writes its own `use` lines.
+If a script doesn't declare a namespace, the compiler gives it the default
+imports (`use default`). The script can then use `write_line`, the pipes and
+the collections without writing any `use` lines. This needs `ghul.compiler`
+60.2.0 or newer. With an older compiler, you need to write the `use` lines
+yourself.
 
 ## installing
 
-There are two ways to install `ghul`, and which to use depends on whether the
+You can install `ghul` in two ways. Which one to use depends on whether the
 machine has .NET.
 
 ### as a .NET tool
@@ -52,20 +53,22 @@ machine has .NET.
 dotnet tool install -g ghul.cli
 ```
 
-This is the complete tool: scripts, `#!` scripts, projects for both targets,
-the REPL and the Jupyter kernel. `dotnet tool` comes with the .NET 10 SDK;
-once installed, `ghul` runs on the .NET runtime alone.
+This is the complete tool: scripts, `#!` scripts, projects for every target,
+the REPL and the Jupyter kernel. The `dotnet tool` command comes with the
+.NET 10 SDK. Once `ghul` is installed, it needs only the .NET runtime.
 
-The first time it runs, `ghul` downloads its own copy of `ghul.compiler` into
-`~/.cache/ghul-cli/compilers/dotnet` (under `$XDG_CACHE_HOME/ghul-cli` where that
-is set), straight from the NuGet feed. Each way of running the compiler has a
-directory of its own under `compilers`, named as `--compiler-host` names it:
-`dotnet`, `native` and `wasm`, with `llvm` for the compiler built for llvm.
-There is nothing else to set up.
-Several compiler versions can be installed at once; where none is named, the
-highest installed is the one used.
+The first time `ghul` runs, it downloads its own copy of `ghul.compiler`
+from the NuGet feed into `~/.cache/ghul-cli/compilers/dotnet`. If
+`$XDG_CACHE_HOME` is set, the cache is `$XDG_CACHE_HOME/ghul-cli` instead.
+You don't need to set anything else up.
 
-`dotnet tool update -g ghul.cli` updates it.
+`ghul` keeps one directory under `compilers` for each way of running the
+compiler. Each directory has the name `--compiler-host` uses for that way:
+`dotnet`, `native` and `wasm`, plus `llvm` for the compiler built for llvm.
+Several compiler versions can be installed at once. Unless you name a
+version, `ghul` uses the highest one installed.
+
+To update `ghul`, run `dotnet tool update -g ghul.cli`.
 
 ### without .NET
 
@@ -81,73 +84,98 @@ On Windows, in PowerShell:
 irm https://raw.githubusercontent.com/ghul-lang/ghul-cli/main/install.ps1 | iex
 ```
 
-This installs `ghul` as a native executable, built with .NET Native AOT, which
-needs no .NET runtime and no SDK. It is built for Linux on x64 and on arm64, a
-Raspberry Pi 4 or 5 among them, for macOS on Apple silicon, and for Windows on
-x64 and on arm64. The
-archive holds the tool alone, so the compiler is never out of date with it:
-the first build fetches one into the compiler cache above: the compiler
-built for llvm by default on Linux, and the wasm-built compiler under Node
-elsewhere. On Linux and macOS the tool goes into `~/.local/opt/ghul`, linked
-from `~/.local/bin/ghul`; on Windows it goes into `%LOCALAPPDATA%\ghul`, which
-is added to the user's `PATH`. `sh install.sh --help` and `install.ps1 --help`
-list the options, and `--dry-run` reports what either would do. Each finds the
-latest release through the GitHub API, and where the API refuses, as it can for
-an address that has made too many requests, through the release page instead.
+This installs `ghul` as a native executable, built with .NET Native AOT. It
+doesn't need the .NET runtime or the SDK. The native executable is built for:
 
-`ghul update` updates it in place.
+- Linux on x64 and arm64, which includes the Raspberry Pi 4 and 5
+- macOS on Apple silicon
+- Windows on x64 and arm64
 
-Without .NET, `ghul` builds projects for the llvm and wasm targets. An llvm
-build links a native executable with `ghul-llvm`, which `ghul` fetches the
-first time it is needed. A wasm build runs with Node.js 22.19 or later on the
-22 line, 24.15 or later on the 24 line, or 25 or later; where the machine has
-none, `ghul` says so and that `ghul install node` brings one in, and on Linux
-x64 that the llvm target builds a native executable without it. Both fetch
-ghul-runtime with `git`.
+The archive holds only the tool, not a compiler, so the tool and the
+compiler can't fall out of step. The first build fetches a compiler into the
+compiler cache described above. On Linux, `ghul` fetches the compiler built
+for llvm. Elsewhere, it fetches the wasm-built compiler, which runs under
+Node.js.
 
-Without .NET, the compiler itself is the one built for llvm, a native
-executable, on Linux x64 and arm64, fetched the first time it is needed; it
-needs no Node to run. Elsewhere it is the wasm-built one, run by Node: a
-single archive every release publishes for every platform. The Node it runs
-under is the one on `PATH`, or the one `ghul install node` brought in.
+On Linux and macOS, the install script puts the tool in `~/.local/opt/ghul`
+and links it from `~/.local/bin/ghul`. On Windows, it puts the tool in
+`%LOCALAPPDATA%\ghul` and adds that directory to your `PATH`.
 
-Which machines that covers follows from the builds that exist. A machine with
-no .NET at all is one the native archive is built for: Linux on x64 or arm64,
-macOS on Apple silicon, or Windows on x64 or arm64. `ghul` builds for wasm, for llvm on Linux x64 and
-arm64, and for dotnet where .NET is installed (see "builds for .NET").
+`sh install.sh --help` and `install.ps1 --help` list the options, and
+`--dry-run` shows what the script would do without doing it. Each script finds
+the latest release through the GitHub API. If the API refuses, which it can do
+when an address has made too many requests, the script reads the release page
+instead.
 
-A script, `ghul script.ghul`, a `#!/usr/bin/env ghul` script or one read from
-standard input, builds for llvm on Linux x64 and arm64, fetching ghul-llvm the
-first time as a project does, and for wasm elsewhere; `GHUL_TARGET` names
-another target. Where ghul-llvm is released for the platform but cannot be
-fetched, the script runs on wasm and `ghul` says why on standard error. A
-script is cached, by the script, the target, the compiler and the libraries
-and `ghul-llvm` it was built with, so it compiles once. A script that
-compiles says nothing.
+To update `ghul` in place, run `ghul update`.
 
-The REPL works without .NET on Linux x64 and arm64. With no .NET to host the
-cells, `ghul repl` starts the native session, as `ghul repl --target llvm`
-does: each cell is compiled natively and run in a host process that keeps every
-earlier cell loaded, in about one to two seconds a cell. It needs `ghul-llvm`,
-which `ghul` fetches the first time. Ctrl-C ends a running cell and keeps the
-session, and completion and hover work.
+Without .NET, `ghul` builds projects for the llvm and wasm targets:
 
-What does not work without .NET, today: **the Jupyter kernel.** Each cell is
-compiled to a .NET assembly and run inside the tool, which the native build
-cannot do.
+- An llvm build links a native executable with `ghul-llvm`. `ghul` fetches
+  `ghul-llvm` the first time a build needs it.
+- A wasm build runs under Node.js 22.19 or later on the 22 line, 24.15 or
+  later on the 24 line, or 25 or later. If the machine doesn't have a
+  suitable Node.js, `ghul` says so and tells you that `ghul install node`
+  fetches one. On Linux x64 it also tells you that the llvm target builds a
+  native executable without Node.js.
+
+Both kinds of build fetch ghul-runtime with `git`.
+
+Without .NET, the compiler that `ghul` runs depends on the platform:
+
+- On Linux x64 and arm64, it is the compiler built for llvm, a native
+  executable. `ghul` fetches it the first time it is needed, and it doesn't
+  need Node.js.
+- Everywhere else, it is the wasm-built compiler, which runs under Node.js.
+  Every release publishes this compiler as a single archive that works on
+  every platform. `ghul` runs it with the Node.js on your `PATH`, or with the
+  one `ghul install node` fetched.
+
+So the native archive covers any machine without .NET that is one of the
+platforms listed above. On those machines, `ghul` builds for wasm everywhere,
+for llvm on Linux x64 and arm64, and for .NET where .NET is installed (see
+[builds for .NET](https://github.com/ghul-lang/ghul-cli/blob/main/docs/targets.md#builds-for-net)).
+
+A script is a file you run with `ghul script.ghul`, a file that starts with
+`#!/usr/bin/env ghul`, or source read from standard input. `ghul` chooses a
+script's target like this:
+
+1. If `GHUL_TARGET` names a target, `ghul` builds for that target.
+2. Otherwise, on Linux x64 and arm64, `ghul` builds for llvm. It fetches
+   `ghul-llvm` the first time, as it does for a project. If `ghul-llvm` is
+   released for the platform but `ghul` can't fetch it, `ghul` runs the
+   script on wasm instead and says why on standard error.
+3. Everywhere else, `ghul` builds for wasm.
+
+`ghul` caches each compiled script. The cache key is the script, the target,
+the compiler, and the libraries and `ghul-llvm` it was built with, so a
+script is compiled only once. When a script compiles cleanly, `ghul` doesn't
+print anything about it.
+
+The REPL works without .NET on Linux x64 and arm64. When there is no .NET to
+host the cells, `ghul repl` starts the native session, as
+`ghul repl --target llvm` does. The session compiles each cell to native code
+and runs it in a host process that keeps every earlier cell loaded. Each cell
+takes about one to two seconds. The native session needs `ghul-llvm`, which
+`ghul` fetches the first time. Ctrl-C stops a running cell and keeps the
+session open, and completion and hover work.
+
+One thing doesn't work without .NET today: **the Jupyter kernel.** The kernel
+compiles each cell to a .NET assembly and runs it inside the tool, and the
+native build of `ghul` can't do that.
 
 A wasm program can use only what the wasm target supports, which is much less
 than .NET:
 
-- the core library is a small subset of the .NET base class library, so most
-  `System.*` APIs do not exist there, and a program naming one is told the
-  name is not found
-- files live in memory: a program can read only what it has written itself,
-  and what it writes is also written beneath the working directory
-- asynchronous functions, `await` and `decimal` are not supported yet
+- The core library is a small subset of the .NET base class library, so most
+  `System.*` APIs don't exist there. If a program uses one, the compiler
+  reports that the name is not found.
+- Files live in memory. A program can read only files it has written itself.
+  Each file a program writes is also saved beneath the working directory.
+- Asynchronous functions, `await` and `decimal` aren't supported yet.
 
 [ghul.dev/webassembly.html](https://ghul.dev/webassembly.html) lists what the
-wasm target supports, and is kept current as the gaps close.
+wasm target supports, and is updated as the gaps close.
 
 ## commands
 
@@ -170,97 +198,128 @@ ghul version                                # print the versions of ghul and ghu
 ghul --help, or -h after ghul or any command  # print the usage
 ```
 
-With no command, `ghul` runs a file only if it looks like a script. A script
-is a file whose name ends in `.ghul`, or an executable file that starts with
-`#!`. `ghul` refuses any other file and names `ghul run` as the way to run it.
+### running a script
 
-`ghul run` runs the file it is given, whatever the file looks like. A
+When you don't give a command, `ghul` runs the file only if it looks like a
+script. A script is a file whose name ends in `.ghul`, or an executable file
+that starts with `#!`. For any other file, `ghul` refuses and tells you to
+use `ghul run`.
+
+`ghul run` runs the file you give it, whatever the file looks like. A
 `#!/usr/bin/env ghul` line runs the script this way.
 
-To run a script named `run`, `new`, `compile`, `cache`, `install-compiler`,
-`update` or `version`, write `ghul -- <name>`.
+If your script is named `run`, `new`, `compile`, `cache`, `install-compiler`,
+`update` or `version`, write `ghul -- <name>` to run it.
 
-`ghul compile` builds the script exactly as running it would, into the same
-cache entry, and prints the path to what runs: for wasm the loader, which
-`node` runs, and for llvm the executable. It installs the compiler first if
-it needs to, and it does not run the result. The path is the only thing it
-writes to standard output, so `$(ghul compile script.ghul)` runs an llvm
-build and `node $(GHUL_TARGET=wasm ghul compile script.ghul)` a wasm one.
-Compiler messages go to standard error.
-
-`ghul install compiler` installs `ghul.compiler` into `ghul`'s own compiler
-store, so that the first script does not wait for the install. It installs the
-compiler this machine uses: the compiler built for llvm on Linux for x64 and
-arm64, and the wasm-built compiler, run by Node.js, everywhere else, with a
-Node.js fetched first where there is none. The managed compiler is installed
-only where it is named, by `--compiler-host dotnet` or by
-the configuration file's `defaults.compiler-host` (see "compiler hosts"
-below), which names the one to use instead of the built-in choice. A store
-that already holds a managed or a Native AOT compiler is kept up to date while
-it is there. `install compiler` installs the latest release, and nothing if it is
-already installed. A version cannot be chosen: the compiler, ghul-llvm,
-Node.js, wasmtime and the compiler's library ghul-runtime are tools, and
-always the newest release. What a project depends on is pinned in its
-manifest's `dependencies`. `GHUL_COMPILER_FEED` names a different feed to download from, for a
-mirror or an offline network.
-
-`ghul install llvm` installs the ghul-llvm tool the llvm target links with. It
-needs no compiler: it takes the newest release. It
-is released for Linux on x64 and arm64. `ghul install wasmtime`
-installs the wasmtime host that runs wasm programs where there is no Node.js;
-a run that needs it and finds it missing downloads the latest release first.
-`ghul install node` brings a Node.js distribution into the cache from
-nodejs.org — the newest LTS release that runs the wasm target, falling back
-to the newest release when no LTS does, verified against the release's
-published checksums — for a machine that wants the node host
-without installing Node system-wide.
-
-`ghul install compiler --llvm` installs the compiler built with the llvm
-target instead, a native executable that builds for the `wasm` and `llvm`
-targets only, into a store of its own, as `defaults.compiler-host` set to
-`llvm` does. It is published for Linux on x64 and arm64.
-
-`ghul install-compiler` and `ghul install-compiler --llvm` still work, with a
-note pointing at the new spellings: `ghul install compiler` and `ghul install
-compiler --llvm`.
-
-`ghul update` updates a `ghul` installed without .NET to the latest release. It runs that release's
-own install script, after checking it against the published sha256, so the
-tool is replaced the same way a fresh install puts it in place. A `ghul`
-installed as a .NET tool is updated by `dotnet tool update -g ghul.cli`
-instead, which `ghul update` prints. It then brings every component that is
-installed up to date: each compiler, ghul-llvm, Node.js and the wasmtime host.
-A component that is not installed is left alone and not mentioned, and what
-is said is what is being done or what went wrong. `--check` reports what has
-a newer release and changes nothing. A release can come without the arm64
-archive, where its arm64 build did not succeed: there `ghul update` says so and
-keeps the installed `ghul`, and `install.sh` installs the newest release that
-has one. `GHUL_CLI_API` and `GHUL_CLI_RELEASES` name a mirror, as they do for
-`install.sh`, and `GHUL_CLI_RELEASES_INDEX` names the list of recent releases
-`install.sh` looks through. `GHUL_CLI_LATEST` names the page that redirects to
-the latest release, read where the API refuses. Everything `ghul` says about
-its own work begins `ghul: `.
-
-A `-` in place of the script reads the source from standard input. This
-works for running and for compiling:
+To read the source from standard input, write `-` in place of the script.
+This works for running and for compiling:
 
 ```sh
 echo 'entry() is IO.Std.write_line("hi") si' | ghul -
 curl -fsSL https://example.com/greet.ghul | ghul -
 ```
 
-`--no-cache` compiles the script again even if the cache already holds a
-result for it. Write it before the script, or before `run` or `compile`. Use
-it when a cached result looks wrong. `ghul cache clear` empties the whole
-cache.
+`--no-cache` makes `ghul` compile the script again, even if the cache already
+holds a build of it. Write the option before the script, or before `run` or
+`compile`. Use it when a cached build looks wrong. `ghul cache clear` empties
+the whole cache.
+
+### compiling a script
+
+`ghul compile` builds the script exactly as running it would, into the same
+cache entry, and prints the path to the file that runs. For a wasm build,
+that file is the loader, which you run with `node`. For an llvm build, it is
+the executable. `ghul compile` installs the compiler first if it needs to,
+and it doesn't run the result.
+
+The path is the only thing `ghul compile` writes to standard output. So
+`$(ghul compile script.ghul)` runs an llvm build, and
+`node $(GHUL_TARGET=wasm ghul compile script.ghul)` runs a wasm one. The
+compiler's messages go to standard error.
+
+### installing components
+
+`ghul install compiler` installs `ghul.compiler` into `ghul`'s own compiler
+store, so that your first script doesn't have to wait for the install. It
+installs the compiler this machine uses:
+
+- on Linux x64 and arm64, the compiler built for llvm
+- everywhere else, the wasm-built compiler, which runs under Node.js. If the
+  machine doesn't have Node.js, `ghul` fetches it first.
+
+`ghul` installs the managed compiler, the one that runs on .NET, only when you
+ask for it: with `--compiler-host dotnet`, or by setting
+`defaults.compiler-host` in the configuration file (see [compiler hosts](https://github.com/ghul-lang/ghul-cli/blob/main/docs/targets.md#compiler-hosts)),
+which replaces the built-in choice. If the store already holds a managed
+compiler or a Native AOT compiler, `ghul install compiler` keeps it up to
+date.
+
+`ghul install compiler` installs the latest release. If the latest release
+is already installed, it does nothing. You can't choose a version: the
+compiler, ghul-llvm, Node.js, wasmtime and ghul-runtime (the compiler's
+library) are tools, and `ghul` always uses their newest release. A project
+pins the versions of what it depends on in its manifest's `dependencies`.
+`GHUL_COMPILER_FEED` names a different feed to download the compiler from,
+for a mirror or an offline network.
+
+`ghul install compiler --llvm` installs the compiler built for the llvm
+target instead, into a store of its own. That compiler is a native
+executable, and it builds only for the `wasm` and `llvm` targets. Setting
+`defaults.compiler-host` to `llvm` has the same effect. This compiler is
+published for Linux on x64 and arm64.
+
+`ghul install-compiler` and `ghul install-compiler --llvm` still work. They
+print a note giving the new spellings: `ghul install compiler` and
+`ghul install compiler --llvm`.
+
+`ghul install llvm` installs `ghul-llvm`, the tool an llvm build links with.
+It doesn't need a compiler, and it installs the newest release. `ghul-llvm`
+is released for Linux on x64 and arm64.
+
+`ghul install wasmtime` installs the wasmtime host, which runs wasm programs
+where there is no Node.js. If a run needs wasmtime and doesn't find it,
+`ghul` downloads the latest release first.
+
+`ghul install node` downloads a Node.js distribution from nodejs.org into the
+cache, so you can use the node host without installing Node.js for the whole
+system. `ghul` takes the newest LTS release that can run the wasm target. If
+no LTS release can, it takes the newest release. It checks the download
+against the release's published checksums.
+
+### updating
+
+`ghul update` updates a `ghul` that was installed without .NET to the latest
+release. It checks the release's own install script against the published
+sha256 and then runs it, so the new tool goes in the same way a fresh
+install puts it in place. If `ghul` was installed as a .NET tool,
+`ghul update` tells you to run `dotnet tool update -g ghul.cli` instead.
+
+`ghul update` then updates every component that is installed: each compiler,
+ghul-llvm, Node.js and the wasmtime host. It leaves a component that isn't
+installed alone, and doesn't mention it. It prints only what it is doing and
+what went wrong. `ghul update --check` reports which components have a newer
+release, and doesn't change anything.
+
+Sometimes a release doesn't have an arm64 archive, because its arm64 build
+failed. On arm64, `ghul update` then says so and keeps the `ghul` you have,
+and `install.sh` installs the newest release that does have an arm64
+archive.
+
+To use a mirror, set `GHUL_CLI_API` and `GHUL_CLI_RELEASES`, as for
+`install.sh`. `GHUL_CLI_RELEASES_INDEX` names the list of recent releases
+that `install.sh` looks through. `GHUL_CLI_LATEST` names the page that
+redirects to the latest release, which `ghul` reads when the API refuses.
+
+Every message `ghul` prints about its own work begins with `ghul: `.
 
 ## projects
 
-A directory holding a `ghul-project.json` is a project. The manifest names
-the project, says whether it is a program or a library, which targets it
-builds for and where its sources are.
+A directory that holds a `ghul-project.json` file is a project. The file is
+the project's manifest. It gives the project's name, says whether the project
+is a program or a library, and lists the targets it builds for and where its
+sources are.
 
-`ghul new` creates a project, then `ghul run` builds and runs it:
+`ghul new` creates a project, and `ghul run` builds and runs it:
 
 ```sh
 ghul new hello
@@ -268,15 +327,21 @@ cd hello
 ghul run      # on Linux, builds into out/llvm/ and runs the executable
 ```
 
-`ghul new`'s `--target` takes `wasm` or `llvm`, or both separated by a comma.
-On Linux x64 and arm64, where ghul-llvm is released, it defaults to
-`llvm,wasm`: a build is native, and `ghul run --target wasm` builds the same
-project for WebAssembly and runs it under Node.js. Elsewhere it defaults to
-`wasm,llvm`, and a build is for wasm. An existing manifest keeps the order it
-lists.
-The new directory holds the manifest, `ghul-project.json`; `src/main.ghul`,
-whose entry writes `hello`; and a `.gitignore` for `out/`. A directory that
-already exists and is not empty is refused. The program is:
+`ghul new --target` takes `wasm`, `llvm`, or both separated by a comma. The
+first target listed is the one a build uses, unless you name another. If you
+don't give `--target`:
+
+- On Linux x64 and arm64, where ghul-llvm is released, `ghul new` writes
+  `llvm,wasm`. A build is then native, and `ghul run --target wasm` builds
+  the same project for WebAssembly and runs it under Node.js.
+- Everywhere else, `ghul new` writes `wasm,llvm`, and a build is for wasm.
+
+A manifest that already exists keeps the order it lists.
+
+The new directory holds the manifest, `ghul-project.json`; a
+`src/main.ghul` whose entry writes `hello`; and a `.gitignore` for `out/`.
+`ghul new` refuses to use a directory that already exists and isn't empty.
+The program is:
 
 ```ghul
 use IO.Std.write_line
@@ -286,33 +351,37 @@ entry() is
 si
 ```
 
-The first build installs the compiler and fetches the libraries; later builds
-reuse them. A project's sources get no implicit imports, so they `use` what
-they call, or start with `use default` for `write_line`, the pipes and the
-collections.
+The first build installs the compiler and fetches the libraries. Later builds
+reuse them. The compiler doesn't give a project's sources any implicit
+imports, so each source file needs to `use` what it calls, or start with
+`use default` to get `write_line`, the pipes and the collections.
 
-[Projects](https://github.com/ghul-lang/ghul-cli/blob/main/docs/projects.md) describes the manifest, libraries, tests, workspaces and collections, and `ghul rosetta`, which fetches a Rosetta Code solution as a project.
+[Projects](https://github.com/ghul-lang/ghul-cli/blob/main/docs/projects.md)
+describes the manifest, libraries, tests, workspaces and collections, and
+`ghul rosetta`, which fetches a Rosetta Code solution as a project.
 
 ## targets and engines
 
-A wasm program needs an engine to run the module: wasmtime, or Node.js
-through the loader the compiler writes. (The host is the machine `ghul` runs
-on.) Which engine is chosen in three steps, each filling only what the one
-before leaves unset.
+To run a wasm program, `ghul` needs an engine: wasmtime, or Node.js running
+the loader the compiler writes. `ghul` uses Node.js unless the project's
+manifest or your global configuration file names wasmtime.
 
-[Engines and global defaults](https://github.com/ghul-lang/ghul-cli/blob/main/docs/targets.md) describes how the engine and the compiler host are chosen, the global configuration, native executables and builds for .NET.
+[Engines and global defaults](https://github.com/ghul-lang/ghul-cli/blob/main/docs/targets.md)
+describes how `ghul` chooses the engine and the compiler host, the global
+configuration file, native executables and builds for .NET.
 
 ## tools for editors
 
-Two commands exist for editors and other tools that analyze a project the
-way its build compiles it, rather than for building it.
+`ghul project` has commands that editors and other tools use to analyze a
+project the same way its build compiles it.
 
-[Tools for editors](https://github.com/ghul-lang/ghul-cli/blob/main/docs/editor-tools.md) describes them.
+[Tools for editors](https://github.com/ghul-lang/ghul-cli/blob/main/docs/editor-tools.md)
+describes them.
 
 ## the REPL
 
-`ghul repl` starts an interactive session. You type a cell, the session
-compiles and runs it, and everything the cell defines stays available to the
+`ghul repl` starts an interactive session. You type a cell, and the session
+compiles and runs it. Everything the cell defines stays available to the
 cells after it:
 
 ```plaintext
@@ -325,24 +394,26 @@ cells after it:
 ["first", "second", "third"]
 ```
 
-[The REPL](https://github.com/ghul-lang/ghul-cli/blob/main/docs/repl.md) describes submitting cells, values, editing, history, completion and the session's commands.
+[The REPL](https://github.com/ghul-lang/ghul-cli/blob/main/docs/repl.md)
+describes submitting cells, values, editing, history, completion and the
+session's commands.
 
 ## how it works
 
 `ghul` compiles a script once for each combination of script content and
 compiler version, and caches the result under `~/.cache/ghul-cli/scripts`.
-The next run of an unchanged script runs the cached build.
+When you run a script that hasn't changed, `ghul` runs the cached build.
 
 `ghul` passes everything after the script path to the script as its
-command-line arguments. The exit code of the script becomes the exit code of
-`ghul`.
+command-line arguments. The script's exit code becomes `ghul`'s exit code.
 
-`ghul` takes a file lock while it installs the compiler, and another while it
+`ghul` holds a file lock while it installs the compiler, and another while it
 compiles a script. When several scripts start at once, one process does each
 piece of work and the others wait for it, so no process reads a half-written
 result.
 
-`ghul` has no options for reference assemblies. A script can use whatever
-`ghul.compiler` finds by itself.
+`ghul` doesn't have options for reference assemblies. A script can use any
+assembly that `ghul.compiler` finds by itself.
 
-[CONTRIBUTING.md](https://github.com/ghul-lang/ghul-cli/blob/main/CONTRIBUTING.md) says how to build and test ghul-cli from source.
+[CONTRIBUTING.md](https://github.com/ghul-lang/ghul-cli/blob/main/CONTRIBUTING.md)
+says how to build and test ghul-cli from source.
