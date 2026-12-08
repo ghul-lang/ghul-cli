@@ -58,12 +58,14 @@ namespace Ghul.Project is
                 return CHOSEN_TARGET(listed[0], null, null)
             fi
 
-            return _first_buildable(listed, availability, "the targets the manifest lists")
+            return _first_buildable(listed, availability, "the targets the manifest lists", false)
         si
 
         // The first of `order` the machine can build, with why where those
-        // before it could not be; `what` names the targets in the problem.
-        _first_buildable(order: Collections.List[BuildTarget], availability: TargetAvailability, what: string) -> CHOSEN_TARGET static is
+        // before it could not be; `what` names the targets in the problem,
+        // and `explain` adds to the reason why the first target could not
+        // be built.
+        _first_buildable(order: Collections.List[BuildTarget], availability: TargetAvailability, what: string, explain: bool) -> CHOSEN_TARGET static is
             let reasons = LIST[string]()
             let per_target = LIST[string]()
 
@@ -77,7 +79,9 @@ namespace Ghul.Project is
                 // The first target in order needs no explaining; one taken
                 // because those before it could not be built does.
                 let reason =
-                    if per_target.count > 0 then
+                    if per_target.count > 0 /\ explain then
+                        "building for {BUILD_TARGETS.name(target)}, since {reasons[0]}"
+                    elif per_target.count > 0 then
                         "building for {BUILD_TARGETS.name(target)}"
                     else
                         null
@@ -110,18 +114,10 @@ namespace Ghul.Project is
             fi
 
             if !llvm_released then
-                return _first_buildable(LIST[BuildTarget]([BuildTarget.WASM]), availability, "the targets a script can be built for")
+                return _first_buildable(LIST[BuildTarget]([BuildTarget.WASM]), availability, "the targets a script can be built for", false)
             fi
 
-            let chosen = _first_buildable(LIST[BuildTarget](SCRIPT_ORDER), availability, "the targets a script can be built for")
-
-            if chosen.reason? /\ chosen.target? then
-                if let (why): Result.ERROR = availability.why_not(BuildTarget.LLVM) then
-                    return CHOSEN_TARGET(chosen.target, "building for {BUILD_TARGETS.name(chosen.target!)}, since {why}", null)
-                fi
-            fi
-
-            return chosen
+            return _first_buildable(LIST[BuildTarget](SCRIPT_ORDER), availability, "the targets a script can be built for", true)
         si
 
         _lists(targets: Collections.List[BuildTarget], target: BuildTarget) -> bool static =>
