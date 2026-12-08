@@ -44,33 +44,10 @@ yourself.
 
 ## installing
 
-You can install `ghul` in two ways. Which one to use depends on whether the
-machine has .NET.
+You can install `ghul` as a native executable, which doesn't need .NET, or
+as a .NET tool.
 
-### as a .NET tool
-
-```sh
-dotnet tool install -g ghul.cli
-```
-
-This is the complete tool: scripts, `#!` scripts, projects for every target,
-the REPL and the Jupyter kernel. The `dotnet tool` command comes with the
-.NET 10 SDK. Once `ghul` is installed, it needs only the .NET runtime.
-
-The first time `ghul` runs, it downloads its own copy of `ghul.compiler`
-from the NuGet feed into `~/.cache/ghul-cli/compilers/dotnet`. If
-`$XDG_CACHE_HOME` is set, the cache is `$XDG_CACHE_HOME/ghul-cli` instead.
-You don't need to set anything else up.
-
-`ghul` keeps one directory under `compilers` for each way of running the
-compiler. Each directory has the name `--compiler-host` uses for that way:
-`dotnet`, `native` and `wasm`, plus `llvm` for the compiler built for llvm.
-Several compiler versions can be installed at once. Unless you name a
-version, `ghul` uses the highest one installed.
-
-To update `ghul`, run `dotnet tool update -g ghul.cli`.
-
-### without .NET
+### as a native executable
 
 On Linux and macOS:
 
@@ -84,18 +61,12 @@ On Windows, in PowerShell:
 irm https://raw.githubusercontent.com/ghul-lang/ghul-cli/main/install.ps1 | iex
 ```
 
-This installs `ghul` as a native executable, built with .NET Native AOT. It
-doesn't need the .NET runtime or the SDK. The native executable is built for:
+This installs `ghul` as a native executable. It doesn't need the .NET
+runtime or the SDK. The native executable is built for:
 
 - Linux on x64 and arm64, which includes the Raspberry Pi 4 and 5
 - macOS on Apple silicon
 - Windows on x64 and arm64
-
-The archive holds only the tool, not a compiler, so the tool and the
-compiler can't fall out of step. The first build fetches a compiler into the
-compiler cache described above. On Linux, `ghul` fetches the compiler built
-for llvm. Elsewhere, it fetches the wasm-built compiler, which runs under
-Node.js.
 
 On Linux and macOS, the install script puts the tool in `~/.local/opt/ghul`
 and links it from `~/.local/bin/ghul`. On Windows, it puts the tool in
@@ -109,32 +80,59 @@ instead.
 
 To update `ghul` in place, run `ghul update`.
 
-Without .NET, `ghul` builds projects for the llvm and wasm targets:
+### as a .NET tool
 
-- An llvm build links a native executable with `ghul-llvm`. `ghul` fetches
-  `ghul-llvm` the first time a build needs it.
-- A wasm build runs under Node.js 22.19 or later on the 22 line, 24.15 or
-  later on the 24 line, or 25 or later. If the machine doesn't have a
-  suitable Node.js, `ghul` says so and tells you that `ghul install node`
-  fetches one. On Linux x64 it also tells you that the llvm target builds a
-  native executable without Node.js.
+```sh
+dotnet tool install -g ghul.cli
+```
 
-Both kinds of build fetch ghul-runtime with `git`.
+The `dotnet tool` command comes with the .NET 10 SDK. Once `ghul` is
+installed, it needs only the .NET runtime.
 
-Without .NET, the compiler that `ghul` runs depends on the platform:
+To update `ghul`, run `dotnet tool update -g ghul.cli`.
 
-- On Linux x64 and arm64, it is the compiler built for llvm, a native
-  executable. `ghul` fetches it the first time it is needed, and it doesn't
-  need Node.js.
-- Everywhere else, it is the wasm-built compiler, which runs under Node.js.
+### the compiler
+
+The archive and the .NET tool hold only `ghul` itself, not a compiler, so
+`ghul` and the compiler can't fall out of step. The first time `ghul` needs a
+compiler, it downloads one into `~/.cache/ghul-cli/compilers`. If
+`$XDG_CACHE_HOME` is set, the cache is `$XDG_CACHE_HOME/ghul-cli` instead.
+You don't need to set anything else up.
+
+`ghul` chooses the same compiler whichever way you installed it:
+
+- On Linux x64 and arm64, it uses the compiler built for llvm, a native
+  executable. It doesn't need Node.js.
+- Everywhere else, it uses the wasm-built compiler, which runs under Node.js.
   Every release publishes this compiler as a single archive that works on
   every platform. `ghul` runs it with the Node.js on your `PATH`, or with the
   one `ghul install node` fetched.
 
-So the native archive covers any machine without .NET that is one of the
-platforms listed above. On those machines, `ghul` builds for wasm everywhere,
-for llvm on Linux x64 and arm64, and for .NET where .NET is installed (see
-[builds for .NET](https://github.com/ghul-lang/ghul-cli/blob/main/docs/targets.md#builds-for-net)).
+`ghul` uses the compiler that runs on .NET only when you name it, and for
+builds for the dotnet target (see
+[compiler hosts](https://github.com/ghul-lang/ghul-cli/blob/main/docs/targets.md#compiler-hosts)).
+
+`ghul` keeps one directory under `compilers` for each way of running the
+compiler. Each directory has the name `--compiler-host` uses for that way:
+`dotnet`, `native` and `wasm`, plus `llvm` for the compiler built for llvm.
+Several compiler versions can be installed at once. Unless you name a
+version, `ghul` uses the highest one installed.
+
+### targets
+
+`ghul` builds projects for these targets:
+
+- llvm, on Linux x64 and arm64. An llvm build links a native executable with
+  `ghul-llvm`. `ghul` fetches `ghul-llvm` the first time a build needs it.
+- wasm, on every platform. A wasm build runs under Node.js 22.19 or later on
+  the 22 line, 24.15 or later on the 24 line, or 25 or later. If the machine
+  doesn't have a suitable Node.js, `ghul` says so and tells you that
+  `ghul install node` fetches one. On Linux x64 it also tells you that the
+  llvm target builds a native executable without Node.js.
+- dotnet, where .NET is installed (see
+  [builds for .NET](https://github.com/ghul-lang/ghul-cli/blob/main/docs/targets.md#builds-for-net)).
+
+llvm and wasm builds fetch ghul-runtime with `git`.
 
 A script is a file you run with `ghul script.ghul`, a file that starts with
 `#!/usr/bin/env ghul`, or source read from standard input. `ghul` chooses a
@@ -152,20 +150,7 @@ the compiler, and the libraries and `ghul-llvm` it was built with, so a
 script is compiled only once. When a script compiles cleanly, `ghul` doesn't
 print anything about it.
 
-The REPL works without .NET on Linux x64 and arm64. When there is no .NET to
-host the cells, `ghul repl` starts the native session, as
-`ghul repl --target llvm` does. The session compiles each cell to native code
-and runs it in a host process that keeps every earlier cell loaded. Each cell
-takes about one to two seconds. The native session needs `ghul-llvm`, which
-`ghul` fetches the first time. Ctrl-C stops a running cell and keeps the
-session open, and completion and hover work.
-
-One thing doesn't work without .NET today: **the Jupyter kernel.** The kernel
-compiles each cell to a .NET assembly and runs it inside the tool, and the
-native build of `ghul` can't do that.
-
-A wasm program can use only what the wasm target supports, which is much less
-than .NET:
+A wasm program can use only what the wasm target supports:
 
 - The core library is a small subset of the .NET base class library, so most
   `System.*` APIs don't exist there. If a program uses one, the compiler
@@ -176,6 +161,21 @@ than .NET:
 
 [ghul.dev/webassembly.html](https://ghul.dev/webassembly.html) lists what the
 wasm target supports, and is updated as the gaps close.
+
+### the REPL and the Jupyter kernel
+
+The REPL works with the .NET tool, and with the native executable on Linux
+x64 and arm64. When there is no .NET to host the cells, `ghul repl` starts
+the native session, as
+`ghul repl --target llvm` does. The session compiles each cell to native code
+and runs it in a host process that keeps every earlier cell loaded. Each cell
+takes about one to two seconds. The native session needs `ghul-llvm`, which
+`ghul` fetches the first time. Ctrl-C stops a running cell and keeps the
+session open, and completion and hover work.
+
+The Jupyter kernel needs the .NET tool. The kernel compiles each cell to a
+.NET assembly and runs it inside the tool, and the native executable can't
+do that.
 
 ## commands
 
