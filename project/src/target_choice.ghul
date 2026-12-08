@@ -9,6 +9,13 @@ namespace Ghul.Project is
         ///
         /// - target: the target asked about
         why_not(target: BuildTarget) -> Result[unit, string]
+
+        /// Whether `target`, which `why_not` says can be built, can be built
+        /// and run where that is asked for without fetching an engine first. By
+        /// default, it can.
+        ///
+        /// - target: the target asked about
+        is_ready(target: BuildTarget) -> bool => true
     si
 
     /// The target a build is for, and why, where the command line may not
@@ -24,9 +31,10 @@ namespace Ghul.Project is
     ///
     /// A target named on the command line or in `GHUL_TARGET` is taken as
     /// it is, and a project that lists one target builds that one. Otherwise
-    /// the first target the manifest lists that the machine can build is
-    /// chosen: the order the targets are listed in is the project's
-    /// preference.
+    /// the first target the manifest lists that is ready here without fetching
+    /// anything is chosen, and only where it isn't ready for any of them, the
+    /// first the machine can build once what it lacks is fetched: the order
+    /// the targets are listed in is the project's preference.
     class TARGET_CHOICE is
         /// The targets a script is tried for where `GHUL_TARGET` names none, on
         /// a platform ghul-llvm is released for: native first, then wasm.
@@ -58,7 +66,29 @@ namespace Ghul.Project is
                 return CHOSEN_TARGET(listed[0], null, null)
             fi
 
-            return _first_buildable(listed, availability, "the targets the manifest lists", false)
+            // A target the machine is ready for is taken ahead of one listed
+            // earlier that would need an engine fetched; where it isn't ready
+            // for any of them, the first that can be built is. Only a target
+            // listed earlier that cannot be built at all is reported.
+            let unbuildable = LIST[string]()
+            let fallback: CHOSEN_TARGET? mut = null
+
+            for target in listed do
+                if let (why): Result.ERROR = availability.why_not(target) then
+                    unbuildable.add("{BUILD_TARGETS.name(target)}: {why}")
+                    continue
+                fi
+
+                let chosen = CHOSEN_TARGET(target, if unbuildable.count > 0 then "building for {BUILD_TARGETS.name(target)}" else null fi, null)
+
+                if availability.is_ready(target) then
+                    return chosen
+                fi
+
+                fallback = fallback ?? chosen
+            od
+
+            return fallback ?? CHOSEN_TARGET(null, null, "this machine can't build any of the targets the manifest lists: {string.join("; ", unbuildable)}")
         si
 
         // The first of `order` the machine can build, with why where those
@@ -90,7 +120,7 @@ namespace Ghul.Project is
                 return CHOSEN_TARGET(target, reason, null)
             od
 
-            return CHOSEN_TARGET(null, null, "none of {what} can be built here: {string.join("; ", per_target)}")
+            return CHOSEN_TARGET(null, null, "this machine can't build any of {what}: {string.join("; ", per_target)}")
         si
 
         /// The target for a script, which has no manifest: the one

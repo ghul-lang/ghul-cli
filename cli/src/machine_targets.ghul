@@ -8,10 +8,12 @@ namespace Ghul.Cli is
     /// What this machine can build for, as target selection asks it: llvm
     /// where `ghul-llvm` is cached or can be fetched; dotnet where there is a
     /// .NET host, which runs the compiler that builds for it and the program
-    /// it builds; and wasm wherever, so long as
-    /// something can run the module when the build is to be run - the host
-    /// the manifest, the machine's global defaults or the built-in default
-    /// chooses, which is the same choice a run makes.
+    /// it builds; and wasm everywhere, since a run fetches the Node.js or
+    /// wasmtime host it lacks. A target is ready where ghul doesn't have to
+    /// fetch an engine first: llvm wherever it can be built, since ghul-llvm
+    /// is part of the toolchain a build fetches, and wasm where the build is
+    /// not to be run or the host the manifest, the machine's global
+    /// defaults or the built-in default chooses is there to run it.
     ///
     /// - will_run: whether what is built is to be run as well
     /// - is_script: whether a script is being built rather than a project
@@ -28,38 +30,16 @@ namespace Ghul.Cli is
                 else
                     ERROR("building for dotnet needs .NET, and none was found")
                 fi
-            when BuildTarget.WASM then
-                // Building for wasm needs nothing beyond the compiler;
-                // running needs Node, or the wasmtime host where that is
-                // named.
-                if !_will_run then
-                    OK(unit())
-                elif Ghul.Project.WASM_HOST_SELECTION.chosen_for_wasm(_manifest_host_wasm, _global_host_wasm) then
-                    OK(unit())
-                else
-                    ERROR(no_node())
-                fi
+            when BuildTarget.WASM then OK(unit())
             esac
 
-        /// What a run that needs Node.js and has none is told: why, that
-        /// `ghul install node` brings one in, and, where ghul-llvm runs,
-        /// that the llvm target builds a native executable instead.
-        no_node() -> string static is
-            let why =
-                if let (problem): Result.ERROR = Ghul.Project.NODE_RUNTIME.problem() then
-                    if problem =~ "no Node.js" then "running a wasm build needs Node.js, and none was found" else problem fi
-                else
-                    "running a wasm build needs Node.js"
-                fi
-
-            let offer = "{why}; ghul install node brings one in"
-
-            if LLVM_TOOLCHAIN.triple()? then
-                return "{offer}, or the llvm target builds a native executable without it"
-            fi
-
-            return offer
-        si
+        is_ready(target: BuildTarget) -> bool =>
+            case target
+            when BuildTarget.LLVM then true
+            when BuildTarget.DOTNET then true
+            when BuildTarget.WASM then
+                !_will_run \/ Ghul.Project.WASM_HOST_SELECTION.chosen_for_wasm(_manifest_host_wasm, _global_host_wasm)
+            esac
 
         _why_not_llvm() -> Result[unit, string] is
             let named = System.Environment.get_environment_variable("GHUL_LLVM")

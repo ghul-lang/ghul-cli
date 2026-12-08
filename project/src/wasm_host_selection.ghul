@@ -87,7 +87,7 @@ namespace Ghul.Project is
             if name =~ "node" then
                 if let (problem): Result.ERROR = NODE_RUNTIME.problem() then
                     if problem =~ "no Node.js" then
-                        return "no Node.js was found; ghul install node brings one in"
+                        return "Node.js wasn't found; ghul install node brings one in"
                     fi
 
                     return "{problem}; ghul install node brings in one ghul can run with"

@@ -195,14 +195,17 @@ several, `ghul` chooses the target like this:
 2. Otherwise, if `GHUL_TARGET` is set in the environment, `ghul` builds for
    that target.
 3. Otherwise, `ghul` builds for the first target in `targets` that the
-   machine can build. wasm can always be built, because nothing is needed at
-   build time: the run finds an engine for the module. llvm needs ghul-llvm,
-   which is released for Linux on x64 and arm64.
+   machine is ready for, and only where it isn't ready for any of them, the
+   first it can build. llvm needs ghul-llvm, which is released for Linux on
+   x64 and arm64 and fetched by the first build. wasm can always be built;
+   running it needs Node.js, which a run fetches where the machine doesn't
+   have one, so a project that also lists a target the machine is ready for
+   builds that one rather than fetch Node.js.
 
-When `ghul` passes over a target it can't build, it prints one line saying
-which target it built for instead. When it builds the first target listed,
-it doesn't print anything about the choice. If it can't build any listed
-target, it says why for each one and doesn't build anything.
+When `ghul` passes over a target it can't build at all, it prints one line
+saying which target it built for instead. Otherwise it doesn't print
+anything about the choice. If it can't build any listed target, it says why
+for each one and doesn't build anything.
 
 A script doesn't have a manifest. `ghul` builds a script for llvm where
 ghul-llvm is released and for wasm elsewhere, unless `GHUL_TARGET` names a

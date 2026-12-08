@@ -154,7 +154,6 @@ function FetchText([string] $url) {
 # --- which release -----------------------------------------------------------
 
 if ($version -eq 'latest') {
-    Say "looking up the latest $repository release..."
 
     try {
         $body = FetchText "$api/releases/latest"
@@ -164,7 +163,6 @@ if ($version -eq 'latest') {
     }
 
     if (-not $version) {
-        Say 'the GitHub API did not answer; reading the latest release from its page instead...'
 
         try {
             $page = FinalUrl $latestPage
@@ -184,7 +182,6 @@ if ($version -eq 'latest') {
     try {
         Fetch "$downloads/$version/ghul-cli-$rid.zip.sha256" $probe
     } catch {
-        Say "the latest release, $version, has no ghul-cli-$rid.zip; looking for the newest that has..."
         $index = if ($env:GHUL_CLI_RELEASES_INDEX) { $env:GHUL_CLI_RELEASES_INDEX } else { "$api/releases?per_page=30" }
 
         try {
@@ -198,7 +195,6 @@ if ($version -eq 'latest') {
         if (-not $found) { Fail "no recent release of $repository has ghul-cli-$rid.zip" }
 
         $version = $found.tag_name
-        Say "installing $version, the newest release built for $rid"
     } finally {
         Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue
     }
@@ -207,14 +203,11 @@ if ($version -eq 'latest') {
 $archive = "ghul-cli-$rid.zip"
 $base = "$downloads/$version"
 
-Say ''
-Say "ghul-cli $version ($rid)"
-Say "  install to  $root"
-Say ''
+$shown = $version.TrimStart('v')
 
 if ($dryRun) {
-    Say 'dry run; nothing installed. The archive would come from:'
-    Say "  $base/$archive"
+    Say "dry run: would install ghul-cli $shown in $root"
+    Say "  from $base/$archive"
     exit 0
 }
 
@@ -225,8 +218,6 @@ New-Item -ItemType Directory -Path $work | Out-Null
 
 try {
     $zip = Join-Path $work $archive
-
-    Say "downloading $archive..."
 
     try {
         Fetch "$base/$archive" $zip
@@ -250,10 +241,8 @@ try {
         if ($expected -ne $actual) {
             Fail "the download is corrupt: expected sha256 $expected, got $actual"
         }
-
-        Say 'checked the download against the published sha256.'
     } else {
-        Say 'no published sha256 for this asset; continuing without checking it.'
+        Say "ghul: ghul-cli $shown doesn't have a published sha256, so it wasn't checked"
     }
 
     # --- unpack --------------------------------------------------------------
@@ -294,6 +283,19 @@ try {
     Get-ChildItem -LiteralPath $root -Filter 'ghul.old.*.exe' -ErrorAction SilentlyContinue |
         ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
 
+    Say "ghul: ghul-cli $shown installed in $root"
+
+    # --- Node.js -------------------------------------------------------------
+
+    # ghul runs its compiler and wasm programs with Node.js and fetches one on
+    # first use where the machine doesn't have one that runs the wasm target.
+    # Fetching it here as well means the first build does not wait for it;
+    # `ghul install node` reports its own step, and where it fails the first
+    # build tries again.
+    if ($wantNode -and -not (Get-Command node -ErrorAction SilentlyContinue)) {
+        Start-Process -FilePath $target -ArgumentList 'install', 'node' -NoNewWindow -Wait | Out-Null
+    }
+
     # --- put it on PATH ------------------------------------------------------
 
     $normalised = $root.TrimEnd('\')
@@ -312,27 +314,8 @@ try {
         $env:Path = "$env:Path;$normalised"
     }
 
-    # --- Node.js -------------------------------------------------------------
-
-    # ghul runs its compiler and wasm programs with Node.js and fetches one on
-    # first use where none runs the wasm target. Fetching it here as well
-    # means the first build does not wait for it.
-    if ($wantNode -and -not (Get-Command node -ErrorAction SilentlyContinue)) {
-        Say ''
-        Say 'ghul runs its compiler and wasm programs with Node.js, and none was found.'
-
-        $fetched = Start-Process -FilePath $target -ArgumentList 'install', 'node' -NoNewWindow -Wait -PassThru
-        $code = $fetched.ExitCode
-
-        if ($code -ne 0) {
-            Say "Node.js could not be fetched; 'ghul install node' brings one in later."
-        }
-    }
-
     Say ''
-    Say 'Try:'
-    Say ''
-    Say '    ghul --version'
+    Say 'start with: ghul new hello; cd hello; ghul run'
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
 }

@@ -193,8 +193,8 @@ namespace Ghul.Cli is
     si
 
     // Why a wasm program cannot be run here, or null where it can: a run
-    // whose chosen host is node fetches one where the machine has none, and
-    // a named wasmtime host fetches itself where it is missing.
+    // whose chosen host is node fetches one where the machine doesn't have
+    // one, and a named wasmtime host fetches itself where it is missing.
     wasm_run_host_problem(manifest_host_wasm: string?, global_host_wasm: string?) -> string? is
         if Ghul.Project.WASM_HOST_SELECTION.chosen_for_wasm(manifest_host_wasm, global_host_wasm) then
             return null
@@ -216,13 +216,13 @@ namespace Ghul.Cli is
         fi
 
         let store = Ghul.Project.NODE_STORE.for_this_user()
-        let work = if show then LOG.begin("installing Node.js, which the wasm target needs") else null fi
+        let work = if show then LOG.begin("installing Node.js") else null fi
         let fetched = Ghul.Project.NODE_DOWNLOAD.of(store).install((line: string) -> void is si)
 
         if let (error): ERROR = fetched then
             work?.discard()
 
-            return ERROR("no Node.js ghul can run was found and one could not be fetched: {error}")
+            return ERROR("ghul couldn't find a Node.js it can run, or fetch one: {error}")
         fi
 
         work?.finish("Node.js {LOG.version(store.highest_usable() ?? "")} installed")
@@ -555,21 +555,6 @@ namespace Ghul.Cli is
         fi
 
         LOG.say("created {command_line.directory}")
-
-        // A project that builds for wasm first builds wherever the compiler
-        // does; running it needs a host, and saying so here is the difference
-        // between a project that will not run and one whose host was never
-        // installed. Only a machine whose chosen host is node, named or the
-        // built-in default, and which holds no node that runs the target is
-        // warned.
-        if command_line.targets[0] == Ghul.Project.BuildTarget.WASM then
-            let host_problem: string? mut = null
-            let global_host = Ghul.Project.GLOBAL_DEFAULTS.read(Ghul.Project.GLOBAL_DEFAULTS.path(), host_problem ref).host_wasm
-
-            if !Ghul.Project.WASM_HOST_SELECTION.chosen_for_wasm(null, global_host) then
-                LOG.say("{MACHINE_TARGETS.no_node()}")
-            fi
-        fi
 
         return 0
     si
@@ -1719,8 +1704,8 @@ namespace Ghul.Cli is
 
         // Done before building rather than after, so a run that cannot
         // happen does not wait for a build first. Only a run whose chosen
-        // host is node needs node, fetched where the machine has none; a
-        // named wasmtime host fetches itself where it is missing.
+        // host is node needs node, fetched where the machine doesn't have
+        // one; a named wasmtime host fetches itself where it is missing.
         if wants_run /\ project.target == Ghul.Project.BuildTarget.WASM /\ project.manifest.kind == Ghul.Project.ManifestKind.PROGRAM then
             if let problem: string = wasm_run_host_problem(project.manifest.host_wasm, global_defaults.host_wasm) then
                 say(problem)
