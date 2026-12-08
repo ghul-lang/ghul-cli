@@ -1,60 +1,71 @@
 # engines and global defaults
 
-A wasm program needs an engine to run the module: wasmtime, or Node.js
-through the loader the compiler writes. (The host is the machine `ghul` runs
-on.) Which engine is chosen in three steps, each filling only what the one
-before leaves unset.
+To run a wasm program, `ghul` needs an engine for the WebAssembly module:
+wasmtime, or Node.js running the loader the compiler writes. `ghul` chooses
+the engine like this:
 
-1. The project manifest's wasm section names it: `"wasm": { "engine":
-   "wasmtime" }` or `"wasm": { "engine": "node" }`.
-2. The machine's global configuration file,
-   `~/.config/ghul/config.json`, names a default for every project that
-   does not choose:
+1. If the project manifest's `wasm` section names an engine, `ghul` uses
+   that one: `"wasm": { "engine": "wasmtime" }` or
+   `"wasm": { "engine": "node" }`.
+2. Otherwise, if your global configuration file,
+   `~/.config/ghul/config.json`, names a default engine, `ghul` uses that:
 
    ```json
    { "defaults": { "engine": { "wasm": "wasmtime" } } }
    ```
 
-3. Nothing said anywhere, the built-in default is node, which runs these
-   builds faster than the wasmtime host; where the machine has no node that
-   runs the wasm target, a run says so and names `ghul install node`. The
-   wasmtime host runs only where the manifest or the global file names it,
-   and is fetched where it is missing. A host named by the manifest or the
-   global file is honoured rather than swapped.
+3. Otherwise, `ghul` uses Node.js, which runs these builds faster than
+   wasmtime. If the machine doesn't have a Node.js that can run the wasm
+   target, the run stops, says so, and tells you to run `ghul install node`.
 
-A project that names an engine itself is never overridden by the global file.
-The file holds `defaults` alone, and `defaults` holds `engine` and
-`compiler-host`; any other key is an error naming it. `defaults.prefer` and
-`defaults.host` are refused: a project builds the first target it lists, and
-the engine is `defaults.engine`.
+`ghul` uses wasmtime only when the manifest or the global file names it, and
+downloads wasmtime if it is missing. When the manifest or the global file
+names an engine, `ghul` uses that engine and never swaps it for another. The
+global file never overrides an engine that a project names itself.
 
-When a run chooses the wasmtime host and finds it missing, it downloads the
-newest release first, as the compiler is downloaded on first use.
-`ghul install wasmtime` does the same ahead of time, and `ghul update`
-refreshes ghul itself and every component already installed.
+The global file holds only `defaults`, and `defaults` holds only `engine`
+and `compiler-host`. If the file has any other key, `ghul` reports an error
+that names the key. `ghul` refuses `defaults.prefer` and `defaults.host`: a
+project builds the first target it lists, and the engine comes from
+`defaults.engine`.
 
-The compiler's messages go to standard error, and a failed build exits
-with the compiler's status. The build uses the newest installed
-`ghul.compiler`, which a manifest cannot pin: a manifest with a `compiler` is
-refused.
+When a run chooses wasmtime and doesn't find it, `ghul` downloads the newest
+release first, as it downloads the compiler on first use.
+`ghul install wasmtime` does the same ahead of time. `ghul update` updates
+`ghul` itself and every component that is already installed.
+
+The compiler's messages go to standard error. If a build fails, `ghul` exits
+with the compiler's exit status. A build uses the newest `ghul.compiler` that
+is installed. A manifest can't pin the compiler version: `ghul` refuses a
+manifest that has a `compiler` key.
+
+## build options
 
 `--debug` builds with debug information into `out/<target>-debug/`, beside
-the ordinary build rather than over it, and `ghul run --debug` runs that build.
-`--optimise <0-3>` sets the llvm target's optimisation level, which is
-otherwise 2, or 0 for a debug build; a level other than that default adds
-`-O<n>` to the directory, as in `out/llvm-O3/` or `out/llvm-debug-O2/`. The
-manifest's llvm section may name a default level, `"llvm": { "optimise": 3 }`,
-which the command line overrides. A chosen level needs ghul.compiler 65.16.0 or newer.
+the ordinary build rather than over it. `ghul run --debug` runs that build.
 
-The `wasm` target writes
-a WebAssembly module and the JavaScript loader the compiler puts beside it,
-and runs under Node.js 22.19 or later on the 22 line, 24.15 or later on the 24
-line, or 25 or later, which `ghul` checks before running it; Node 23 cannot
-run it. A wasm build compiles in one library, ghul-runtime, fetched from Git
-into `~/.cache/ghul-cli/libraries`. It carries two sets of sources: the core,
-which gives the built-in types their members, and the runtime, which supplies
-the pipes and the rest of `Ghul`. It is a library with releases of its own, so
-a project declares it in its `dependencies`, which `ghul new` writes:
+`--optimise <0-3>` sets the llvm target's optimization level. Without it, the
+level is 2, or 0 for a debug build. If you choose a level other than that
+default, `ghul` adds `-O<n>` to the output directory's name, as in
+`out/llvm-O3/` or `out/llvm-debug-O2/`. The manifest's `llvm` section can set
+a default level, `"llvm": { "optimise": 3 }`, and `--optimise` on the command
+line overrides it. Choosing a level needs ghul.compiler 65.16.0 or newer.
+
+## the wasm target
+
+A build for the `wasm` target writes a WebAssembly module, and the compiler
+writes a JavaScript loader beside it. The module runs under Node.js 22.19 or
+later on the 22 line, 24.15 or later on the 24 line, or 25 or later. `ghul`
+checks the Node.js version before running the module. Node.js 23 can't run
+it.
+
+A wasm build compiles one library into the program: ghul-runtime, which
+`ghul` fetches from Git into `~/.cache/ghul-cli/libraries`. ghul-runtime has
+two sets of sources: the core, which gives the built-in types their members,
+and the runtime, which supplies the pipes and the rest of `Ghul`.
+
+ghul-runtime has releases of its own, so a project declares it in its
+`dependencies`. `ghul new` writes this for you:
 
 ```json
 "dependencies": {
@@ -62,103 +73,152 @@ a project declares it in its `dependencies`, which `ghul new` writes:
 }
 ```
 
-The repository is known, so a version alone is enough. It is a range as for
-any dependency, and a build uses the newest release it admits: `>=` is a floor
-and admits a newer major version, where `^` stops at the next one. `>=0.0.0`
-says the project accepts any release. A `path` uses a checkout instead. A
-project for wasm or llvm that leaves it out is refused, and the message names
-the line to add with the newest release as the floor. The releases are
-listed on every build; where GitHub cannot be reached, the release used last
-is used again. A library that needs a newer compiler than the installed one
-fails to compile with the compiler's own error, and `ghul update` brings the
-compiler up to date.
+`ghul` knows where ghul-runtime's repository is, so you only need to give a
+version. The version is a range, as for any dependency, and a build uses the
+newest release in that range. `>=` sets a floor and accepts a newer major
+version, while `^` stops before the next major version. `>=0.0.0` accepts any
+release. To use a checkout instead of a release, give a `path`.
 
-A script is not a project and declares nothing: it is built with the newest
-release of each.
+If a project for wasm or llvm doesn't declare ghul-runtime, `ghul` refuses to
+build it. The message gives the line to add, with the newest release as the
+floor.
 
-Any other entry in `dependencies` names a source library a wasm build compiles
-in after ghul-runtime: a directory holding a `ghul-project.json` that lists
-`wasm` among its targets, declared by `path` or as a `git` repository at a
-`version`, and fetched into the same cache. A `version` is a bare release
-(exactly that one), `^1.2.3` (at least that, below the next major), `~1.2.3`
-(at least that, below the next minor) or `>=1.2.3`, and resolves to the newest
-matching release, listed on every build, with the one used last where GitHub
-cannot be reached. A `branch` in place of the `version` reads the repository
-at the head of that branch. As for a version, the head is looked up on every
-build, so a branch that has moved is fetched again at its new commit, and the
-commit it was at last is used where GitHub cannot be reached; each commit is
-fetched once and kept. A `directory` with either names the library's directory
-within the repository, so one repository can hold several libraries. A
-library's own dependencies are
-compiled in too, each before the libraries that use it, and a `path` in a
-library's manifest is relative to that library.
+On every build, `ghul` looks up the list of releases. If it can't reach
+GitHub, it uses the same release as last time. If a library needs a newer
+compiler than the one installed, the compile fails with the compiler's own
+error. Run `ghul update` to bring the compiler up to date.
 
-A wasm build needs `ghul.compiler` 64.15.0 or newer. Where the newest
+A script isn't a project and doesn't declare anything. `ghul` builds a script
+with the newest release of each library.
+
+### other libraries
+
+Every other entry in `dependencies` names a source library that a wasm build
+compiles in after ghul-runtime. A source library is a directory that holds a
+`ghul-project.json` listing `wasm` among its targets. You declare it either
+with a `path`, or as a `git` repository at a `version`. `ghul` fetches a
+`git` library into the same cache as ghul-runtime.
+
+A `version` can be written as:
+
+- a bare release, `1.2.3`: exactly that release
+- `^1.2.3`: at least that release, and below the next major version
+- `~1.2.3`: at least that release, and below the next minor version
+- `>=1.2.3`: at least that release
+
+`ghul` uses the newest release that matches. It looks up the releases on
+every build, and if it can't reach GitHub, it uses the release it used last
+time.
+
+To use the head of a branch instead of a release, write `branch` in place of
+`version`. `ghul` looks up the branch's head on every build, so when the
+branch moves, `ghul` fetches it again at its new commit. If `ghul` can't
+reach GitHub, it uses the commit it used last time. `ghul` fetches each
+commit once and keeps it.
+
+With either `version` or `branch`, a `directory` names the library's
+directory within the repository, so one repository can hold several
+libraries.
+
+A library's own dependencies are compiled in too, each one before the
+libraries that use it. A `path` in a library's manifest is relative to that
+library's directory.
+
+A wasm build needs `ghul.compiler` 64.15.0 or newer. If the newest compiler
 installed is older, the build installs the newest release and uses that.
 
-Three options override the manifest for one build, which is how a repository
-tests its own checkout and how a release is stamped. `--version <version>`
-builds the program as that version in place of the manifest's `version`. `--compiler <command>` builds with the command given,
-such as `dotnet /path/to/publish/ghul.dll`, in place of an installed compiler;
-the libraries are the newest releases, as for any build. `--library <name>=<path>`, which can be given more than once,
-compiles the source library `name` (such as `ghul-runtime`) from the
-directory at `path`. All three work with `build`, `run` and `ghul project
-response-file`, and `--compiler` with `ghul project compiler`.
+## overriding the manifest
 
-Two environment variables override the manifest for every build, which is
-how a test harness that drives `ghul` chooses the compiler for all of them.
-`GHUL_COMPILER` is a compiler command, as `--compiler` takes one, which
-overrides it. `GHUL_COMPILER_VERSION` is refused.
+Three options override the manifest for one build. A repository uses them to
+test its own checkout, and a release uses them to stamp its version:
+
+- `--version <version>` builds the program as that version, in place of the
+  manifest's `version`.
+- `--compiler <command>` builds with the command you give, such as
+  `dotnet /path/to/publish/ghul.dll`, in place of an installed compiler. The
+  libraries are still the newest releases, as for any build.
+- `--library <name>=<path>` compiles the source library `name` (such as
+  `ghul-runtime`) from the directory at `path`. You can give it more than
+  once.
+
+All three options work with `build`, `run` and `ghul project response-file`,
+and `--compiler` also works with `ghul project compiler`.
+
+Two environment variables override the manifest for every build. A test
+harness that drives `ghul` uses them to choose the compiler for all its
+builds:
+
+- `GHUL_COMPILER` is a compiler command, in the same form `--compiler`
+  takes. It overrides `--compiler`.
+- `GHUL_COMPILER_VERSION` is refused.
 
 ## compiler hosts
 
-How the compiler is run is chosen by `--compiler-host` on `ghul project
-compiler` and `ghul project response-file`, then by `defaults.compiler-host`
-in the configuration file, for every build and every editor:
+The compiler host is the way `ghul` runs the compiler. `ghul` chooses it
+like this:
 
-```json
-{ "defaults": { "compiler-host": "llvm" } }
-```
+1. `--compiler-host`, on `ghul project compiler` and
+   `ghul project response-file`.
+2. Otherwise, `defaults.compiler-host` in the configuration file, which
+   applies to every build and every editor:
 
-Named by neither, `ghul` chooses the same way on every machine, with .NET or
-without: the compiler built for llvm where one is published, for Linux on x64
-and arm64, with the wasm-built one as its fallback, and otherwise the
-wasm-built one under Node. The managed compiler is used only where it is
-named, and for a build for the dotnet target. A machine that used the managed
-compiler before this choice changed fetches the compiler it now uses on its
-next build, and says so.
+   ```json
+   { "defaults": { "compiler-host": "llvm" } }
+   ```
 
-- `wasm`: the wasm-built compiler, run by Node; `ghul` fetches a Node where
-  there is none it can run.
+3. Otherwise, `ghul` chooses the same way on every machine, whether or not
+   it has .NET. On Linux x64 and arm64, where the compiler built for llvm is
+   published, `ghul` uses that compiler, and falls back to the wasm-built
+   compiler if it can't. Everywhere else, `ghul` uses the wasm-built compiler
+   under Node.js.
+
+`ghul` uses the managed compiler only when you name it, and for builds for
+the dotnet target. If a machine used the managed compiler before this choice
+changed, `ghul` fetches the compiler it now uses on the next build, and says
+so.
+
+The hosts are:
+
+- `wasm`: the wasm-built compiler, run by Node.js. If the machine doesn't
+  have a Node.js that can run it, `ghul` fetches one.
 - `dotnet`: the managed compiler, run by the .NET host.
 - `native`: the Native AOT compiler, built for Linux x64 only.
 - `llvm`: the compiler built for llvm, a native executable, for Linux on x64
-  and arm64. It builds for wasm and llvm, and serves an editor's analysis.
+  and arm64. It builds for wasm and llvm, and it serves an editor's analysis.
 
-Each is installed as it is needed into a directory of its own under the
-compiler cache, `compilers/<host>`. Any other value, or a host this machine
-cannot have, is an error naming the value. A compiler given as a command, by
-`--compiler` or `GHUL_COMPILER`, runs as given whatever the host says. A
-manifest does not choose the host. `GHUL_COMPILER_HOST` is ignored, with a
-warning naming the option and the key that replaced it.
+`ghul` installs each compiler when it is first needed, into its own
+directory under the compiler cache, `compilers/<host>`. If you name any other
+host, or a host this machine can't have, `ghul` reports an error that names
+the value.
+
+When you give the compiler as a command, with `--compiler` or
+`GHUL_COMPILER`, `ghul` runs that command as given, whatever the host
+setting says. A manifest can't choose the host. `ghul` ignores
+`GHUL_COMPILER_HOST` and prints a warning that names the option and the key
+that replaced it.
 
 ## native executables
 
 A project that lists the `llvm` target builds a native executable for Linux
 x86-64 into `out/llvm/`, and `ghul run --target llvm` runs it directly. With
-ghul.compiler 65.8.0 or newer the executable needs an x86-64-v3 CPU (AVX2 and
-BMI2, from about 2013 on). The
-first such build also fetches the newest `ghul-llvm` release,
-the linker and runtime it links with, into the same cache; setting `GHUL_LLVM`
-to a `ghul-llvm` executable uses that one instead. The compiler's code
-generation for this target is in its early stages, and a build reports what it
-cannot yet compile.
+ghul.compiler 65.8.0 or newer, the executable needs an x86-64-v3 CPU (one
+with AVX2 and BMI2, from about 2013 on).
 
-A debug build for llvm carries DWARF line tables and variables, is
-unoptimised unless `--optimise` says otherwise, and needs ghul.compiler
-65.14.0 or newer. Where the manifest names no compiler and the newest installed
-is older, the newest release is installed for it. `objdump` shows the source
-beside the machine code, and `gdb` steps through it:
+The first llvm build also fetches the newest release of `ghul-llvm`, the
+linker and runtime that the build links with, into the same cache. To use a
+different `ghul-llvm`, set `GHUL_LLVM` to its path.
+
+The compiler's code generation for this target is at an early stage. When a
+build uses something the compiler can't compile for llvm yet, the compiler
+reports it.
+
+### debugging
+
+A debug build for llvm has DWARF line tables and variables, and isn't
+optimized unless you give `--optimise`. It needs ghul.compiler 65.14.0 or
+newer. If the newest compiler installed is older, `ghul` installs the newest
+release for the build. `objdump` shows the source beside the machine code,
+and `gdb` steps through it:
 
 ```sh
 ghul build --debug
@@ -166,16 +226,23 @@ objdump -d -S out/llvm-debug/<name>
 gdb out/llvm-debug/<name>
 ```
 
+### reading the generated code
+
 `ghul build --emit asm` writes the assembly the llvm target generates, for
-reading rather than for assembling, and `--emit ll` writes the llvm IR
-optimised at the build's level. Each goes into a directory of its own beside
-the program's, named for the build's mode with `-asm` or `-ll` added:
-`out/llvm-asm/<name>.s`, `out/llvm-O3-ll/<name>.ll`, `out/llvm-debug-asm/<name>.s`.
-`--optimise` and `--debug` apply as they do to a program; at the default
-level, 2, the listing is of the code `ghul build` would link. No program is
-built, so `ghul run` and `ghul test` refuse `--emit`, and so does a build for
-another target. The listing covers the whole module, the runtime library's
-code included, not only the project's own functions.
+you to read rather than to assemble. `--emit ll` writes the llvm IR,
+optimized at the build's level.
+
+Each listing goes into its own directory beside the program's. The
+directory has the name of the build's directory with `-asm` or `-ll` added:
+`out/llvm-asm/<name>.s`, `out/llvm-O3-ll/<name>.ll`,
+`out/llvm-debug-asm/<name>.s`. `--optimise` and `--debug` work as they do
+for a program. At the default level, 2, the listing shows the same code
+`ghul build` would link.
+
+`--emit` doesn't build a program, so `ghul run` and `ghul test` refuse it,
+and so does a build for any target other than llvm. The listing covers the
+whole module, including the runtime library's code, not only the project's
+own functions.
 
 ```sh
 ghul build --emit asm
@@ -185,31 +252,47 @@ less out/llvm-asm/<name>.s
 ## builds for .NET
 
 A project that lists the `dotnet` target builds a .NET program into
-`out/dotnet/<name>.exe`, and `ghul run --target dotnet` runs it with `dotnet`.
-No .NET project file and no MSBuild are involved: the compiler is given the
-.NET base library's reference assemblies, found as the compiler finds them
-(the SDK's reference pack, or the runtime's own assemblies where only the
-runtime is installed), and the `ghul-runtime` assembly. Only the compiler that
-runs on .NET writes .NET assemblies, so a dotnet build always uses that one,
-whatever compiler host is configured for the other targets.
+`out/dotnet/<name>.exe`, and `ghul run --target dotnet` runs it with
+`dotnet`.
 
-The runtime stays an assembly on .NET rather than being compiled in. A
-dotnet build references the `ghul.runtime` package at the release the
-manifest's `ghul-runtime` dependency resolves to, taken from the NuGet
-packages folder where a .NET build has restored it, or downloaded into
-`~/.cache/ghul-cli/runtimes/<version>/` (`GHUL_RUNTIME_FEED` names another
-feed); the compiler's own runtime serves where it is that release, and where
-the dependency names a branch or a directory rather than a release. A program
-has the assembly copied beside it, and the `.runtimeconfig.json` the compiler
-writes. The other ghūl libraries the manifest names are compiled in from
-source, as on the other targets, and each has to list `dotnet`. A library
-builds to `out/dotnet/<name>.dll`.
+The build doesn't use a .NET project file or MSBuild. Instead, `ghul` gives
+the compiler two things:
 
-A dotnet build references nothing else. A manifest asking for a NuGet
-package, a project reference or a framework reference such as ASP.NET, under
-`dotnet.packages`, `dotnet.frameworks` or a dependency naming a `nuget`
-package, is refused: those programs are built with the .NET SDK from a
-`.ghulproj` and `dotnet build`.
+- the .NET base library's reference assemblies, found the same way the
+  compiler finds them: the SDK's reference pack, or the runtime's own
+  assemblies where only the runtime is installed
+- the `ghul-runtime` assembly
+
+Only the compiler that runs on .NET can write .NET assemblies, so a dotnet
+build always uses that compiler, whatever compiler host you configure for the
+other targets.
+
+On .NET, the runtime stays a separate assembly instead of being compiled into
+the program. A dotnet build references the `ghul.runtime` package at the
+release that the manifest's `ghul-runtime` dependency resolves to. `ghul`
+looks for the package in these places, in order:
+
+1. the NuGet packages folder, if a .NET build has already restored the
+   package there
+2. `~/.cache/ghul-cli/runtimes/<version>/`, downloading it there if it isn't
+   already present. `GHUL_RUNTIME_FEED` names a different feed to download
+   from.
+
+`ghul` uses the compiler's own runtime instead when that runtime is the same
+release, and when the dependency names a branch or a directory rather than a
+release.
+
+`ghul` copies the runtime assembly beside the program, along with the
+`.runtimeconfig.json` the compiler writes. The compiler compiles in the other
+ghūl libraries the manifest names from source, as it does on the other
+targets, and each of those libraries must list `dotnet` among its targets. A
+library project builds to `out/dotnet/<name>.dll`.
+
+A dotnet build doesn't reference anything else. `ghul` refuses a manifest
+that asks for a NuGet package, a project reference or a framework reference
+such as ASP.NET, whether under `dotnet.packages`, under `dotnet.frameworks`,
+or as a dependency that names a `nuget` package. Build those programs with
+the .NET SDK, from a `.ghulproj` and `dotnet build`.
 
 ```sh
 ghul new hello --target dotnet
