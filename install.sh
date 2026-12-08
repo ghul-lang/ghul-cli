@@ -5,8 +5,9 @@
 #
 # Needs a POSIX shell, tar, and curl or wget. It needs nothing else: no .NET
 # SDK, no .NET runtime, and no build tooling. What it installs is the same
-# whether or not this machine ever had .NET on it: the tool, plus a private
-# Node.js where the machine has no Node that ghul can run with (see --help).
+# whether or not this machine ever had .NET on it: the tool, plus, on macOS, a
+# private Node.js where the machine has no Node that ghul can run with (see
+# --help).
 #
 #   curl -fsSL https://raw.githubusercontent.com/ghul-lang/ghul-cli/main/install.sh | sh
 #
@@ -29,22 +30,25 @@ REPOSITORY="ghul-lang/ghul-cli"
 
 usage() {
     cat <<EOF
-usage: install.sh [--version <tag>] [--dir <path>] [--no-node] [--dry-run] [--help]
+usage: install.sh [--version <tag>] [--dir <path>] [--node | --no-node] [--dry-run] [--help]
 
   --version <tag>   the ghul-cli release to install, 'latest' by default;
                     where the latest has no archive for this platform, the
                     newest release that has one
   --dir <path>      where to install it, ${DEFAULT_ROOT} by default
-  --no-node         do not fetch Node.js where no usable one is found
+  --node            fetch Node.js where no usable one is found, on Linux too
+  --no-node         do not fetch Node.js
   --dry-run         report what would happen and install nothing
   --help            this text
 
-ghul runs wasm programs with Node.js; its compiler on Linux is a native
-program and needs no Node. Node.js 22.19 or later on the 22 line, 24.15 or
-later on the 24 line, or 25 or later will do, and a node on PATH that is one
-of those is used. Otherwise the script says so and fetches the newest
-Node.js 24 from nodejs.org into ~/.local/share/ghul/node (or XDG_DATA_HOME),
-checked against the release's SHASUMS256.txt; it does not touch PATH.
+ghul runs wasm programs with Node.js. On Linux ghul builds native programs,
+and its compiler is native too, so the script fetches no Node there: a wasm
+run fetches one the first time it needs it, and --node fetches it now. On
+macOS, Node.js 22.19 or later on the 22 line, 24.15 or later on the 24 line,
+or 25 or later will do, and a node on PATH that is one of those is used.
+Otherwise the script says so and fetches the newest Node.js 24 from
+nodejs.org into ~/.local/share/ghul/node (or XDG_DATA_HOME), checked against
+the release's SHASUMS256.txt; it does not touch PATH.
 
 Installing puts a directory on PATH if it is not already on it; the script
 says which, and prints the line to add if you would rather do it yourself.
@@ -70,7 +74,7 @@ fail() {
 version="${DEFAULT_VERSION}"
 root="${DEFAULT_ROOT}"
 dry_run="false"
-want_node="true"
+want_node=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -94,6 +98,10 @@ while [ $# -gt 0 ]; do
             ;;
         --dry-run)
             dry_run="true"
+            shift
+            ;;
+        --node)
+            want_node="true"
             shift
             ;;
         --no-node)
@@ -142,6 +150,16 @@ case "${rid}" in
     linux-x64 | linux-arm64 | osx-arm64) ;;
     *) fail "ghul-cli is not built for ${rid}; install the .NET SDK and run 'dotnet tool install -g ghul.cli' instead" ;;
 esac
+
+# On Linux ghul builds native programs and a wasm run fetches Node.js when it
+# first needs one, so Node is fetched here only where asked for; on macOS wasm
+# is the default target, and Node is fetched unless --no-node says otherwise.
+if [ -z "${want_node}" ]; then
+    case "${os_name}" in
+        linux) want_node="later" ;;
+        *) want_node="true" ;;
+    esac
+fi
 
 # --- how we fetch ------------------------------------------------------------
 
@@ -303,6 +321,8 @@ if [ "${dry_run}" = "true" ]; then
         say "ghul would run with ${node_found}."
     elif [ "${want_node}" = "true" ]; then
         say "${node_reason}; Node.js 24 would be fetched from ${node_base} into ${node_root}."
+    elif [ "${want_node}" = "later" ]; then
+        say "ghul builds native programs here, so no Node.js would be fetched; a wasm run fetches one when it first needs it, and --node fetches it now."
     else
         say "${node_reason}; --no-node, so none would be fetched."
     fi
@@ -428,6 +448,9 @@ if [ -z "${node_found}" ] && [ "${want_node}" = "true" ]; then
 
     node_found="Node.js ${node_version} in ${node_root}"
     say "installed ${node_found}."
+elif [ -z "${node_found}" ] && [ "${want_node}" = "later" ]; then
+    say ""
+    say "ghul builds native programs here, so no Node.js was fetched; a wasm run fetches one when it first needs it, and --node fetches it now."
 elif [ -z "${node_found}" ]; then
     say ""
     say "${node_reason}; --no-node, so none was fetched. 'ghul install node' brings one in later."

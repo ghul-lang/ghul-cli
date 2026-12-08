@@ -192,6 +192,21 @@ namespace Ghul.Cli is
         yrt
     si
 
+    // Why a wasm program cannot be run here, or null where it can: a run
+    // whose chosen host is node fetches one where the machine has none, and
+    // a named wasmtime host fetches itself where it is missing.
+    wasm_run_host_problem(manifest_host_wasm: string?, global_host_wasm: string?) -> string? is
+        if Ghul.Project.WASM_HOST_SELECTION.chosen_for_wasm(manifest_host_wasm, global_host_wasm) then
+            return null
+        fi
+
+        if let (problem): ERROR = ensure_node(true) then
+            return problem
+        fi
+
+        return null
+    si
+
     // A Node.js that runs the wasm target: the one the machine has, or one
     // fetched into the cache where it has none. The wasm-built compiler and
     // wasm programs run under it.
@@ -1263,12 +1278,20 @@ namespace Ghul.Cli is
         script_args: Collections.List[string],
         force: bool
     ) -> int is
+        let problem: string? mut = null
+        let defaults = Ghul.Project.GLOBAL_DEFAULTS.read(Ghul.Project.GLOBAL_DEFAULTS.path(), problem ref)
+
+        if target == Ghul.Project.BuildTarget.WASM then
+            if let host_problem: string = wasm_run_host_problem(null, defaults.host_wasm) then
+                LOG.say(host_problem)
+                return 1
+            fi
+        fi
+
         let built = build_native_script(script, target, reason, force)
 
         if let project: Ghul.Project.LOADED_PROJECT = built.project then
             let say = (message: string) -> void => LOG.say("{message}")
-            let problem: string? mut = null
-            let defaults = Ghul.Project.GLOBAL_DEFAULTS.read(Ghul.Project.GLOBAL_DEFAULTS.path(), problem ref)
 
             return Ghul.Project.PROJECT_RUN.run(project, built.output, script_args, defaults.host_wasm, say)
         fi
@@ -1694,13 +1717,13 @@ namespace Ghul.Cli is
         let mode =
             Ghul.Project.BUILD_MODE(command_line.debug, command_line.optimise ?? project.manifest.options.optimise, command_line.emit)
 
-        // Said before building rather than after, so a run that cannot
+        // Done before building rather than after, so a run that cannot
         // happen does not wait for a build first. Only a run whose chosen
-        // host is node needs node; a named wasmtime host fetches itself
-        // where it is missing.
+        // host is node needs node, fetched where the machine has none; a
+        // named wasmtime host fetches itself where it is missing.
         if wants_run /\ project.target == Ghul.Project.BuildTarget.WASM /\ project.manifest.kind == Ghul.Project.ManifestKind.PROGRAM then
-            if !Ghul.Project.WASM_HOST_SELECTION.chosen_for_wasm(project.manifest.host_wasm, global_defaults.host_wasm) then
-                say(MACHINE_TARGETS.no_node())
+            if let problem: string = wasm_run_host_problem(project.manifest.host_wasm, global_defaults.host_wasm) then
+                say(problem)
                 return 1
             fi
         fi

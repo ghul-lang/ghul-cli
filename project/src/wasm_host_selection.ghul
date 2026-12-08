@@ -86,7 +86,11 @@ namespace Ghul.Project is
         cannot_start(name: string) -> string static is
             if name =~ "node" then
                 if let (problem): Result.ERROR = NODE_RUNTIME.problem() then
-                    return "{problem}; ghul install node brings in a release that can"
+                    if problem =~ "no Node.js" then
+                        return "no Node.js was found; ghul install node brings one in"
+                    fi
+
+                    return "{problem}; ghul install node brings in one ghul can run with"
                 fi
 
                 return "node was not found; ghul install node brings one in"
