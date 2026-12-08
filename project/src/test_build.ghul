@@ -26,14 +26,14 @@ namespace Ghul.Project is
             let manifest = project.manifest
 
             if manifest.kind != ManifestKind.PROGRAM /\ manifest.kind != ManifestKind.LIBRARY then
-                return ERROR("{manifest.name} holds no sources, so it has no tests")
+                return ERROR("{manifest.name} doesn't have any sources, so it doesn't have any tests")
             fi
 
             let test = manifest.test
 
             if !test? then
                 return ERROR(
-                    "ghul-project.json has no test section; add one naming the test sources and the test library, as in "
+                    "ghul-project.json doesn't have a test section; add one naming the test sources and the test library, as in "
                     "\"test\": {{ \"sources\": [\"tests/**/*.ghul\"], \"dependencies\": {{ \"ghul-testing\": {{ \"git\": \"{KNOWN_LIBRARIES.repository("ghul-testing")}\", \"version\": \">=0.3.0\" }} }} }}")
             fi
 

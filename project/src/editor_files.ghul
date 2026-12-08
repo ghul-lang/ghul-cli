@@ -213,7 +213,7 @@ namespace Ghul.Project is
                         let read = COMPILER_HOST.read(value)
 
                         if !read.host? then
-                            return _problem(overrides, "--compiler-host is '{value}', which is none of auto, wasm, dotnet, native and llvm")
+                            return _problem(overrides, "--compiler-host is '{value}', which isn't one of auto, wasm, dotnet, native and llvm")
                         fi
 
                         host = read.host

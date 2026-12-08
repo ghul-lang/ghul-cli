@@ -9,11 +9,11 @@ namespace Ghul.Cli is
     /// where `ghul-llvm` is cached or can be fetched; dotnet where there is a
     /// .NET host, which runs the compiler that builds for it and the program
     /// it builds; and wasm everywhere, since a run fetches the Node.js or
-    /// wasmtime host it lacks. A target is ready where ghul doesn't have to
-    /// fetch an engine first: llvm wherever it can be built, since ghul-llvm
-    /// is part of the toolchain a build fetches, and wasm where the build is
-    /// not to be run or the host the manifest, the machine's global
-    /// defaults or the built-in default chooses is there to run it.
+    /// wasmtime host it lacks. `is_ready` says whether a target can be built
+    /// and run with what is already installed: llvm wherever it can be built,
+    /// since ghul-llvm is part of the toolchain a build fetches, and wasm
+    /// where the build is not to be run or the host the manifest, the
+    /// machine's global defaults or the built-in default chooses is installed.
     ///
     /// - will_run: whether what is built is to be run as well
     /// - is_script: whether a script is being built rather than a project
@@ -28,7 +28,7 @@ namespace Ghul.Cli is
                 if Host.HOST.has_dotnet() then
                     OK(unit())
                 else
-                    ERROR("building for dotnet needs .NET, which wasn't found")
+                    ERROR("install .NET")
                 fi
             when BuildTarget.WASM then OK(unit())
             esac
@@ -51,7 +51,7 @@ namespace Ghul.Cli is
             let triple = LLVM_TOOLCHAIN.triple()
 
             if !triple? then
-                return ERROR("ghul-llvm is not built for {Host.HOST.rid() ?? "this platform"}; it is released for Linux x64 and arm64 only")
+                return ERROR("ghul-llvm only supports Linux x64 and arm64")
             fi
 
             let toolchain = LLVM_TOOLCHAIN.for_this_user()
@@ -61,7 +61,7 @@ namespace Ghul.Cli is
             fi
 
             if let (problem): Result.ERROR = toolchain.fetch_problem() then
-                return ERROR("ghul-llvm cannot be fetched: {problem}")
+                return ERROR("ghul-llvm has to be fetched first, and fetching it failed: {problem}")
             fi
 
             return OK(unit())

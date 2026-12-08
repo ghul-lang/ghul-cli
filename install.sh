@@ -210,7 +210,7 @@ elif command -v wget >/dev/null 2>&1; then
     fetch_to_stdout() { wget -qO- "$1"; }
     final_url() { wget -q --spider -S "$1" 2>&1 | sed -n 's/^ *[Ll]ocation: *//p' | tail -n 1; }
 else
-    fail "neither curl nor wget was found; one of them is needed to download ghul-cli"
+    fail "ghul-cli needs curl or wget to download; install one of them"
 fi
 
 # sha256sum on Linux, shasum on macOS, which has no sha256sum.
@@ -219,7 +219,7 @@ if command -v sha256sum >/dev/null 2>&1; then
 elif command -v shasum >/dev/null 2>&1; then
     checksum_of() { shasum -a 256 "$1" | cut -d' ' -f1; }
 else
-    fail "neither sha256sum nor shasum was found; one of them is needed to check the download"
+    fail "checking the download needs sha256sum or shasum; install one of them"
 fi
 
 # --- which release -----------------------------------------------------------
@@ -267,7 +267,7 @@ if [ "${version}" = "latest" ]; then
         found=$(printf '%s' "${index}" | grep -o "\"browser_download_url\": *\"[^\"]*/ghul-cli-${rid}.tar.gz\"" | head -n 1 | sed 's|.*"\([^"]*\)"$|\1|')
 
         if [ -z "${found}" ]; then
-            fail "no recent release of ${REPOSITORY} has ghul-cli-${rid}.tar.gz"
+            fail "the recent releases of ${REPOSITORY} don't include ghul-cli-${rid}.tar.gz"
         fi
 
         version=$(printf '%s' "${found}" | sed 's|.*/download/\([^/]*\)/[^/]*$|\1|')
@@ -383,7 +383,7 @@ mkdir -p "${work}/unpack"
 tar -xzf "${work}/${archive}" -C "${work}/unpack" || fail "the archive could not be unpacked"
 
 if [ ! -x "${work}/unpack/ghul" ]; then
-    fail "the archive holds no ghul executable at its root"
+    fail "the archive doesn't have a ghul executable at its root"
 fi
 
 # --- install -----------------------------------------------------------------
@@ -434,7 +434,7 @@ if [ -z "${node_found}" ] && [ "${want_node}" = "true" ]; then
 
     node_line="$(printf '%s\n' "${node_sums}" | grep " node-v[0-9.]*-${node_platform}\.${node_ext}\$" | head -n 1 || true)"
 
-    [ -n "${node_line}" ] || fail "nodejs.org has no Node.js 24 for ${node_platform}"
+    [ -n "${node_line}" ] || fail "nodejs.org doesn't have a Node.js 24 release for ${node_platform}"
 
     node_sum="${node_line%% *}"
     node_file="${node_line##* }"
@@ -458,7 +458,7 @@ if [ -z "${node_found}" ] && [ "${want_node}" = "true" ]; then
     tar ${node_unpack} "${work}/${node_file}" -C "${node_staged}" --strip-components=1 \
         || fail "${node_file} could not be unpacked"
 
-    [ -x "${node_staged}/bin/node" ] || fail "${node_file} holds no bin/node"
+    [ -x "${node_staged}/bin/node" ] || fail "${node_file} doesn't contain bin/node"
 
     rm -rf "${node_root:?}/${node_version}"
     mv "${node_staged}" "${node_root}/${node_version}" || fail "Node.js could not be installed into ${node_root}"

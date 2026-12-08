@@ -75,7 +75,7 @@ namespace Ghul.Repl.Host is
                     fi
 
                     if !File.exists(Path.join([scratch_directory, COMPILER_STORE.WASM_LOADER_FILE_NAME])) then
-                        return ERROR("the wasm-built archive for ghul.compiler {version} carries no compiler")
+                        return ERROR("the wasm-built archive for ghul.compiler {version} doesn't contain a compiler")
                     fi
 
                     try
@@ -105,7 +105,7 @@ namespace Ghul.Repl.Host is
                 let answer = Ghul.Project.TRANSFER.get(client, url)
 
                 if !answer.is_success then
-                    return ERROR("ghul.compiler {version} has no wasm-built compiler (HTTP {answer.status})")
+                    return ERROR("ghul.compiler {version} doesn't include a wasm-built compiler (HTTP {answer.status})")
                 fi
 
                 let bytes = answer.body!

@@ -255,7 +255,7 @@ namespace Ghul.Project is
                     if !Directory.exists(root) then
                         say("the snapshots directory {snapshots} doesn't exist; create {example}, or run ghul test --capture to write it from the program's current output")
                     else
-                        say("{snapshots} has no cases; add a directory holding a run.expected, such as {example}, or run ghul test --capture to write it from the program's current output")
+                        say("{snapshots} doesn't have any cases; add a directory holding a run.expected, such as {example}, or run ghul test --capture to write it from the program's current output")
                     fi
 
                     return 2

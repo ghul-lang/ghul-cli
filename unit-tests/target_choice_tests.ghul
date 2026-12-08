@@ -12,17 +12,22 @@ namespace Ghul.Cli.Tests is
     use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
     use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
 
+    // Why the test machines can't build `target`: for llvm, what it takes, as
+    // the real machine says it; for the others, nothing more to add.
+    _reason(target: BuildTarget) -> string =>
+        if target == BuildTarget.LLVM then "ghul-llvm only supports Linux x64 and arm64" else "" fi
+
     // A machine that can build exactly the targets it is given.
     class _MACHINE(_can: ARRAY[BuildTarget]): TargetAvailability is
         why_not(target: BuildTarget) -> Result[unit, string] =>
-            if _can |> Ghul.Pipes.any(t => t == target) then OK(unit()) else ERROR("{BUILD_TARGETS.name(target)} isn't available here") fi
+            if _can |> Ghul.Pipes.any(t => t == target) then OK(unit()) else ERROR(_reason(target)) fi
     si
 
     // A machine that can build the targets in `_can`, and is ready for those
     // in `_ready` without a fetch.
     class _FETCHING_MACHINE(_can: ARRAY[BuildTarget], _ready: ARRAY[BuildTarget]): TargetAvailability is
         why_not(target: BuildTarget) -> Result[unit, string] =>
-            if _can |> Ghul.Pipes.any(t => t == target) then OK(unit()) else ERROR("{BUILD_TARGETS.name(target)} isn't available here") fi
+            if _can |> Ghul.Pipes.any(t => t == target) then OK(unit()) else ERROR(_reason(target)) fi
 
         is_ready(target: BuildTarget) -> bool =>
             _ready |> Ghul.Pipes.any(t => t == target)
@@ -133,13 +138,23 @@ namespace Ghul.Cli.Tests is
             assert !chosen.reason?
         si
 
+        // With nothing buildable, the targets are named once, and what it takes
+        // follows only for a target whose reason adds to that.
         @Test()
-        nothing_buildable_says_why_for_each_target() is
+        nothing_buildable_names_the_targets_once_and_what_each_takes() is
             let listed = LIST[BuildTarget]([BuildTarget.LLVM, BuildTarget.WASM])
             let chosen = TARGET_CHOICE.choose(listed, null, _MACHINE([]))
 
             assert !chosen.target?
-            assert chosen.problem =~ "this machine can't build any of the targets the manifest lists: llvm isn't available here; wasm isn't available here" else chosen.problem ?? "null"
+            assert chosen.problem =~ "this machine can't build llvm or wasm, which this project builds for\n  to build for llvm: ghul-llvm only supports Linux x64 and arm64" else chosen.problem ?? "null"
+        si
+
+        @Test()
+        nothing_buildable_from_three_targets_lists_them_once() is
+            let listed = LIST[BuildTarget]([BuildTarget.WASM, BuildTarget.DOTNET, BuildTarget.LLVM])
+            let chosen = TARGET_CHOICE.choose(listed, null, _MACHINE([]))
+
+            assert chosen.problem =~ "this machine can't build wasm, dotnet or llvm, which this project builds for\n  to build for llvm: ghul-llvm only supports Linux x64 and arm64" else chosen.problem ?? "null"
         si
 
         @Test()
@@ -162,7 +177,7 @@ namespace Ghul.Cli.Tests is
             let chosen = TARGET_CHOICE.for_script(null, true, _MACHINE([BuildTarget.WASM]))
 
             assert chosen.target =~ BuildTarget.WASM else chosen.problem ?? "null"
-            assert chosen.reason =~ "building for wasm, since llvm isn't available here" else chosen.reason ?? "null"
+            assert chosen.reason =~ "building for wasm, since ghul-llvm only supports Linux x64 and arm64" else chosen.reason ?? "null"
         si
 
         @Test()
@@ -186,7 +201,7 @@ namespace Ghul.Cli.Tests is
 
             let nothing = TARGET_CHOICE.for_script(null, false, _MACHINE([]))
 
-            assert nothing.problem =~ "this machine can't build any of the targets a script can be built for: wasm isn't available here" else nothing.problem ?? "null"
+            assert nothing.problem =~ "this machine can't build wasm, which a script builds for" else nothing.problem ?? "null"
         si
     si
 si

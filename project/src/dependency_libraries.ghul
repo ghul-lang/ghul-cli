@@ -114,7 +114,7 @@ namespace Ghul.Project is
             let manifest_path = MANIFEST_LOCATION.find_in(root)
 
             if !manifest_path? then
-                return ERROR("{name} at {root} has no {MANIFEST_LOCATION.FILE_NAME}")
+                return ERROR("{name} at {root} doesn't have a {MANIFEST_LOCATION.FILE_NAME}")
             fi
 
             let outcome = MANIFEST_READER.read(File.read_all_text(manifest_path), manifest_path)

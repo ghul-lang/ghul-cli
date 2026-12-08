@@ -358,7 +358,7 @@ namespace Ghul.Cli is
         out.write_line("       ghul version")
         out.write_line("       a `-` in place of <script> reads the source from stdin")
         out.write_line("       --emit asm or --emit ll on an llvm build writes the assembly or the optimised IR")
-        out.write_line("       to out/llvm[-<mode>]-asm/<name>.s or out/llvm[-<mode>]-ll/<name>.ll, building no program")
+        out.write_line("       to out/llvm[-<mode>]-asm/<name>.s or out/llvm[-<mode>]-ll/<name>.ll, without building a program")
         out.write_line("       --help or -h after ghul or a command prints this")
     si
 
@@ -470,7 +470,7 @@ namespace Ghul.Cli is
         let path = Ghul.Project.MANIFEST_LOCATION.find_in(Directory.get_current_directory())
 
         if !path? then
-            LOG.say("no {Ghul.Project.MANIFEST_LOCATION.FILE_NAME} in this directory")
+            LOG.say("this directory doesn't have a {Ghul.Project.MANIFEST_LOCATION.FILE_NAME}")
 
             return 1
         fi
@@ -502,7 +502,7 @@ namespace Ghul.Cli is
         let kind = cast Ghul.Project.ReadOutcome.OK(outcome).manifest.kind
 
         if kind == Ghul.Project.ManifestKind.WORKSPACE \/ kind == Ghul.Project.ManifestKind.COLLECTION then
-            LOG.say("a workspace or collection manifest lists no dependencies of its own; add the library to one of its projects")
+            LOG.say("a workspace or collection manifest doesn't list dependencies of its own; add the library to one of its projects")
 
             return 1
         fi
@@ -589,7 +589,7 @@ namespace Ghul.Cli is
         let part = found!.part
 
         if part.targets.count == 0 then
-            LOG.say("{part.id} has no target this machine can build")
+            LOG.say("this machine can't build any of the targets {part.id} lists")
             return 1
         fi
 
@@ -718,7 +718,7 @@ namespace Ghul.Cli is
             let argument = rest[i]
 
             if argument =~ "--version" \/ argument.starts_with("--version=") then
-                LOG.say("install takes no version; it installs the newest release")
+                LOG.say("install doesn't take a version; it installs the newest release")
                 return 1
             elif argument =~ "--llvm" then
                 llvm_built = true
@@ -752,7 +752,7 @@ namespace Ghul.Cli is
         fi
 
         if positional.count > 1 then
-            LOG.say("install takes no version; it installs the newest release")
+            LOG.say("install doesn't take a version; it installs the newest release")
             return 1
         fi
 
@@ -822,7 +822,7 @@ namespace Ghul.Cli is
             if argument =~ "--check" then
                 check_only = true
             elif argument =~ "--version" \/ argument.starts_with("--version=") then
-                LOG.say("update takes no version; it updates to the newest release")
+                LOG.say("update doesn't take a version; it updates to the newest release")
                 return 1
             else
                 Std.error.write_line("usage: ghul update [--check]")
@@ -866,7 +866,7 @@ namespace Ghul.Cli is
         fi
 
         if let rid: string = Host.HOST.rid() /\ !update.has_archive(tag, rid) then
-            LOG.say("the latest release, {LOG.version(tag)}, has no build for {rid}; ghul {LOG.version(running)} stays installed")
+            LOG.say("the latest release, {LOG.version(tag)}, doesn't have a build for {rid}; ghul {LOG.version(running)} stays installed")
             return 0
         fi
 
@@ -1404,7 +1404,7 @@ namespace Ghul.Cli is
             if LLVM_TOOLCHAIN.triple()? then
                 LOG.say("the .NET REPL needs the .NET SDK, which this ghul cannot find")
             else
-                LOG.say("no REPL is supported on this configuration: the .NET REPL needs the .NET SDK, which was not found, and the native REPL needs Linux on x64 or arm64")
+                LOG.say("this configuration doesn't support a REPL: the .NET REPL needs the .NET SDK, which was not found, and the native REPL needs Linux on x64 or arm64")
             fi
 
             return 1
@@ -1629,7 +1629,7 @@ namespace Ghul.Cli is
         // A listing is for reading: it is not a program, so a run or a test
         // has nothing to start.
         if command_line.emit? /\ wants_run then
-            say("--emit writes a listing in place of the program, so it is for ghul build; ghul {if for_tests then "test" else "run" fi} would have nothing to start")
+            say("--emit writes a listing in place of the program, so it is for ghul build; ghul {if for_tests then "test" else "run" fi} wouldn't have a program to start")
             return 1
         fi
 

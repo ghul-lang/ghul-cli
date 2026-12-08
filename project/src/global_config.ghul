@@ -100,7 +100,7 @@ namespace Ghul.Project is
             if key =~ "engine" \/ key =~ COMPILER_HOST.CONFIG_KEY then
                 return null
             elif key =~ "prefer" then
-                return "a project now builds the first target its manifest lists that this machine can build, so there is nothing for prefer to choose; remove it, and name a target with --target or GHUL_TARGET"
+                return "a project now builds the first target its manifest lists that this machine can build, so prefer doesn't choose anything; remove it, and name a target with --target or GHUL_TARGET"
             elif key =~ "host" then
                 return "host is now engine: write \"engine\": {{ \"wasm\": \"node\" }} or wasmtime"
             fi
@@ -157,7 +157,7 @@ namespace Ghul.Project is
                 return (host = name, problem = null)
             fi
 
-            return (host = null, problem = "defaults.engine.wasm is neither wasmtime nor node")
+            return (host = null, problem = "defaults.engine.wasm must be wasmtime or node")
         si
 
         _compiler_host(defaults: JsonElement) -> (host: CompilerHost?, problem: string?) static is

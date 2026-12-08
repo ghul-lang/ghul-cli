@@ -80,7 +80,7 @@ namespace Ghul.Repl.Host is
                 od
 
                 if releases.count == 0 then
-                    return ERROR("the feed at {url} lists no releases")
+                    return ERROR("the feed at {url} doesn't list any releases")
                 fi
 
                 return OK(releases[releases.count - 1])
@@ -149,7 +149,7 @@ namespace Ghul.Repl.Host is
                     fi
 
                     if !File.exists(Path.join([scratch_directory, "ghul.dll"])) then
-                        return ERROR("the ghul.compiler {version} package carries no compiler")
+                        return ERROR("the ghul.compiler {version} package doesn't contain a compiler")
                     fi
 
                     try
@@ -181,7 +181,7 @@ namespace Ghul.Repl.Host is
                 let path = IO.Uri(url).local_path
 
                 if !File.exists(path) then
-                    return ERROR("ghul.compiler {version} is not on the feed (no {url})")
+                    return ERROR("ghul.compiler {version} is not on the feed ({url} doesn't exist)")
                 fi
 
                 File.copy(path, destination, true)

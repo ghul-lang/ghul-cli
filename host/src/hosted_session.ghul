@@ -231,7 +231,7 @@ namespace Ghul.Repl.Host is
             let directory = _probe_directory ?? ""
 
             if directory.length == 0 then
-                return ERROR("this session keeps no directory to add a reference to")
+                return ERROR("this session doesn't keep a directory to add a reference to")
             fi
 
             let name: string mut

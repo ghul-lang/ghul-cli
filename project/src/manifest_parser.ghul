@@ -605,7 +605,7 @@ namespace Ghul.Project is
             fi
 
             if !has_git /\ !has_path then
-                _report("dependencies.{name}", "a dependency has neither git nor path")
+                _report("dependencies.{name}", "a dependency needs git or path")
                 return null
             fi
 
@@ -672,7 +672,7 @@ namespace Ghul.Project is
             let directory = _dependency_string(name, entry, "directory")
 
             if !branch? /\ !version? then
-                _report("dependencies.{name}", "a git dependency has neither version nor branch")
+                _report("dependencies.{name}", "a git dependency needs version or branch")
                 return null
             fi
 
@@ -876,7 +876,7 @@ namespace Ghul.Project is
                 return text
             fi
 
-            _report(key, "the value is none of none, roots and all")
+            _report(key, "the value must be none, roots or all")
 
             return null
         si
@@ -895,7 +895,7 @@ namespace Ghul.Project is
             if text =~ "parallel" then
                 return true
             elif text !~ "default" then
-                _report("llvm.collector", "the value is neither default nor parallel")
+                _report("llvm.collector", "the value must be default or parallel")
             fi
 
             return false
@@ -922,7 +922,7 @@ namespace Ghul.Project is
             if text =~ "dynamic" then
                 return true
             elif text !~ "static" then
-                _report("llvm.link-mode", "the value is neither static nor dynamic")
+                _report("llvm.link-mode", "the value must be static or dynamic")
             fi
 
             return false
@@ -1094,7 +1094,7 @@ namespace Ghul.Project is
                 return name
             fi
 
-            _report("wasm.engine", "the value is neither wasmtime nor node")
+            _report("wasm.engine", "the value must be wasmtime or node")
 
             return null
         si

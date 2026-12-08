@@ -272,7 +272,7 @@ print a note giving the new spellings: `ghul install compiler` and
 
 `ghul install llvm` installs `ghul-llvm`, the tool an llvm build links with.
 It doesn't need a compiler, and it installs the newest release. `ghul-llvm`
-is released for Linux on x64 and arm64.
+supports Linux on x64 and arm64.
 
 `ghul install wasmtime` installs the wasmtime host, which runs wasm programs
 where there is no Node.js. If a run needs wasmtime and doesn't find it,

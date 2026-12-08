@@ -91,7 +91,7 @@ namespace Ghul.Project is
                     return OK(own)
                 fi
 
-                return ERROR("{RUNTIME_LIBRARY.NAME} is declared with no release, and the compiler carries no {FILE_NAME}; declare a version for the dotnet target")
+                return ERROR("{RUNTIME_LIBRARY.NAME} is declared without a release, and the compiler doesn't include {FILE_NAME}; declare a version for the dotnet target")
             fi
 
             if let own = bundled /\ _is_release(own, wanted) then
@@ -181,7 +181,7 @@ namespace Ghul.Project is
                 let path = IO.Uri(url).local_path
 
                 if !File.exists(path) then
-                    return ERROR("{PACKAGE} {version} is not on the feed (no {url})")
+                    return ERROR("{PACKAGE} {version} is not on the feed ({url} doesn't exist)")
                 fi
 
                 return OK(File.read_all_bytes(path))
@@ -243,7 +243,7 @@ namespace Ghul.Project is
                     od
 
                     if !entry? then
-                        return ERROR("the {PACKAGE} {version} package carries no {FILE_NAME}")
+                        return ERROR("the {PACKAGE} {version} package doesn't contain {FILE_NAME}")
                     fi
 
                     let input = entry.open()

@@ -75,10 +75,10 @@ namespace Ghul.Project is
             od
 
             if range? then
-                return ERROR("{name}: {source} has no release in {range!}")
+                return ERROR("{name}: {source} doesn't have a release in {range!}")
             fi
 
-            return ERROR("{name}: {source} has no release")
+            return ERROR("{name}: {source} doesn't have any releases")
         si
 
         /// The name a range is recorded under.

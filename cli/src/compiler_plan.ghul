@@ -42,19 +42,19 @@ namespace Ghul.Cli is
                     kinds.add(CompilerKind.WASM)
                 when Ghul.Project.CompilerHost.DOTNET then
                     if !machine.has_dotnet then
-                        return ERROR("the compiler host is dotnet, but no .NET host was found")
+                        return ERROR("the compiler host is dotnet, but .NET isn't installed")
                     fi
 
                     kinds.add(CompilerKind.MANAGED)
                 when Ghul.Project.CompilerHost.NATIVE then
                     if !machine.native_is_built then
-                        return ERROR("the compiler host is native, but there is no Native AOT compiler for {platform}")
+                        return ERROR("the compiler host is native, but ghul.compiler doesn't include a Native AOT compiler for {platform}")
                     fi
 
                     kinds.add(CompilerKind.NATIVE)
                 when Ghul.Project.CompilerHost.LLVM then
                     if !machine.llvm_compiler_is_built then
-                        return ERROR("the compiler host is llvm, but there is no llvm-built compiler for {platform}")
+                        return ERROR("the compiler host is llvm, but ghul.compiler doesn't include an llvm-built compiler for {platform}")
                     fi
 
                     kinds.add(CompilerKind.LLVM_BUILT)

@@ -90,7 +90,7 @@ namespace Ghul.Project is
             let tasks: JsonElement mut
 
             if !root.try_get_property("tasks", tasks ref) \/ tasks.value_kind != JsonValueKind.ARRAY then
-                return ERROR("the Rosetta Code index lists no tasks")
+                return ERROR("the Rosetta Code index doesn't list any tasks")
             fi
 
             for task in tasks.enumerate_array() do
@@ -117,10 +117,10 @@ namespace Ghul.Project is
                     return ERROR("{slug} is solved more than one way; name one of {ids}")
                 fi
 
-                return ERROR("{slug} has no part {name}")
+                return ERROR("{slug} doesn't have a part {name}")
             od
 
-            return ERROR("no Rosetta Code task {slug} is solved in ghul-rosetta-code")
+            return ERROR("ghul-rosetta-code doesn't have a solution to the Rosetta Code task {slug}")
         si
 
         /// The name of the project directory for `part`: the task's slug,

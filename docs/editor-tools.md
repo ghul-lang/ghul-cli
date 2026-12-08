@@ -30,7 +30,7 @@ this:
 1. If you give `--target`, `ghul` uses that target.
 2. Otherwise, if `GHUL_TARGET` is set, `ghul` uses that target.
 3. Otherwise, `ghul` chooses the target the way a build does: the first
-   target listed that the machine is ready for.
+   target listed that the machine can build.
 
 ## compiler
 
