@@ -33,7 +33,7 @@ function Usage {
     Say ''
     Say '  --version <tag>   the ghul-cli release to install, latest by default'
     Say '  --dir <path>      where to install it, %LOCALAPPDATA%\ghul by default'
-    Say '  --no-node         do not fetch Node.js, even where node isn't on PATH'
+    Say "  --no-node         do not fetch Node.js, even where node isn't on PATH"
     Say '  --dry-run         report what would happen and install nothing'
     Say '  --help            this text'
     Say ''
@@ -253,7 +253,7 @@ try {
 
     $fresh = Join-Path $unpacked 'ghul.exe'
 
-    if (-not (Test-Path $fresh)) { Fail 'the archive doesn't have ghul.exe at its root' }
+    if (-not (Test-Path $fresh)) { Fail "the archive doesn't have ghul.exe at its root" }
 
     # --- install -------------------------------------------------------------
 
