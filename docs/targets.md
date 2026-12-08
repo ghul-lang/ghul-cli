@@ -166,15 +166,14 @@ like this:
    { "defaults": { "compiler-host": "llvm" } }
    ```
 
-3. Otherwise, `ghul` chooses the same way on every machine, whether or not
-   it has .NET. On Linux x64 and arm64, where the compiler built for llvm is
+3. Otherwise, on Linux x64 and arm64, where the compiler built for llvm is
    published, `ghul` uses that compiler, and falls back to the wasm-built
    compiler if it can't. Everywhere else, `ghul` uses the wasm-built compiler
-   under Node.js.
+   under Node.js. This is the same whichever way you installed `ghul`.
 
-`ghul` uses the managed compiler only when you name it, and for builds for
-the dotnet target. If a machine used the managed compiler before this choice
-changed, `ghul` fetches the compiler it now uses on the next build, and says
+`ghul` uses the managed compiler, the one that runs on .NET, only when you
+name it, and for builds for the dotnet target. If a machine used the managed
+compiler before this choice changed, `ghul` fetches the compiler it now uses on the next build, and says
 so.
 
 The hosts are:

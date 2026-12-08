@@ -14,6 +14,20 @@ cells after it:
 ["first", "second", "third"]
 ```
 
+## the two sessions
+
+`ghul repl` starts one of two kinds of session:
+
+- The native session compiles each cell to native code and runs it in a host
+  process that keeps every earlier cell loaded. `ghul` installed with the
+  install script uses this session, on Linux x64 and arm64.
+- The .NET session compiles each cell to a .NET assembly and runs it inside
+  `ghul`. `ghul` installed as a .NET tool uses this session, on every
+  platform. `ghul repl --target llvm` starts the native session instead.
+
+Everything on this page works the same in both sessions, except where a
+section says otherwise.
+
 ## submitting a cell
 
 The session submits a cell when you finish a line that is an expression or a
@@ -206,12 +220,15 @@ The session hasn't submitted the cell, so the cell doesn't get a number and
 `:cells` doesn't list it. Up brings it back from history. If you haven't
 typed anything, Ctrl-C does nothing.
 
-While a cell is running, Ctrl-C interrupts it and brings the prompt back. The
-session keeps everything it has defined, including the definitions of the
-interrupted cell. .NET can't stop a running thread from outside, so the
-session abandons the cell rather than ending it. The cell might keep running
-in the background, using a core or writing output, until it finishes or the
-session ends.
+While a cell is running, Ctrl-C interrupts it and brings the prompt back:
+
+- The native session ends the cell. It keeps everything the earlier cells
+  defined.
+- The .NET session keeps everything it has defined, including the
+  definitions of the interrupted cell. .NET can't stop a running thread from
+  outside, so the session abandons the cell rather than ending it. The cell
+  might keep running in the background, using a core or writing output,
+  until it finishes or the session ends.
 
 ## commands
 
@@ -261,10 +278,11 @@ a second or two. After that, an answer takes tens of milliseconds. Straight
 after a cell it takes a little longer, because the analyzer reads the new
 cell first.
 
-`:ref FILE` makes an assembly available to every later cell. `:nuget PACKAGE`
-does the same for a NuGet package and everything the package depends on. It
-uses the latest stable release unless you write a version after the name.
-Call a C# extension method as the static method it is:
+In the .NET session, `:ref FILE` makes a .NET assembly available to every
+later cell. `:nuget PACKAGE` does the same for a NuGet package and everything
+the package depends on. It uses the latest stable release unless you write a
+version after the name. Call a C# extension method as the static method it
+is:
 
 ```plaintext
 1> :nuget Humanizer.Core 2.14.1
@@ -276,7 +294,8 @@ some long identifier
 
 To restore a package, the session runs `dotnet publish` on a small project
 that references it, so the first package takes a few seconds. `:reset` starts
-a session with no references.
+a session with no references. The native session doesn't support `:ref` or
+`:nuget` yet, and says so.
 
 `:save FILE` writes the cells that ran to the end to FILE, each after a
 `// cell N` line. `:load FILE` submits the cells in FILE in order, each as a
@@ -308,13 +327,17 @@ closes. A `.` line and a line that ends in `\` work as they do at a terminal.
 
 ## speed
 
-The session starts one compiler before the first prompt and keeps it running,
-so the compiler warms up while you type. The first cell takes most of a
-second. After that, a cell takes a few tens of milliseconds from Enter to its
-answer. That time includes the check for whether the line finishes the cell.
+In the native session, each cell takes about one to two seconds from Enter
+to its answer.
 
-`ghul repl --no-server` starts the compiler again for each cell, which takes
-about a second a cell. If the running compiler fails or stops answering,
+The .NET session starts one compiler before the first prompt and keeps it
+running, so the compiler warms up while you type. The first cell takes most
+of a second. After that, a cell takes a few tens of milliseconds from Enter
+to its answer. That time includes the check for whether the line finishes
+the cell.
+
+In the .NET session, `ghul repl --no-server` starts the compiler again for
+each cell, which takes about a second a cell. If the running compiler fails or stops answering,
 the session switches to this mode by itself and says so once.
 
 ## how a session is built
@@ -337,7 +360,8 @@ Three packages make up the REPL:
   anything, so a browser page or a notebook kernel can use it with its own
   compiler.
 - [`ghul.repl.host`](https://github.com/ghul-lang/ghul-cli/blob/main/host/README.md)
-  compiles cells with the installed compiler, loads them and runs them in
-  the current process. `ghul repl` uses it, and so can another program.
+  compiles cells with the installed compiler, loads them and runs them: in
+  the current process for the .NET session, or in a host process of its own
+  for the native session. `ghul repl` uses it, and so can another program.
 - [`ghul.jupyter`](https://github.com/ghul-lang/ghul-cli/blob/main/jupyter/README.md)
   is a Jupyter kernel built on both.

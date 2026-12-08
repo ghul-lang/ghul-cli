@@ -44,10 +44,11 @@ yourself.
 
 ## installing
 
-You can install `ghul` as a native executable, which doesn't need .NET, or
-as a .NET tool.
+Install `ghul` with the install script for your platform. If you already
+use .NET, you can install it as a .NET tool instead (see
+[as a .NET tool](#as-a-net-tool)).
 
-### as a native executable
+### with the install script
 
 On Linux and macOS:
 
@@ -61,8 +62,7 @@ On Windows, in PowerShell:
 irm https://raw.githubusercontent.com/ghul-lang/ghul-cli/main/install.ps1 | iex
 ```
 
-This installs `ghul` as a native executable. It doesn't need the .NET
-runtime or the SDK. The native executable is built for:
+This installs `ghul` as a native executable. It is built for:
 
 - Linux on x64 and arm64, which includes the Raspberry Pi 4 and 5
 - macOS on Apple silicon
@@ -82,19 +82,26 @@ To update `ghul` in place, run `ghul update`.
 
 ### as a .NET tool
 
+If you have the .NET 10 SDK, you can install `ghul` as a .NET tool:
+
 ```sh
 dotnet tool install -g ghul.cli
 ```
 
-The `dotnet tool` command comes with the .NET 10 SDK. Once `ghul` is
-installed, it needs only the .NET runtime.
+Once `ghul` is installed this way, it needs the .NET runtime to run. It does
+everything the native executable does, and also:
+
+- runs the REPL on macOS and Windows, and runs each cell in tens of
+  milliseconds rather than a second or two, with `:ref` and `:nuget` for
+  .NET assemblies and packages
+- provides the Jupyter kernel
 
 To update `ghul`, run `dotnet tool update -g ghul.cli`.
 
 ### the compiler
 
-The archive and the .NET tool hold only `ghul` itself, not a compiler, so
-`ghul` and the compiler can't fall out of step. The first time `ghul` needs a
+Neither installation includes a compiler, so `ghul` and the compiler can't
+fall out of step. The first time `ghul` needs a
 compiler, it downloads one into `~/.cache/ghul-cli/compilers`. If
 `$XDG_CACHE_HOME` is set, the cache is `$XDG_CACHE_HOME/ghul-cli` instead.
 You don't need to set anything else up.
@@ -129,7 +136,7 @@ version, `ghul` uses the highest one installed.
   doesn't have a suitable Node.js, `ghul` says so and tells you that
   `ghul install node` fetches one. On Linux x64 it also tells you that the
   llvm target builds a native executable without Node.js.
-- dotnet, where .NET is installed (see
+- dotnet, on a machine where .NET is installed (see
   [builds for .NET](https://github.com/ghul-lang/ghul-cli/blob/main/docs/targets.md#builds-for-net)).
 
 llvm and wasm builds fetch ghul-runtime with `git`.
@@ -152,9 +159,9 @@ print anything about it.
 
 A wasm program can use only what the wasm target supports:
 
-- The core library is a small subset of the .NET base class library, so most
-  `System.*` APIs don't exist there. If a program uses one, the compiler
-  reports that the name is not found.
+- The core library has only a small subset of the `System.*` APIs a program
+  can use on the dotnet target. If a program uses one that the core library
+  doesn't have, the compiler reports that the name is not found.
 - Files live in memory. A program can read only files it has written itself.
   Each file a program writes is also saved beneath the working directory.
 - Asynchronous functions, `await` and `decimal` aren't supported yet.
@@ -162,20 +169,17 @@ A wasm program can use only what the wasm target supports:
 [ghul.dev/webassembly.html](https://ghul.dev/webassembly.html) lists what the
 wasm target supports, and is updated as the gaps close.
 
-### the REPL and the Jupyter kernel
+### the REPL
 
-The REPL works with the .NET tool, and with the native executable on Linux
-x64 and arm64. When there is no .NET to host the cells, `ghul repl` starts
-the native session, as
-`ghul repl --target llvm` does. The session compiles each cell to native code
-and runs it in a host process that keeps every earlier cell loaded. Each cell
-takes about one to two seconds. The native session needs `ghul-llvm`, which
-`ghul` fetches the first time. Ctrl-C stops a running cell and keeps the
-session open, and completion and hover work.
+On Linux x64 and arm64, `ghul repl` compiles each cell to native code and
+runs it in a host process that keeps every earlier cell loaded. Each cell
+takes about one to two seconds. The session needs `ghul-llvm`, which `ghul`
+fetches the first time. Ctrl-C stops a running cell and keeps the session
+open, and completion and hover work.
 
-The Jupyter kernel needs the .NET tool. The kernel compiles each cell to a
-.NET assembly and runs it inside the tool, and the native executable can't
-do that.
+If you installed `ghul` as a .NET tool, `ghul repl` runs the cells on .NET
+instead, on every platform. `ghul repl --target llvm` starts the native
+session there.
 
 ## commands
 
@@ -288,10 +292,10 @@ against the release's published checksums.
 
 ### updating
 
-`ghul update` updates a `ghul` that was installed without .NET to the latest
-release. It checks the release's own install script against the published
-sha256 and then runs it, so the new tool goes in the same way a fresh
-install puts it in place. If `ghul` was installed as a .NET tool,
+`ghul update` updates a `ghul` that was installed with the install script
+to the latest release. It checks the release's own install script against
+the published sha256 and then runs it, so the new tool goes in the same way
+a fresh install puts it in place. If `ghul` was installed as a .NET tool,
 `ghul update` tells you to run `dotnet tool update -g ghul.cli` instead.
 
 `ghul update` then updates every component that is installed: each compiler,
