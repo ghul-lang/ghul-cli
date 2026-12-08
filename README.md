@@ -14,8 +14,7 @@
 - tells an editor which compiler and options a project builds with
 - fetches a Rosetta Code solution as a project (`ghul rosetta`)
 
-`ghul` runs a ghūl script directly, with no project file.
-On Linux a script can start with a `#!` line and run as a command.
+On Linux, a script that starts with a `#!` line runs as a command:
 
 ```ghul
 #!/usr/bin/env ghul
