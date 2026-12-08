@@ -56,7 +56,7 @@ Only `name` is required. The keys are:
   ["--union-variance"]` turns that option on everywhere. Builds, tests, runs
   and the editor all get them. The compiler reports an option it does not
   know. `-o`, `--output`, `--target`, `--library`, `--library-source`, `-A`,
-  `--analyze`, `-a`, `--assembly`, `--reference` and
+  `--analyse`, `-a`, `--assembly`, `--reference` and
   `--exclude-runtime-symbols` are refused, since ghul-cli sets them itself. Only the project
   being built passes its lists: a library's are not read, because its
   sources compile inside the project's build.
