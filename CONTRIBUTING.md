@@ -1,0 +1,10 @@
+# contributing to ghul-cli
+
+```sh
+dotnet tool restore
+dotnet build
+dotnet test unit-tests
+./tests/smoke.sh
+```
+
+[AGENTS.md](AGENTS.md) describes the layout of the repository and its conventions.

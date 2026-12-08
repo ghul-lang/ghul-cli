@@ -1,0 +1,330 @@
+# the REPL
+
+`ghul repl` starts an interactive session. You type a cell, the session
+compiles and runs it, and everything the cell defines stays available to the
+cells after it:
+
+```plaintext
+1> let names mut = LIST[string]()
+ | names.add("first")
+2> for name in ["second", "third"] do
+ |     names.add(name)
+ | od
+ | names
+["first", "second", "third"]
+```
+
+## submitting a cell
+
+The session submits a cell when you finish a line that is an expression or a
+call, and then shows the value. So you can write a short program as one cell
+that ends on the value you want:
+
+```plaintext
+1> let x = 123
+ | let y = 2
+ | x * y
+246
+```
+
+The session keeps the cell open after a line that finishes a `let`, an
+assignment or a definition, because those lines set something up for the
+lines that follow. The `|` prompt stays and the next line joins the same
+cell. The session also keeps the cell open when:
+
+- an `if`, `case`, loop or `try` written over several lines closes
+- a line leaves something open: a block with no closing keyword, an open
+  bracket, or an operator with nothing after it
+- a line ends in a `\` on its own. The session drops the `\`. A `\` that
+  ends a longer operator, such as `/\`, is part of the code.
+
+A blank line submits the cell. So does a line that holds only `.`, and so
+does Alt-Enter from any line of the cell.
+
+If no further typing can make the text valid, the session submits it as soon
+as every block it opens is closed, and reports its errors then. This means
+the session reports a mistake inside an `if`, a loop or a definition after
+you close the block, and the closing lines stay part of the same cell.
+
+## seeing a value
+
+A cell that ends on a value shows the value, so `names` above needs no
+`write_line`. A cell that ends on a statement shows nothing.
+
+A cell that you end with a blank line after a construct written over several
+lines also shows nothing, because a construct like that usually does something
+rather than produce a value. End the cell with `.` or Alt-Enter to see its
+value:
+
+```plaintext
+3> if names.count > 2 then
+ |     "several"
+ | else
+ |     "few"
+ | fi
+ | .
+several
+```
+
+To show a value from partway through a cell, call `display` with it. It is
+written the same way as a cell's value, at the point the cell reaches the call.
+In a notebook, `display(value, id)` shows the value under an id, and
+`update_display(value, id)` replaces what that id shows. A terminal cannot
+redraw a line it has already written, so there `update_display` writes the new
+value as another line. `display` and `update_display` come from the ghūl
+runtime, so a session offers them when its compiler ships ghul.runtime
+21.11.0 or newer.
+
+In a notebook, a value that offers an image through `Ghul.Renderable`, such as
+a ghul.raster `IMAGE`, shows as that image beside its text.
+
+## cell numbers
+
+The prompt shows the number of the next cell. Every cell you submit takes a
+number, including a cell that does not compile. A command such as `:cells`
+takes no number.
+
+Messages name a cell by its label, `cell-3` for the third cell. Code names
+the same cell `cell3`, so `cell3.x` is the third cell's `x`.
+
+`:cells` lists the cells so far. For each cell it shows the first line and
+how the cell ended: `ok`, `failed`, `threw` or `interrupted`. `:cells 3`
+shows the whole of the third cell.
+
+`:rerun 3` submits the text of the third cell again as a new cell with its
+own number. `:cells` lists the new cell as a rerun of 3.
+
+`:rerun 3..` submits the third cell again, and then every later cell that ran
+to the end the first time, in order. It skips the cells that failed, threw or
+were interrupted, and it stops at the first cell that does not run to the end
+this time. Use it after you redefine something that later cells used: it
+brings those cells up to date.
+
+`:edit 3` puts the text of the third cell at the next prompt, where you can
+change it and submit it as a new cell.
+
+## imports
+
+Every cell gets the compiler's default imports (`use default`), so it can use
+`write_line`, the pipes and the collections with no `use`. `ghul repl
+--no-default-use` leaves them out. A `use` that you type applies to every
+later cell, as a definition does:
+
+```plaintext
+1> use IO.Path.combine
+ | combine("a", "b")
+a/b
+```
+
+## redefining a name
+
+A new definition of a name replaces the old one for the cells that follow.
+It does not change cells that have already run: they keep the definition
+they were compiled with. The new definition can have a different type, so
+`let x = 41` and a later `let x = "now a string"` both work.
+
+A new definition can read the value it replaces. After `let x = 10, y = 20`,
+the cell `let x = x + y` makes `x` 30.
+
+## errors
+
+The session shows an error or a warning with the line it points at, and puts
+carets under the part it means. At a terminal with color, errors are red and
+warnings are yellow. When the same message applies at several places on one
+line, the session shows the message once with a caret under each place:
+
+```plaintext
+5> nope + nope
+cell-5: 1,1..1,5: error: symbol not found: nope
+ 1 | nope + nope
+   | ^^^^   ^^^^
+```
+
+## editing
+
+At a terminal you edit the whole cell in place, however many lines it has.
+
+| key | what it does |
+| --- | --- |
+| Up, Down | move between the lines of the cell, and into history past its first or last line |
+| Enter on the last line | submit the cell, or start a new line if the cell stays open |
+| Enter on an earlier line | start a new line there |
+| Alt-Enter | submit the cell from any line, and show the value it ends on |
+| Backspace at the start of a line | join the line to the line above |
+| Home, End, or Ctrl-A, Ctrl-E | go to the start or the end of the line |
+| Ctrl-Left, Ctrl-Right, or Alt-B, Alt-F | move by a word |
+| Ctrl-U, Ctrl-K | delete to the start or the end of the line |
+| Ctrl-W | delete the word before the cursor |
+| Ctrl-L | clear the screen |
+| Tab | complete the name at the cursor |
+| Shift-Tab | show what the name at the cursor is, as `:hover` does |
+| Ctrl-D in an empty cell | leave the session |
+
+The session indents each new line for you. A line that opens a block makes
+the next line start four spaces further in. These lines open a block: a line
+that ends in `is`, `then`, `else`, `do`, `try` or `=>`, a `case` or `catch`
+line, and a line with an open bracket. A line that starts with `si`, `fi`,
+`od`, `esac`, `yrt`, `else`, `elif`, `when`, `catch` or `finally` moves back
+out as you type the word. Backspace in the indent of a line removes one whole
+step. After that, the session leaves the indent of that line to you.
+
+The session takes a pasted block as it is, with its own indentation and its
+blank lines.
+
+## history
+
+Up from the first line of a cell, and Down from the last line, step through
+earlier cells. The session brings each one back whole. History includes the
+cells of earlier sessions. The session keeps the last thousand cells in
+`$XDG_STATE_HOME/ghul-cli/history`, or in `~/.local/state/ghul-cli/history`
+when `XDG_STATE_HOME` is not set.
+
+## completion
+
+Tab completes the name at the cursor from everything the session has defined.
+When more than one name fits, Tab writes in the part the names share and
+lists them below the cell.
+
+Tab again opens the list so that you can choose from it. Tab, Right and Down
+move to the next name. Shift-Tab, Left and Up move back. The session writes
+each name into the cell as you move to it. Enter keeps the name. Escape
+restores what you typed. Any other key keeps the name and carries on typing.
+
+## Ctrl-C
+
+At the prompt, Ctrl-C sets aside the cell you are typing. The text stays on
+the screen marked `^C`, and a new prompt with the same number replaces it.
+The session did not submit the cell, so the cell takes no number and `:cells`
+does not list it. Up brings it back from history. With nothing typed, Ctrl-C
+does nothing.
+
+While a cell is running, Ctrl-C interrupts it and brings the prompt back. The
+session keeps everything it has defined, including the definitions of the
+interrupted cell. .NET cannot stop a running thread from outside, so the
+session abandons the cell rather than ending it. The cell might keep running
+in the background, using a core or writing output, until it finishes or the
+session ends.
+
+## commands
+
+`:help` lists the commands. `:reset` starts a new session. `:quit` leaves.
+
+`:complete TEXT` lists what could follow TEXT. `:hover TEXT` shows what the
+end of TEXT names. Both know everything the session has defined:
+
+```plaintext
+1> let answer = 41
+ |
+2> :complete ans
+answer
+2> :hover answer
+answer: int
+```
+
+`:type EXPRESSION` shows the type of an expression without running it:
+
+```plaintext
+2> :type [answer, 1] |> map(n => "{n}")
+Pipe[string]
+```
+
+A submission that ends on a value shows the value after the type of the
+expression it ended on, as `:type` would show it:
+
+```plaintext
+3> let x = {i for i in 0..5}
+4> x
+Pipe[int]: [0, 1, 2, 3, 4]
+5> x |> count()
+int: 5
+```
+
+`:types off` shows values without their types, and `:types on` shows them
+again. Where the analyser cannot answer, the value is shown alone.
+
+`:complete`, `:hover` and `:type` need `ghul.compiler` 59.9.0 or newer. With
+an older compiler, each one says that it is not available, and values are shown
+without their types. The first time you use one, or a submission first ends on
+a value, the session starts a compiler in analysis mode, which takes a second
+or two. After that an answer takes tens of milliseconds, or a little longer
+straight after a cell, because the analyser reads the new cell first.
+
+`:ref FILE` makes an assembly available to every later cell. `:nuget PACKAGE`
+does the same for a NuGet package and everything the package depends on. It
+uses the latest stable release unless you write a version after the name.
+Call a C# extension method as the static method it is:
+
+```plaintext
+1> :nuget Humanizer.Core 2.14.1
+restoring Humanizer.Core...
+referenced Humanizer
+1> Humanizer.StringHumanizeExtensions.humanize("some_long_identifier")
+some long identifier
+```
+
+To restore a package, the session runs `dotnet publish` on a small project
+that references it, so the first package takes a few seconds. `:reset` starts
+a session with no references.
+
+`:save FILE` writes the cells that ran to the end to FILE, each after a
+`// cell N` line. `:load FILE` submits the cells in FILE in order, each as a
+new cell, and stops at the first cell that does not run to the end. `:load`
+submits a file with no `// cell N` lines as one cell.
+
+# color
+
+The session colors what you type as you type it. It uses the colors that
+ghul.dev and the playground use: VS Code's Dark+ on a dark background and
+Light+ on a light background.
+
+The session asks the terminal for its background color. If the terminal does
+not answer, the session reads `COLORFGBG`. If neither gives an answer, the
+session uses the dark colors. `ghul repl --theme dark`, `--theme light` or
+`--theme none` chooses the colors for it.
+
+`COLORTERM` and `TERM` decide between 24-bit color, the 256-color palette
+and the standard sixteen colors. The session uses no color when `NO_COLOR`
+is set, or when the input or the output is not a terminal.
+
+## input from a pipe or a file
+
+When the input is not a terminal, the session reads it a line at a time, with
+no editing. The rules for submitting a cell are the same, with one
+difference: a construct written over several lines submits the cell when it
+closes. A `.` line and a line that ends in `\` work as they do at a terminal.
+
+## speed
+
+The session starts one compiler before the first prompt and keeps it running,
+so the compiler warms up while you type. The first cell takes most of a
+second. After that, a cell takes a few tens of milliseconds from Enter to its
+answer. That time includes the check for whether the line finishes the cell.
+
+`ghul repl --no-server` starts the compiler again for each cell, which takes
+about a second a cell. The session switches to this by itself, and says so
+once, if the running compiler fails or stops answering.
+
+## how a session is built
+
+The session compiles each cell as its own small library and loads it. A later
+cell can use the types, functions and variables of the cells before it,
+including the ones whose names start with `_`. A member whose name starts
+with `_` stays private to its class, as it does in any ghūl program. A later
+cell can also add to a type from an earlier cell with `partial` or `impl`.
+
+The session needs `ghul.compiler` 59.8.0 or newer, and says so if an older
+compiler is installed. Names that start with `_` cross cells only with
+`ghul.runtime` 21.4.0 or newer.
+
+Three packages make up the REPL:
+
+- [`ghul.repl`](https://github.com/ghul-lang/ghul-cli/blob/main/repl/README.md)
+  is the session: the cells it has accepted, the imports each new cell needs,
+  and the names each compiled cell exports. It compiles nothing and runs
+  nothing, so a browser page or a notebook kernel can use it with its own
+  compiler.
+- [`ghul.repl.host`](https://github.com/ghul-lang/ghul-cli/blob/main/host/README.md)
+  compiles cells with the installed compiler, loads them and runs them in
+  the current process. `ghul repl` uses it, and so can another program.
+- [`ghul.jupyter`](https://github.com/ghul-lang/ghul-cli/blob/main/jupyter/README.md)
+  is a Jupyter kernel built on both.
