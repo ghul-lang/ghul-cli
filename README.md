@@ -177,8 +177,8 @@ To run a script named `run`, `new`, `compile`, `cache`, `install-compiler`,
 cache entry, and prints the path to what runs: for wasm the loader, which
 `node` runs, and for llvm the executable. It installs the compiler first if
 it needs to, and it does not run the result. The path is the only thing it
-writes to standard output, so `1000 4 24 27 30 44 46 100 111 114 115 990 1000ghul compile script.ghul)` runs an llvm build
-and `node 1000 4 24 27 30 44 46 100 111 114 115 990 1000GHUL_TARGET=wasm ghul compile script.ghul)` a wasm one.
+writes to standard output, so `$(ghul compile script.ghul)` runs an llvm
+build and `node $(GHUL_TARGET=wasm ghul compile script.ghul)` a wasm one.
 Compiler messages go to standard error.
 
 `ghul install compiler` installs `ghul.compiler` into `ghul`'s own compiler
