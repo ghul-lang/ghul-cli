@@ -41,20 +41,22 @@ cell. The session also keeps the cell open when:
 A blank line submits the cell. So does a line that holds only `.`, and so
 does Alt-Enter from any line of the cell.
 
-If no further typing can make the text valid, the session submits it as soon
-as every block it opens is closed, and reports its errors then. This means
-the session reports a mistake inside an `if`, a loop or a definition after
-you close the block, and the closing lines stay part of the same cell.
+Sometimes the text has an error that no further typing can fix. The session
+then waits until every block the text opens is closed, submits the cell, and
+reports the errors. So for a mistake inside an `if`, a loop or a definition,
+the session reports the error after you close the block, and the closing
+lines stay part of the same cell.
 
 ## seeing a value
 
-A cell that ends on a value shows the value, so `names` above needs no
-`write_line`. A cell that ends on a statement shows nothing.
+When a cell ends on a value, the session shows the value, so `names` above
+doesn't need a `write_line`. When a cell ends on a statement, the session
+doesn't show anything.
 
-A cell that you end with a blank line after a construct written over several
-lines also shows nothing, because a construct like that usually does something
-rather than produce a value. End the cell with `.` or Alt-Enter to see its
-value:
+The session also doesn't show anything when you end a cell with a blank
+line after a construct written over several lines, because a construct like
+that usually does something rather than produce a value. To see its value,
+end the cell with `.` or Alt-Enter:
 
 ```plaintext
 3> if names.count > 2 then
@@ -66,23 +68,28 @@ value:
 several
 ```
 
-To show a value from partway through a cell, call `display` with it. It is
-written the same way as a cell's value, at the point the cell reaches the call.
-In a notebook, `display(value, id)` shows the value under an id, and
-`update_display(value, id)` replaces what that id shows. A terminal cannot
-redraw a line it has already written, so there `update_display` writes the new
-value as another line. `display` and `update_display` come from the ghūl
-runtime, so a session offers them when its compiler ships ghul.runtime
-21.11.0 or newer.
+To show a value from partway through a cell, call `display` with it. The
+session shows the value the same way it shows a cell's value, at the point
+the cell reaches the call.
 
-In a notebook, a value that offers an image through `Ghul.Renderable`, such as
-a ghul.raster `IMAGE`, shows as that image beside its text.
+In a notebook, `display(value, id)` shows the value under an id, and
+`update_display(value, id)` replaces what that id shows. A terminal can't
+redraw a line it has already written, so at a terminal `update_display`
+writes the new value as another line.
+
+`display` and `update_display` come from the ghūl runtime, so you can use
+them only when the session's compiler comes with ghul.runtime 21.11.0 or
+newer.
+
+In a notebook, when a value offers an image through `Ghul.Renderable`, as a
+ghul.raster `IMAGE` does, the notebook shows the image beside the value's
+text.
 
 ## cell numbers
 
-The prompt shows the number of the next cell. Every cell you submit takes a
-number, including a cell that does not compile. A command such as `:cells`
-takes no number.
+The prompt shows the number of the next cell. Every cell you submit gets a
+number, including a cell that doesn't compile. A command such as `:cells`
+doesn't get a number.
 
 Messages name a cell by its label, `cell-3` for the third cell. Code names
 the same cell `cell3`, so `cell3.x` is the third cell's `x`.
@@ -96,7 +103,7 @@ own number. `:cells` lists the new cell as a rerun of 3.
 
 `:rerun 3..` submits the third cell again, and then every later cell that ran
 to the end the first time, in order. It skips the cells that failed, threw or
-were interrupted, and it stops at the first cell that does not run to the end
+were interrupted, and it stops at the first cell that doesn't run to the end
 this time. Use it after you redefine something that later cells used: it
 brings those cells up to date.
 
@@ -105,10 +112,11 @@ change it and submit it as a new cell.
 
 ## imports
 
-Every cell gets the compiler's default imports (`use default`), so it can use
-`write_line`, the pipes and the collections with no `use`. `ghul repl
---no-default-use` leaves them out. A `use` that you type applies to every
-later cell, as a definition does:
+The session gives every cell the compiler's default imports
+(`use default`), so a cell can use `write_line`, the pipes and the
+collections without writing a `use`. `ghul repl --no-default-use` leaves the
+default imports out. A `use` that you type applies to every later cell, as a
+definition does:
 
 ```plaintext
 1> use IO.Path.combine
@@ -119,7 +127,7 @@ a/b
 ## redefining a name
 
 A new definition of a name replaces the old one for the cells that follow.
-It does not change cells that have already run: they keep the definition
+It doesn't change cells that have already run: they keep the definition
 they were compiled with. The new definition can have a different type, so
 `let x = 41` and a later `let x = "now a string"` both work.
 
@@ -194,13 +202,13 @@ restores what you typed. Any other key keeps the name and carries on typing.
 
 At the prompt, Ctrl-C sets aside the cell you are typing. The text stays on
 the screen marked `^C`, and a new prompt with the same number replaces it.
-The session did not submit the cell, so the cell takes no number and `:cells`
-does not list it. Up brings it back from history. With nothing typed, Ctrl-C
-does nothing.
+The session hasn't submitted the cell, so the cell doesn't get a number and
+`:cells` doesn't list it. Up brings it back from history. If you haven't
+typed anything, Ctrl-C does nothing.
 
 While a cell is running, Ctrl-C interrupts it and brings the prompt back. The
 session keeps everything it has defined, including the definitions of the
-interrupted cell. .NET cannot stop a running thread from outside, so the
+interrupted cell. .NET can't stop a running thread from outside, so the
 session abandons the cell rather than ending it. The cell might keep running
 in the background, using a core or writing output, until it finishes or the
 session ends.
@@ -228,8 +236,8 @@ answer: int
 Pipe[string]
 ```
 
-A submission that ends on a value shows the value after the type of the
-expression it ended on, as `:type` would show it:
+When a submission ends on a value, the session shows the type of that
+expression, as `:type` would show it, and then the value:
 
 ```plaintext
 3> let x = {i for i in 0..5}
@@ -240,14 +248,18 @@ int: 5
 ```
 
 `:types off` shows values without their types, and `:types on` shows them
-again. Where the analyser cannot answer, the value is shown alone.
+again. When the analyzer can't answer, the session shows the value without
+its type.
 
 `:complete`, `:hover` and `:type` need `ghul.compiler` 59.9.0 or newer. With
-an older compiler, each one says that it is not available, and values are shown
-without their types. The first time you use one, or a submission first ends on
-a value, the session starts a compiler in analysis mode, which takes a second
-or two. After that an answer takes tens of milliseconds, or a little longer
-straight after a cell, because the analyser reads the new cell first.
+an older compiler, each one says that it isn't available, and the session
+shows values without their types.
+
+The first time you use one of these commands, or the first time a submission
+ends on a value, the session starts a compiler in analysis mode, which takes
+a second or two. After that, an answer takes tens of milliseconds. Straight
+after a cell it takes a little longer, because the analyzer reads the new
+cell first.
 
 `:ref FILE` makes an assembly available to every later cell. `:nuget PACKAGE`
 does the same for a NuGet package and everything the package depends on. It
@@ -268,28 +280,29 @@ a session with no references.
 
 `:save FILE` writes the cells that ran to the end to FILE, each after a
 `// cell N` line. `:load FILE` submits the cells in FILE in order, each as a
-new cell, and stops at the first cell that does not run to the end. `:load`
-submits a file with no `// cell N` lines as one cell.
+new cell, and stops at the first cell that doesn't run to the end. If the
+file doesn't have any `// cell N` lines, `:load` submits the whole file as
+one cell.
 
-# color
+## color
 
 The session colors what you type as you type it. It uses the colors that
 ghul.dev and the playground use: VS Code's Dark+ on a dark background and
 Light+ on a light background.
 
-The session asks the terminal for its background color. If the terminal does
-not answer, the session reads `COLORFGBG`. If neither gives an answer, the
+The session asks the terminal for its background color. If the terminal
+doesn't answer, the session reads `COLORFGBG`. If neither gives an answer, the
 session uses the dark colors. `ghul repl --theme dark`, `--theme light` or
 `--theme none` chooses the colors for it.
 
 `COLORTERM` and `TERM` decide between 24-bit color, the 256-color palette
-and the standard sixteen colors. The session uses no color when `NO_COLOR`
-is set, or when the input or the output is not a terminal.
+and the standard sixteen colors. The session doesn't use color when
+`NO_COLOR` is set, or when the input or the output isn't a terminal.
 
 ## input from a pipe or a file
 
-When the input is not a terminal, the session reads it a line at a time, with
-no editing. The rules for submitting a cell are the same, with one
+When the input isn't a terminal, the session reads it a line at a time,
+without editing. The rules for submitting a cell are the same, with one
 difference: a construct written over several lines submits the cell when it
 closes. A `.` line and a line that ends in `\` work as they do at a terminal.
 
@@ -301,8 +314,8 @@ second. After that, a cell takes a few tens of milliseconds from Enter to its
 answer. That time includes the check for whether the line finishes the cell.
 
 `ghul repl --no-server` starts the compiler again for each cell, which takes
-about a second a cell. The session switches to this by itself, and says so
-once, if the running compiler fails or stops answering.
+about a second a cell. If the running compiler fails or stops answering,
+the session switches to this mode by itself and says so once.
 
 ## how a session is built
 
@@ -313,15 +326,15 @@ with `_` stays private to its class, as it does in any ghūl program. A later
 cell can also add to a type from an earlier cell with `partial` or `impl`.
 
 The session needs `ghul.compiler` 59.8.0 or newer, and says so if an older
-compiler is installed. Names that start with `_` cross cells only with
-`ghul.runtime` 21.4.0 or newer.
+compiler is installed. A later cell can use names that start with `_` only
+with `ghul.runtime` 21.4.0 or newer.
 
 Three packages make up the REPL:
 
 - [`ghul.repl`](https://github.com/ghul-lang/ghul-cli/blob/main/repl/README.md)
   is the session: the cells it has accepted, the imports each new cell needs,
-  and the names each compiled cell exports. It compiles nothing and runs
-  nothing, so a browser page or a notebook kernel can use it with its own
+  and the names each compiled cell exports. It doesn't compile or run
+  anything, so a browser page or a notebook kernel can use it with its own
   compiler.
 - [`ghul.repl.host`](https://github.com/ghul-lang/ghul-cli/blob/main/host/README.md)
   compiles cells with the installed compiler, loads them and runs them in

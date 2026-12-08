@@ -286,7 +286,7 @@ and name the kind.
 
 A `workspace` lists the projects under it in `members`, as paths or globs
 relative to its own directory. An editor that opens the directory can then
-start one analyser for each project:
+start one analyzer for each project:
 
 ```json
 {
