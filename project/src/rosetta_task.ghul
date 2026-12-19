@@ -19,6 +19,10 @@ namespace Ghul.Project is
     /// - targets: the targets it builds for, the one to run first
     /// - tests: the files that test it, by their path relative to its
     ///   directory and the path of the file in the repository
+    /// - dependencies: the libraries it needs besides ghul-runtime and
+    ///   ghul.raster, each a name and the JSON text of its manifest entry
+    /// - llvm: the members of its manifest's `llvm` section, each a key and
+    ///   the JSON text of its value
     class ROSETTA_PART(
         id: string,
         source: string,
@@ -26,7 +30,9 @@ namespace Ghul.Project is
         args: Collections.List[string],
         raster: bool,
         targets: Collections.List[BuildTarget],
-        tests: Collections.List[(name: string, path: string)]
+        tests: Collections.List[(name: string, path: string)],
+        dependencies: Collections.List[(name: string, json: string)],
+        llvm: Collections.List[(name: string, json: string)]
     ) is si
 
     /// What the index says about the solution `ghul rosetta` was asked for.
@@ -195,7 +201,7 @@ namespace Ghul.Project is
             let raster = raster_release(raster_version, targets)
             let quoted = string.join(", ", targets |> map(t => "\"{BUILD_TARGETS.name(t)}\""))
 
-            let tools_text = MANIFEST_TEXT.requirements(floors, targets)
+            let tools_text = MANIFEST_TEXT.requirements(floors, targets, part.llvm)
 
             let entries = LIST[string]()
 
@@ -206,6 +212,10 @@ namespace Ghul.Project is
             if part.raster then
                 entries.add("\"ghul-raster\": {{ \"git\": \"https://github.com/ghul-lang/ghul-raster\", \"version\": \"{raster}\" }}")
             fi
+
+            for dependency in part.dependencies do
+                entries.add("\"{dependency.name}\": {dependency.json}")
+            od
 
             let dependencies =
                 if entries.count > 0 then
@@ -345,7 +355,22 @@ namespace Ghul.Project is
                 od
             fi
 
-            return ROSETTA_PART(_string(part, "id") ?? "", _string(part, "source") ?? "", files, args, raster, _targets(part), tests)
+            return ROSETTA_PART(_string(part, "id") ?? "", _string(part, "source") ?? "", files, args, raster, _targets(part), tests, _members(part, "dependencies"), _members(part, "llvm"))
+        si
+
+        // The members of the object `name` in `element`, each with the JSON
+        // text of its value on one line. Empty where there is no such object.
+        _members(element: JsonElement, name: string) -> LIST[(name: string, json: string)] static is
+            let result = LIST[(name: string, json: string)]()
+            let section: JsonElement mut
+
+            if element.try_get_property(name, section ref) /\ section.value_kind == JsonValueKind.OBJECT then
+                for member in section.enumerate_object() do
+                    result.add((name = member.name, json = Text.Regex.replace(member.value.get_raw_text(), "\\s*\n\\s*", " ")))
+                od
+            fi
+
+            return result
         si
 
         // The index's `diagnostics`: an object whose keys are the manifest's

@@ -200,6 +200,26 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        the_manifest_has_the_libraries_and_llvm_settings_the_index_gives_a_part() is
+            let index =
+                "{{ \"tasks\": [ {{ \"slug\": \"clicks\", \"parts\": [ {{ \"id\": \"clicks\", \"source\": \"tasks/clicks/clicks.ghul\", \"native\": true, "
+                "\"dependencies\": {{ \"ghul-gui\": {{\n  \"git\": \"https://github.com/ghul-lang/ghul-gui\",\n  \"version\": \">=0.2.0\" }} }}, "
+                "\"llvm\": {{ \"link-mode\": \"dynamic\", \"native\": {{ \"x11\": {{ \"soname\": \"libX11.so.6\", \"libraries\": [\"X11\"] }} }} }} }} ] }} ] }}"
+
+            let found = ROSETTA_TASK.find(index, "clicks")
+            let floors = LIST[(tool: string, version: string)]([(tool = PROJECT_TOOLS.LLVM, version = "1.15.0")])
+            let text = ROSETTA_TASK.manifest_text("clicks", found!.part, found!.part.targets, null, floors, _libraries())
+            let read = MANIFEST_READER.read(text, "/tmp/clicks/ghul-project.json")
+
+            if let problems: ReadOutcome.PROBLEMS = read then
+                assert false else "the manifest does not read: {problems.problems[0].describe()}\n{text}"
+            fi
+
+            assert text.contains("\"ghul-runtime\": {{ \"version\": \">=3.4.0\" }}, \"ghul-gui\": {{ \"git\": \"https://github.com/ghul-lang/ghul-gui\", \"version\": \">=0.2.0\" }}") else text
+            assert text.contains("\"llvm\": {{ \"requires\": {{ \"ghul-llvm\": \">=1.15.0\" }}, \"link-mode\": \"dynamic\", \"native\": {{ \"x11\"") else text
+        si
+
+        @Test()
         ghul_raster_is_taken_at_the_tested_release_or_the_first_that_builds_for_the_targets() is
             let wasm = LIST[BuildTarget]([BuildTarget.WASM])
             let both = LIST[BuildTarget]([BuildTarget.LLVM, BuildTarget.WASM])
