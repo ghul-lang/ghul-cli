@@ -392,7 +392,9 @@ the solution, with its command-line arguments if it takes any.
 with, into the snapshot case `tests/snapshots/default/`, and the manifest's
 `test` section names that directory. So `ghul test` checks the program
 against what the repository expects of it. If the index gives the diagnostic
-options the repository builds the solution with, the manifest has them too.
+options the repository builds the solution with, the manifest has them too. It
+also has any other libraries the solution uses, and any `llvm` settings the
+solution needs.
 
 ```sh
 ghul rosetta 100-doors

@@ -10,7 +10,20 @@ namespace Ghul.Project is
         ///
         /// - floors: the oldest release of each tool the project is written with
         /// - targets: the targets the project builds for
-        requirements(floors: Collections.List[(tool: string, version: string)], targets: Collections.List[BuildTarget]) -> string static is
+        requirements(floors: Collections.List[(tool: string, version: string)], targets: Collections.List[BuildTarget]) -> string static =>
+            requirements(floors, targets, LIST[(name: string, json: string)]())
+
+        /// The members `requirements` writes, with `llvm_members` in the
+        /// llvm section beside its `requires`.
+        ///
+        /// - floors: the oldest release of each tool the project is written with
+        /// - targets: the targets the project builds for
+        /// - llvm_members: other members of the llvm section, each a key and the JSON text of its value
+        requirements(
+            floors: Collections.List[(tool: string, version: string)],
+            targets: Collections.List[BuildTarget],
+            llvm_members: Collections.List[(name: string, json: string)]
+        ) -> string static is
             let text = LIST[string]()
 
             for floor in floors do
@@ -19,13 +32,23 @@ namespace Ghul.Project is
                 fi
             od
 
-            let builds_llvm = targets |> Ghul.Pipes.any(t => t == BuildTarget.LLVM)
+            if targets |> Ghul.Pipes.any(t => t == BuildTarget.LLVM) then
+                let llvm = LIST[string]()
 
-            for floor in floors do
-                if floor.tool =~ PROJECT_TOOLS.LLVM /\ builds_llvm then
-                    text.add(",\n    \"llvm\": {{ \"requires\": {{ \"{floor.tool}\": \">={floor.version}\" }} }}")
+                for floor in floors do
+                    if floor.tool =~ PROJECT_TOOLS.LLVM then
+                        llvm.add("\"requires\": {{ \"{floor.tool}\": \">={floor.version}\" }}")
+                    fi
+                od
+
+                for member in llvm_members do
+                    llvm.add("\"{member.name}\": {member.json}")
+                od
+
+                if llvm.count > 0 then
+                    text.add(",\n    \"llvm\": {{ {string.join(", ", llvm)} }}")
                 fi
-            od
+            fi
 
             return string.join("", text)
         si
