@@ -1,0 +1,38 @@
+namespace Ghul.Cli.Tests is
+    use Ghul.Repl.Host.COMPILER_COMMAND
+    use Ghul.Repl.Host.STARTING_CELL
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    @TestClass()
+    class STARTING_CELL_TESTS is
+        init() is si
+
+        _compiler() -> COMPILER_COMMAND => COMPILER_COMMAND("/store/llvm/96.14.0/ghul-compiler", null)
+
+        @Test()
+        key__is_the_same_for_the_same_compiler_tool_and_libraries() is
+            assert STARTING_CELL.key(_compiler(), "/tools/ghul-llvm", "--library-source\na@1=/a\n") =~
+                STARTING_CELL.key(_compiler(), "/tools/ghul-llvm", "--library-source\na@1=/a\n");
+        si
+
+        @Test()
+        key__changes_with_the_libraries() is
+            assert !(STARTING_CELL.key(_compiler(), "/tools/ghul-llvm", "--library-source\na@1=/a\n") =~
+                STARTING_CELL.key(_compiler(), "/tools/ghul-llvm", "--library-source\na@2=/a\n"));
+        si
+
+        @Test()
+        key__changes_with_the_compiler() is
+            assert !(STARTING_CELL.key(_compiler(), "/tools/ghul-llvm", "a") =~
+                STARTING_CELL.key(COMPILER_COMMAND("/store/llvm/96.15.0/ghul-compiler", null), "/tools/ghul-llvm", "a"));
+        si
+
+        @Test()
+        key__changes_with_the_tool() is
+            assert !(STARTING_CELL.key(_compiler(), "/tools/v1/ghul-llvm", "a") =~
+                STARTING_CELL.key(_compiler(), "/tools/v2/ghul-llvm", "a"));
+        si
+    si
+si

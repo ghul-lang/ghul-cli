@@ -39,7 +39,7 @@ namespace Ghul.Repl.Host is
         // The directory every store is under: `compilers` in the cache under
         // `XDG_CACHE_HOME` where that is set and under `~/.cache` where it
         // is not, as the library and script caches beside it are.
-        _compilers() -> string static => Path.join([_cache_base(), "ghul-cli", "compilers"])
+        _compilers() -> string static => Path.join([cache_base(), "ghul-cli", "compilers"])
 
         /// This user's store of the compiler ghul runs where nothing says
         /// how: the managed one where there is .NET to run it, and the
@@ -112,7 +112,9 @@ namespace Ghul.Repl.Host is
             self.is_wasm = is_wasm
         si
 
-        _cache_base() -> string static is
+        /// The directory this user's caches are under: `XDG_CACHE_HOME` if
+        /// that is set, and `~/.cache` if it isn't.
+        cache_base() -> string static is
             let xdg = System.Environment.get_environment_variable("XDG_CACHE_HOME")
 
             let base =

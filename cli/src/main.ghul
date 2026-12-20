@@ -30,8 +30,9 @@ namespace Ghul.Cli is
 
     // What this tool caches lives under one directory: the compiled
     // scripts, the libraries a wasm or llvm build fetches, the ghul-llvm
-    // releases an llvm build links with, and the compilers a manifest's
-    // `compiler_version` resolves to. All of it is
+    // releases an llvm build links with, the compilers a manifest's
+    // `compiler_version` resolves to, and the starting cells of native
+    // REPL sessions. All of it is
     // re-materialisable and none of it is installed, so `ghul cache clear`
     // takes the lot and one `rm -rf` undoes the lot.
     cache_home() -> string is
@@ -1485,6 +1486,10 @@ namespace Ghul.Cli is
 
         let compiler: Host.COMPILER_COMMAND mut
 
+        // A native compiler from 96.14.0 serves a session's cells from one
+        // fork server.
+        let can_fork mut = false
+
         if named? /\ named.length > 0 then
             compiler = Host.COMPILER_COMMAND("dotnet", named)
         else
@@ -1496,6 +1501,8 @@ namespace Ghul.Cli is
             fi
 
             let process = chosen!.compiler
+
+            can_fork = process.leading_arguments.count == 0 /\ !Ghul.Project.COMPILER_CHOICE.is_older_than(chosen!.version, "96.14.0")
 
             compiler = Host.COMPILER_COMMAND(
                 process.file_name,
@@ -1541,8 +1548,15 @@ namespace Ghul.Cli is
             library_arguments.add_range(library.files)
         od
 
-        let make_session = () -> Host.CellSession =>
-            Host.NATIVE_SESSION(compiler, tool!, host!, library_arguments, options.want_default_use)
+        let make_session = () -> Host.CellSession is
+            let session = Host.NATIVE_SESSION(compiler, tool!, host!, library_arguments, options.want_default_use)
+
+            if can_fork then
+                session.use_fork_server()
+            fi
+
+            return session
+        si
 
         let terminal = Repl.TERMINAL(make_session, options.want_default_use, options.theme)
 
