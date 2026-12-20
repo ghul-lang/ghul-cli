@@ -527,6 +527,21 @@ C
     fi
     [[ "$err" == *"query: object cannot be run"* ]] || fail "unexpected message for ghul run of an object: $err"
 
+    sed -i 's|"kind": "object",|"kind": "object", "runs": "out/main", "test": { "snapshots": "tests" },|' "$query/ghul-project.json"
+    check "$(cd "$query" && dotnet "$cli" run 2>/dev/null)" "30" "ghul run of an object that names the program its build links"
+    mkdir -p "$query/tests/default"
+    echo "30" > "$query/tests/default/run.expected"
+    (cd "$query" && dotnet "$cli" test >&2) || fail "ghul test of an object that names the program its build links failed"
+    echo "31" > "$query/tests/default/run.expected"
+    if (cd "$query" && dotnet "$cli" test >&2); then
+        fail "ghul test of an object passed with the wrong output expected"
+    fi
+    sed -i 's|"out/main"\]|"out/other"]|' "$query/ghul-project.json"
+    if err="$(cd "$query" && dotnet "$cli" build 2>&1)"; then
+        fail "a build that left an old program where runs names one succeeded"
+    fi
+    [[ "$err" == *"runs: post-build did not write out/main"* ]] || fail "unexpected message for a program post-build did not write: $err"
+
     echo "project: --emit asm and --emit ll write a listing to a directory of their own, and build no program..." >&2
     (cd "$adder" && dotnet "$cli" build --emit asm >&2) || fail "ghul build --emit asm failed"
     [[ -s "$adder/out/llvm-asm/adder.s" ]] || fail "ghul build --emit asm wrote no out/llvm-asm/adder.s"

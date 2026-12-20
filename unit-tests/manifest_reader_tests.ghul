@@ -344,6 +344,28 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        an_object_names_the_program_its_build_links() is
+            assert _read("{{ \"name\": \"query\", \"kind\": \"object\", \"runs\": \"out/llvm/query\" }}")!.runs =~ "out/llvm/query"
+            assert !_read("{{ \"name\": \"query\", \"kind\": \"object\" }}")!.runs?
+        si
+
+        @Test()
+        only_an_object_names_a_program_and_only_one_in_the_project() is
+            for (members, problem) in [
+                ("\"runs\": \"out/app\"", "runs: only valid for an object"),
+                ("\"kind\": \"library\", \"runs\": \"out/app\"", "runs: only valid for an object"),
+                ("\"kind\": \"object\", \"runs\": \"/bin/ls\"", "runs: outside the project: /bin/ls"),
+                ("\"kind\": \"object\", \"runs\": \"../app\"", "runs: outside the project: ../app"),
+                ("\"kind\": \"object\", \"runs\": [\"app\"]", "runs: not a string")
+            ] do
+                let problems = _problems("{{ \"name\": \"app\", {members} }}")
+
+                assert problems.count == 1 else "{problem}: {problems |> join("; ")}"
+                assert problems[0].contains(problem) else "{problem}: {problems[0]}"
+            od
+        si
+
+        @Test()
         an_object_does_not_choose_another_target_or_how_it_is_linked() is
             for (setting, key) in [
                 ("\"targets\": [\"llvm\", \"wasm\"]", "targets"),

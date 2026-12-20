@@ -85,6 +85,8 @@ Only `name` is required. The other keys are:
 - `pre-build` and `post-build`: commands that run before and after the
   project is built, as described in
   [build commands](#build-commands).
+- `runs`: the program that `ghul run` and `ghul test` run for an `object`
+  project, as described in [objects for C](#objects-for-c).
 - `wasm`, `llvm` and `dotnet`: settings that only that target reads.
   - `wasm.engine` chooses what runs the module (see
     [engines and global defaults](targets.md)).
@@ -353,13 +355,23 @@ cc -Iout/llvm main.c out/llvm/query.o -lm
 
 The object holds the ghūl runtime, so the C program doesn't need any other
 file. An object builds only for the `llvm` target, which is its default, and it
-links against the system's C library, so you can't set `llvm.link-mode`. `ghul
-run` can't run an object. To link the C program as part of the build, name the
-command in `post-build`:
+links against the system's C library, so you can't set `llvm.link-mode`.
+
+To link the C program as part of the build, name the command in `post-build`.
+To run that program with `ghul run`, and check it with `ghul test`, name it in
+`runs`:
 
 ```json
-"post-build": [["cc", "-Iout/llvm", "main.c", "out/llvm/query.o", "-lm", "-o", "out/main"]]
+"post-build": [["cc", "-Iout/llvm", "main.c", "out/llvm/query.o", "-lm", "-o", "out/llvm/query"]],
+"runs": "out/llvm/query"
 ```
+
+The path in `runs` is relative to the project's directory, and must be inside
+it. If `post-build` doesn't write the program, the build fails. Without `runs`,
+`ghul run` reports an error, because an object can't be run. With `--debug`, or
+another `--optimise` level, `ghul` writes the object to a directory of its own,
+such as `out/llvm-debug`, so a command that names `out/llvm/query.o` doesn't
+link it.
 
 If the project or a library it uses names C libraries in `llvm.native` or
 `llvm.libraries`, pass those to `cc` too. The comment at the top of the header

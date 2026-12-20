@@ -135,7 +135,7 @@ namespace Ghul.Project is
         /// judged here; a run skips the build on this alone. Never so for a
         /// project whose build runs commands, since what they read isn't known.
         is_fresh(project: LOADED_PROJECT, mode: BUILD_MODE) -> bool static is
-            if project.manifest.pre_build.count > 0 \/ project.manifest.post_build.count > 0 then
+            if project.manifest.pre_build.count > 0 \/ project.manifest.post_build.count > 0 \/ project.manifest.runs? then
                 return false
             fi
 
@@ -251,7 +251,30 @@ namespace Ghul.Project is
                 return status
             fi
 
-            return if BUILD_COMMANDS.run(BUILD_COMMANDS.POST_BUILD, manifest.post_build, project.directory, say) then 0 else 1 fi
+            if !BUILD_COMMANDS.run(BUILD_COMMANDS.POST_BUILD, manifest.post_build, project.directory, say) then
+                return 1
+            fi
+
+            return if _linked_program(project, mode, say) then 0 else 1 fi
+        si
+
+        // Whether the program `runs` names is there and is no older than the
+        // object it links: one an earlier build left is not this build's.
+        _linked_program(project: LOADED_PROJECT, mode: BUILD_MODE, say: (string) -> void) -> bool static is
+            let runs = project.manifest.runs
+
+            if !runs? then
+                return true
+            fi
+
+            let program = Path.combine(project.directory, runs)
+
+            if !File.exists(program) \/ File.get_last_write_time(program) < File.get_last_write_time(output_path(project, mode)) then
+                say("runs: post-build did not write {runs}")
+                return false
+            fi
+
+            return true
         si
 
         // Compiles `project`, as `build` does between the project's commands.
@@ -627,7 +650,13 @@ namespace Ghul.Project is
             fi
 
             if project.manifest.kind == ManifestKind.OBJECT then
-                return (file_name = "", arguments = all, problem = "{project.manifest.name}: object cannot be run: link it into a C program")
+                if let runs = project.manifest.runs then
+                    all.add_range(arguments)
+
+                    return (file_name = Path.combine(project.directory, runs), arguments = all, problem = null)
+                fi
+
+                return (file_name = "", arguments = all, problem = "{project.manifest.name}: object cannot be run: link it into a C program and name the program in runs")
             fi
 
             let file_name mut = ""

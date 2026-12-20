@@ -144,6 +144,19 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        an_object_is_run_as_the_program_its_manifest_names() is
+            let project = _project(ManifestKind.OBJECT, BuildTarget.LLVM)
+
+            project.manifest.runs = "out/llvm/app"
+
+            let command = PROJECT_RUN.command(project, "app.o", LIST[string](["first"]), null)
+
+            assert !command.problem? else command.problem ?? ""
+            _same(IO.Path.combine(project.directory, "out/llvm/app"), command.file_name)
+            _same("first", string.join(" ", command.arguments))
+        si
+
+        @Test()
         a_build_at_another_level_goes_beside_the_others() is
             let root = IO.Path.combine("/", "project", "out")
             let project = _project(ManifestKind.PROGRAM, BuildTarget.LLVM)

@@ -187,6 +187,36 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        a_part_the_index_calls_an_object_is_fetched_as_one() is
+            let index =
+                "{{ \"tasks\": [ {{ \"slug\": \"query\", \"parts\": [ {{ \"id\": \"query\", \"source\": \"tasks/query/query.ghul\", \"native\": true, \"kind\": \"object\", "
+                "\"post-build\": [[\"cc\", \"main.c\"]], \"runs\": \"out/llvm/query\" }} ] }} ] }}"
+
+            let part = ROSETTA_TASK.find(index, "query")!.part
+            let text = ROSETTA_TASK.manifest_text("query", part, part.targets, null, _no_floors(), _libraries())
+            let read = MANIFEST_READER.read(text, "/tmp/query/ghul-project.json")
+
+            if let problems: ReadOutcome.PROBLEMS = read then
+                assert false else "the manifest does not read: {problems.problems[0].describe()}\n{text}"
+            fi
+
+            let manifest = (cast ReadOutcome.OK(read)).manifest
+
+            assert manifest.kind == ManifestKind.OBJECT else text
+            _same("out/llvm/query", manifest.runs ?? "")
+        si
+
+        @Test()
+        a_part_built_with_commands_keeps_its_name_in_any_directory() is
+            let index =
+                "{{ \"tasks\": [ {{ \"slug\": \"query\", \"parts\": [ {{ \"id\": \"query\", \"source\": \"tasks/query/query.ghul\", \"native\": true, "
+                "\"post-build\": [[\"cc\", \"out/llvm/query.o\"]] }} ] }} ] }}"
+
+            _same("query", ROSETTA_TASK.project_name(ROSETTA_TASK.find(index, "query")!.part, "/home/me/elsewhere"))
+            _same("elsewhere", ROSETTA_TASK.project_name(ROSETTA_TASK.find(_index, "fern")!.part, "/home/me/elsewhere/"))
+        si
+
+        @Test()
         an_accented_slug_names_its_project_with_plain_letters() is
             let found = ROSETTA_TASK.find(_index, "erdős-woods-numbers")
 

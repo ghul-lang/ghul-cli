@@ -24,8 +24,10 @@ namespace Ghul.Project is
     ///   ghul.raster, each a name and the JSON text of its manifest entry
     /// - llvm: the members of its manifest's `llvm` section, each a key and
     ///   the JSON text of its value
-    /// - commands: its manifest's `pre-build` and `post-build`, each a key and
-    ///   the JSON text of its value
+    /// - commands: its manifest's `pre-build`, `post-build` and `runs`, each a
+    ///   key and the JSON text of its value
+    /// - is_object: whether it builds an object file that a C program links,
+    ///   rather than a program
     class ROSETTA_PART(
         id: string,
         source: string,
@@ -37,7 +39,8 @@ namespace Ghul.Project is
         tests: Collections.List[(name: string, path: string)],
         dependencies: Collections.List[(name: string, json: string)],
         llvm: Collections.List[(name: string, json: string)],
-        commands: Collections.List[(name: string, json: string)]
+        commands: Collections.List[(name: string, json: string)],
+        is_object: bool
     ) is si
 
     /// What the index says about the solution `ghul rosetta` was asked for.
@@ -149,6 +152,20 @@ namespace Ghul.Project is
         ///
         /// - part: the solution
         directory_name(part: ROSETTA_PART) -> string static => ascii_name(part.id.replace('/', '-'))
+
+        /// The name of the project that builds `part` in `directory`: the
+        /// directory's own name, or, for a part built with commands,
+        /// the name it has in the repository, since a command can name a file
+        /// the build writes.
+        ///
+        /// - part: the solution
+        /// - directory: the project's directory
+        project_name(part: ROSETTA_PART, directory: string) -> string static =>
+            if part.commands.count > 0 then
+                member_name(part)
+            else
+                IO.Path.get_file_name(IO.Path.trim_ending_directory_separator(directory)) ?? part.id
+            fi
 
         /// The name of the directory that holds the projects of a task solved
         /// more than one way: the task's slug.
@@ -285,7 +302,7 @@ namespace Ghul.Project is
             return
                 "{{\n"
                 "    \"name\": \"{name}\",\n"
-                "    \"kind\": \"program\",\n"
+                "    \"kind\": \"{if part.is_object then "object" else "program" fi}\",\n"
                 "    \"targets\": [{quoted}],\n"
                 "    \"sources\": [\"src/**/*.ghul\"]{tools_text}{dependencies}{commands_text}{diagnostics_text}{test_text}\n"
                 "}}\n"
@@ -401,16 +418,17 @@ namespace Ghul.Project is
                 od
             fi
 
-            return ROSETTA_PART(_string(part, "id") ?? "", _string(part, "source") ?? "", extra_sources, files, args, raster, _targets(part), tests, _members(part, "dependencies"), _members(part, "llvm"), _commands(part))
+            return ROSETTA_PART(_string(part, "id") ?? "", _string(part, "source") ?? "", extra_sources, files, args, raster, _targets(part), tests, _members(part, "dependencies"), _members(part, "llvm"), _commands(part), _string(part, "kind") =~ "object")
         si
 
-        // The commands `part` is built with, under the keys a manifest has
-        // them under, each with the JSON text of its value on one line.
+        // The commands `part` is built with and the program they link, under
+        // the keys a manifest has them under, each with the JSON text of its
+        // value on one line.
         _commands(part: JsonElement) -> LIST[(name: string, json: string)] static is
             let result = LIST[(name: string, json: string)]()
             let value: JsonElement mut
 
-            for name in [BUILD_COMMANDS.PRE_BUILD, BUILD_COMMANDS.POST_BUILD] do
+            for name in [BUILD_COMMANDS.PRE_BUILD, BUILD_COMMANDS.POST_BUILD, "runs"] do
                 if part.try_get_property(name, value ref) then
                     result.add((name = name, json = _one_line(value)))
                 fi

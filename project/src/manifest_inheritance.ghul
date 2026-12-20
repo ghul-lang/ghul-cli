@@ -73,7 +73,7 @@ namespace Ghul.Project is
         /// project is, or names commands its build runs, which it has to say
         /// for itself.
         NEVER_INHERITED: ARRAY[string] static =>
-            ["name", "kind", "version", "members", "inherit", "defaults", BUILD_COMMANDS.PRE_BUILD, BUILD_COMMANDS.POST_BUILD]
+            ["name", "kind", "version", "members", "inherit", "defaults", BUILD_COMMANDS.PRE_BUILD, BUILD_COMMANDS.POST_BUILD, "runs"]
 
         /// The effective manifest of the project whose manifest, at
         /// `manifest_path`, reads `text`.

@@ -101,6 +101,7 @@ namespace Ghul.Project is
             result.test = manifest.test
             result.pre_build = manifest.pre_build
             result.post_build = manifest.post_build
+            result.runs = manifest.runs
 
             return result
         si

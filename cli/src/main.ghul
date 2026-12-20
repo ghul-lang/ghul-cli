@@ -660,7 +660,7 @@ namespace Ghul.Cli is
         fetched: Collections.LIST[(path: string, bytes: ARRAY[ubyte])],
         messages: Collections.LIST[string]
     ) -> string? is
-        let name = Path.get_file_name(Path.trim_ending_directory_separator(directory)) ?? part.id
+        let name = Ghul.Project.ROSETTA_TASK.project_name(part, directory)
         let repository = System.Environment.get_environment_variable("GHUL_ROSETTA_REPOSITORY")
         let url = (path: string) => if let base = repository then "{base}/{path}" else Ghul.Project.ROSETTA_TASK.file_url(lookup.commit, path) fi
         let wanted = Collections.LIST[(name: string, from: string, to: string)]()

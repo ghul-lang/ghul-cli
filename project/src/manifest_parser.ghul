@@ -65,6 +65,7 @@ namespace Ghul.Project is
             let test = _test(root)
             let pre_build = _commands(root, BUILD_COMMANDS.PRE_BUILD)
             let post_build = _commands(root, BUILD_COMMANDS.POST_BUILD)
+            let runs = _runs(root, kind)
 
             // A manifest with anything wrong with it is not a manifest,
             // so anything the walk found rules the whole thing out - the
@@ -80,8 +81,31 @@ namespace Ghul.Project is
             manifest.test = test
             manifest.pre_build = pre_build
             manifest.post_build = post_build
+            manifest.runs = runs
 
             return manifest
+        si
+
+        // `runs`: the program an object project's `post-build` links, inside
+        // the project, or null where there is no such key.
+        _runs(root: JsonElement, kind: ManifestKind) -> string? is
+            let path = _string_member(root, "runs")
+
+            if !path? then
+                return null
+            fi
+
+            if kind != ManifestKind.OBJECT then
+                _report("runs", "only valid for an object")
+                return null
+            fi
+
+            if _leaves_directory(path) then
+                _report("runs", "outside the project: {path}")
+                return null
+            fi
+
+            return path
         si
 
         // The commands under `key`: a list of commands, each a list of strings
@@ -1195,6 +1219,7 @@ namespace Ghul.Project is
             keys.add(BUILD_COMMANDS.POST_BUILD)
             keys.add(BUILD_COMMANDS.PRE_BUILD)
             keys.add("requires")
+            keys.add("runs")
             keys.add("sources")
             keys.add("targets")
             keys.add("test")

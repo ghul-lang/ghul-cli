@@ -40,6 +40,12 @@ namespace Ghul.Project is
         /// each a program and its arguments.
         post_build: Collections.List[Collections.List[string]] public
 
+        /// The program a `post-build` command links from an object project's
+        /// object file, which `ghul run` and `ghul test` run: a path relative
+        /// to the manifest's directory and inside it. Null where the manifest
+        /// doesn't name one, and for every other kind of project.
+        runs: string? public
+
         init(..) is
             pre_build = Collections.LIST[Collections.List[string]]()
             post_build = Collections.LIST[Collections.List[string]]()
