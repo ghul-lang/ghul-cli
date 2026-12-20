@@ -44,6 +44,13 @@ namespace Ghul.Repl.Host is
         _commands: IO.StreamWriter?
         _is_running: bool
         _fallback: COMPLETENESS_CHECK
+
+        // With GHUL_REPL_TIMING set, what a cell waited for is written to
+        // standard error. The checks are the ones made of its lines as they
+        // were typed, before it was submitted.
+        _is_timed: bool
+        _check_time: long
+        _link_time: long
         _analysis: ANALYSIS_SESSION
 
         init(..) is
@@ -51,6 +58,7 @@ namespace Ghul.Repl.Host is
             _directory = HOST_SESSIONS.new_session_directory()
             _submissions = Collections.LIST[CELL_RECORD]()
             _cell_files = Collections.LIST[string]()
+            _is_timed = System.Environment.get_environment_variable("GHUL_REPL_TIMING")?
             _fallback = COMPLETENESS_CHECK(_compiler, IO.Path.join([_directory, "check"]))
 
             IO.Directory.create_directory(_directory)
@@ -173,11 +181,27 @@ namespace Ghul.Repl.Host is
 
         complete(text: string, line: int, column: int) -> Collections.List[ANALYSIS_COMPLETION]? => _analysis.complete(text, line, column)
 
-        hover(text: string, line: int, column: int) -> string? => _analysis.hover(text, line, column)
+        hover(text: string, line: int, column: int) -> string? is
+            let started = Time.Stopwatch.start_new()
+            let result = _analysis.hover(text, line, column)
+
+            if _is_timed then
+                Std.error.write_line("[hover {started.elapsed_milliseconds:F0} ms]")
+            fi
+
+            return result
+        si
 
         diagnostics(text: string) -> Collections.List[string]? => _analysis.diagnostics(text)
 
-        check(text: string) -> Completeness => _fallback.check(text)
+        check(text: string) -> Completeness is
+            let started = Time.Stopwatch.start_new()
+            let result = _fallback.check(text)
+
+            _check_time = _check_time + started.elapsed_milliseconds
+
+            return result
+        si
 
         check_ending(text: string) -> CHECK_ANSWER => CHECK_ANSWER(check(text), null)
 
@@ -245,7 +269,8 @@ namespace Ghul.Repl.Host is
         si
 
         _submit(source: string, first: CELL_REQUEST) -> SUBMIT_RESULT is
-            let timing = System.Environment.get_environment_variable("GHUL_REPL_TIMING")?
+            _link_time = 0L
+
             let started = Time.Stopwatch.start_new()
 
             let request mut = first
@@ -264,7 +289,7 @@ namespace Ghul.Repl.Host is
 
             let loaded =
                 if compiled.shared_object? then
-                    LOADED_CELL(compiled.exports, null)
+                    LOADED_CELL(compiled.report.exports, null)
                 else
                     null
                 fi
@@ -272,20 +297,26 @@ namespace Ghul.Repl.Host is
             let outcome = _session.accept(request, CELL_REPLY(compiled.diagnostics, loaded))
 
             if !outcome.is_accepted \/ !loaded? \/ !compiled.shared_object? then
-                return SUBMIT_RESULT(false, outcome.diagnostics, null, null, false)
+                return SUBMIT_RESULT(false, outcome.diagnostics, null, null, null, false)
             fi
 
             _cell_files.add(_source_path(request.name))
 
             let run = _run(compiled.shared_object!)
 
-            if timing then
-                Std.error.write_line("[{request.name}: compile {compile_time:F0} ms, load and run {started.elapsed_milliseconds - compile_time:F0} ms]")
+            if _is_timed then
+                Std.error.write_line(
+                    "[{request.name}: check {_check_time:F0} ms, "
+                    "compile {compile_time - _link_time:F0} ms, "
+                    "link {_link_time:F0} ms, "
+                    "load and run {started.elapsed_milliseconds - compile_time:F0} ms]")
             fi
+
+            _check_time = 0L
 
             let interrupted = run.error =~ "interrupted"
 
-            return SUBMIT_RESULT(true, outcome.diagnostics, run.value, if interrupted then null else run.error fi, interrupted)
+            return SUBMIT_RESULT(true, outcome.diagnostics, run.value, compiled.report.value_type, if interrupted then null else run.error fi, interrupted)
         si
 
         _source_path(name: string) -> string => IO.Path.join([_directory, "{name}.ghul"])
@@ -415,44 +446,32 @@ namespace Ghul.Repl.Host is
 
                 refused.add(CELL_DIAGNOSTIC.parse("ghul: {COMPILER_REFUSAL.message(unknown)}"))
 
-                return NATIVE_COMPILE(null, Collections.LIST[string](), refused)
+                return NATIVE_COMPILE(null, CELL_REPORT([], null), refused)
             fi
 
             if !compiled \/ !IO.File.exists(module) then
-                return NATIVE_COMPILE(null, Collections.LIST[string](), diagnostics)
+                return NATIVE_COMPILE(null, CELL_REPORT([], null), diagnostics)
             fi
 
             let emit_arguments = Collections.LIST[string](["--emit=cell", "-O0", module, "-o", shared_object])
 
-            if !_run_process(_tool, emit_arguments, diagnostics) \/ !IO.File.exists(shared_object) then
-                return NATIVE_COMPILE(null, Collections.LIST[string](), diagnostics)
+            let started = Time.Stopwatch.start_new()
+            let emitted = _run_process(_tool, emit_arguments, diagnostics)
+
+            _link_time = _link_time + started.elapsed_milliseconds
+
+            if !emitted \/ !IO.File.exists(shared_object) then
+                return NATIVE_COMPILE(null, CELL_REPORT([], null), diagnostics)
             fi
 
-            return NATIVE_COMPILE(shared_object, _exports(IO.Path.join([_directory, "{name}.cells.json"]), name), diagnostics)
+            return NATIVE_COMPILE(shared_object, _report_of(name), diagnostics)
         si
 
-        // The names cell `name` declares that a later cell can import, as the
-        // compiler's export report gives them.
-        _exports(report: string, name: string) -> Collections.List[string] is
-            let names = Collections.LIST[string]()
+        // What the compiler's report says of cell `name`.
+        _report_of(name: string) -> CELL_REPORT is
+            let path = IO.Path.join([_directory, "{name}.cells.json"])
 
-            if !IO.File.exists(report) then
-                return names
-            fi
-
-            let document = System.Text.Json.JsonDocument.parse(IO.File.read_all_text(report), _)
-
-            for cell in document.root_element.get_property("cells").enumerate_array() do
-                if cell.get_property("cell").get_string() =~ name then
-                    for export in cell.get_property("exports").enumerate_array() do
-                        if let exported = export.get_string() then
-                            names.add(exported)
-                        fi
-                    od
-                fi
-            od
-
-            return names
+            return if IO.File.exists(path) then CELL_REPORT.read(IO.File.read_all_text(path), name) else CELL_REPORT([], null) fi
         si
 
         // The option the compiler last said it does not know, which a cell is
@@ -627,7 +646,7 @@ namespace Ghul.Repl.Host is
     // What compiling one cell for the native host produced.
     class NATIVE_COMPILE(
         shared_object: string?,
-        exports: Collections.List[string],
+        report: CELL_REPORT,
         diagnostics: Collections.List[CELL_DIAGNOSTIC]
     );
 

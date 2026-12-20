@@ -18,6 +18,7 @@ namespace Ghul.Repl.Host is
         is_accepted: bool,
         diagnostics: Collections.List[string],
         value: object?,
+        value_type: string?,
         run_error: string?,
         was_interrupted: bool
     ) is
@@ -414,7 +415,7 @@ namespace Ghul.Repl.Host is
             od
 
             if !outcome.is_accepted \/ !loaded? then
-                return SUBMIT_RESULT(false, diagnostics, null, null, false)
+                return SUBMIT_RESULT(false, diagnostics, null, null, null, false)
             fi
 
             if let assembly_path = compiled.assembly_path then
@@ -423,7 +424,7 @@ namespace Ghul.Repl.Host is
 
             let run = _runner.run(() => _presented(CELL_ENTRY.run(loaded), present))
 
-            return SUBMIT_RESULT(true, diagnostics, run.value, run.error, run.was_interrupted)
+            return SUBMIT_RESULT(true, diagnostics, run.value, null, run.error, run.was_interrupted)
         si
 
         _presented(result: Ghul.Repl.RUN_RESULT, present: ((object?) -> object?)?) -> Ghul.Repl.RUN_RESULT static =>
