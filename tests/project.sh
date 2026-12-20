@@ -572,6 +572,44 @@ else
     echo "project: skipping the native link tests: they need Linux and a cc on the PATH" >&2
 fi
 
+echo "project: ghul rosetta fetches a part, every part of a task, and the files a part is built from..." >&2
+rosetta="$scratch/rosetta"
+mkdir -p "$rosetta/tasks/pair/01-one" "$rosetta/tasks/pair/02-two" "$rosetta/tasks/pair/03-three"
+echo 'answer() -> int => 42' > "$rosetta/tasks/pair/01-one/shared.ghul"
+echo 'IO.Std.write_line("one {answer()}")' > "$rosetta/tasks/pair/01-one/01-one.ghul"
+echo 'IO.Std.write_line("two")' > "$rosetta/tasks/pair/02-two/02-two.ghul"
+echo 'int query(void) { return 1; }' > "$rosetta/tasks/pair/02-two/query.c"
+echo 'IO.Std.write_line("three")' > "$rosetta/tasks/pair/03-three/03-three.ghul"
+cat > "$rosetta/index.json" <<'JSON'
+{ "tasks": [ { "slug": "pair", "parts": [
+    { "id": "pair/01-one", "source": "tasks/pair/01-one/01-one.ghul", "wasm": true,
+      "extra_sources": ["tasks/pair/01-one/shared.ghul"] },
+    { "id": "pair/02-two", "source": "tasks/pair/02-two/02-two.ghul", "native": true,
+      "files": [{ "name": "query.c", "path": "tasks/pair/02-two/query.c" }],
+      "llvm": { "link": ["query.o"] } },
+    { "id": "pair/03-three", "source": "tasks/pair/03-three/03-three.ghul" }
+] } ] }
+JSON
+
+rosetta_fetch() {
+    (cd "$rosetta" && GHUL_ROSETTA_INDEX="file://$rosetta/index.json" GHUL_ROSETTA_REPOSITORY="file://$rosetta" dotnet "$cli" rosetta "$@" 2>&1)
+}
+
+out="$(rosetta_fetch pair/01-one)" || fail "ghul rosetta of one part failed: $out"
+check "$(cd "$rosetta/pair-01-one" && dotnet "$cli" run)" "one 42" "a fetched part built from two sources"
+
+out="$(rosetta_fetch pair)" || fail "ghul rosetta of every part failed: $out"
+[[ "$out" == *"pair/03-three: builds only for .NET: https://github.com/"*"/tasks/pair/03-three/03-three.ghul"* ]] || fail "a part that builds only for .NET was not reported: $out"
+[[ "$out" == *"cc -c query.c"* ]] || fail "the C a part links with was not reported: $out"
+grep -q '"collection"' "$rosetta/pair/ghul-project.json" || fail "the fetched task is not a collection"
+[[ -f "$rosetta/pair/02-two/query.c" && ! -e "$rosetta/pair/03-three" ]] || fail "the fetched task holds the wrong files: $(find "$rosetta/pair" -type f)"
+check "$(cd "$rosetta/pair/01-one" && dotnet "$cli" run)" "one 42" "a part of a fetched task"
+
+if out="$(rosetta_fetch pair/03-three)"; then
+    fail "ghul rosetta of a part that builds only for .NET succeeded: $out"
+fi
+[[ ! -e "$rosetta/pair-03-three" ]] || fail "a part that builds only for .NET left a directory behind"
+
 echo "project: the programs under tests/projects build and print what they should, for each target they list..." >&2
 # The runner takes its build from a configuration; this one names the CLI
 # just built, which only this script knows the path of. Each project is built

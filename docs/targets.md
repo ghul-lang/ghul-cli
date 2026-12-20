@@ -102,7 +102,9 @@ with a `path`, or as a `git` repository at a `version`. `ghul` fetches a
 A `version` can be written as:
 
 - a bare release, `1.2.3`: exactly that release
-- `^1.2.3`: at least that release, and below the next major version
+- `^1.2.3`: at least that release, and below the next major version. For a
+  library that hasn't reached 1.0.0, `^0.2.3` stops before the next minor
+  version, `0.3.0`
 - `~1.2.3`: at least that release, and below the next minor version
 - `>=1.2.3`: at least that release
 

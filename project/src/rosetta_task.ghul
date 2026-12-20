@@ -12,6 +12,7 @@ namespace Ghul.Project is
     ///
     /// - id: the part's id, the task's slug or `<slug>/<NN-name>`
     /// - source: the path of its source in the repository
+    /// - extra_sources: the paths of any other sources it is built with
     /// - files: the files it reads, by the name it opens each under and the
     ///   path of the file in the repository
     /// - args: the command line it is run with
@@ -26,6 +27,7 @@ namespace Ghul.Project is
     class ROSETTA_PART(
         id: string,
         source: string,
+        extra_sources: Collections.List[string],
         files: Collections.List[(name: string, path: string)],
         args: Collections.List[string],
         raster: bool,
@@ -37,7 +39,8 @@ namespace Ghul.Project is
 
     /// What the index says about the solution `ghul rosetta` was asked for.
     ///
-    /// - part: the solution
+    /// - parts: the solution, or every solution of a task asked for by its
+    ///   slug that is solved more than one way
     /// - commit: the commit the index was generated from, or null
     /// - compiler_version: the ghul.compiler release the tasks are tested
     ///   with, or null
@@ -48,13 +51,16 @@ namespace Ghul.Project is
     /// - diagnostics: the diagnostic options the tasks are built with, each
     ///   a manifest `diagnostics` key and the diagnostic names under it
     class ROSETTA_LOOKUP(
-        part: ROSETTA_PART,
+        parts: Collections.List[ROSETTA_PART],
         commit: string?,
         compiler_version: string?,
         runtime_version: string?,
         raster_version: string?,
         diagnostics: Collections.List[(option: string, names: Collections.List[string])]
-    ) is si
+    ) is
+        /// The solution, or the first of several.
+        part: ROSETTA_PART => parts[0]
+    si
 
     /// Turns a Rosetta Code solution from ghul-rosetta-code into a project:
     /// where the index is, which part of a task is meant, the targets it
@@ -71,8 +77,14 @@ namespace Ghul.Project is
         file_url(commit: string?, path: string) -> string static =>
             "https://raw.githubusercontent.com/ghul-lang/ghul-rosetta-code/{commit ?? "main"}/{path}"
 
+        /// Where a reader finds `part`'s source on GitHub.
+        ///
+        /// - part: the solution
+        page_url(part: ROSETTA_PART) -> string static =>
+            "https://github.com/ghul-lang/ghul-rosetta-code/blob/main/{part.source}"
+
         /// Finds `name` in the index text `index`: a task's slug, which
-        /// means its only part, or a part's id. Accented letters match their
+        /// means all its parts, or a part's id. Accented letters match their
         /// plain letters, so `erdos-woods-numbers` finds `erdős-woods-numbers`.
         ///
         /// - index: the text of index.json
@@ -111,16 +123,15 @@ namespace Ghul.Project is
                     parts.add_range(found.enumerate_array())
                 fi
 
-                for part in parts do
-                    if (wanted =~ wanted_slug /\ parts.count == 1) \/ ascii_name(_string(part, "id") ?? "") =~ wanted then
-                        return OK(ROSETTA_LOOKUP(_part(part), commit, compiler_version, runtime_version, raster_version, _diagnostics(root)))
+                let wanted_parts =
+                    if wanted =~ wanted_slug then
+                        parts
+                    else
+                        LIST[JsonElement]([p for p in parts if ascii_name(_string(p, "id") ?? "") =~ wanted])
                     fi
-                od
 
-                if wanted =~ wanted_slug then
-                    let ids = string.join(", ", [_string(p, "id") ?? "" for p in parts])
-
-                    return ERROR("{slug}: multiple solutions: {ids}")
+                if wanted_parts.count > 0 then
+                    return OK(ROSETTA_LOOKUP(LIST[ROSETTA_PART]([_part(p) for p in wanted_parts]), commit, compiler_version, runtime_version, raster_version, _diagnostics(root)))
                 fi
 
                 return ERROR("{slug}: no part {name}")
@@ -135,6 +146,57 @@ namespace Ghul.Project is
         ///
         /// - part: the solution
         directory_name(part: ROSETTA_PART) -> string static => ascii_name(part.id.replace('/', '-'))
+
+        /// The name of the directory that holds the projects of a task solved
+        /// more than one way: the task's slug.
+        ///
+        /// - part: any of the task's solutions
+        collection_name(part: ROSETTA_PART) -> string static => ascii_name(part.id.split(['/'])[0])
+
+        /// The name of the project directory for `part` in its task's
+        /// collection: the part's own name.
+        ///
+        /// - part: the solution
+        member_name(part: ROSETTA_PART) -> string static is
+            let names = part.id.split(['/'])
+
+            return ascii_name(names[names.count - 1])
+        si
+
+        /// The manifest of the directory that holds the projects of a task
+        /// solved more than one way.
+        COLLECTION_TEXT: string static => "{{\n    \"kind\": \"collection\"\n}}\n"
+
+        /// The C files that have to be compiled before `part` is built: for
+        /// each object file its `llvm` section links, the file of the same
+        /// name with a `.c` extension, where the part has one.
+        ///
+        /// - part: the solution
+        c_sources(part: ROSETTA_PART) -> LIST[string] static is
+            let result = LIST[string]()
+
+            for (name, json) in part.llvm do
+                if name !~ "link" then
+                    continue
+                fi
+
+                if let document = _parse(json) /\ document.root_element.value_kind == JsonValueKind.ARRAY then
+                    for object in document.root_element.enumerate_array() do
+                        let path = if object.value_kind == JsonValueKind.STRING then object.get_string() ?? "" else "" fi
+
+                        if path.ends_with(".o") then
+                            let source = "{path.substring(0, path.length - 2)}.c"
+
+                            if part.files |> any(f => f.name =~ source) then
+                                result.add(source)
+                            fi
+                        fi
+                    od
+                fi
+            od
+
+            return result
+        si
 
         /// `text` in lowercase with each accented Latin letter written as
         /// the plain letter it is accented from: `erdős` is `erdos`. A
@@ -345,6 +407,16 @@ namespace Ghul.Project is
 
             let raster = _bool(part, "raster")
 
+            let extra_sources = LIST[string]()
+
+            if part.try_get_property("extra_sources", found ref) /\ found.value_kind == JsonValueKind.ARRAY then
+                for path in found.enumerate_array() do
+                    if path.value_kind == JsonValueKind.STRING then
+                        extra_sources.add(path.get_string() ?? "")
+                    fi
+                od
+            fi
+
             let tests = LIST[(name: string, path: string)]()
 
             if part.try_get_property("tests", found ref) /\ found.value_kind == JsonValueKind.ARRAY then
@@ -355,7 +427,7 @@ namespace Ghul.Project is
                 od
             fi
 
-            return ROSETTA_PART(_string(part, "id") ?? "", _string(part, "source") ?? "", files, args, raster, _targets(part), tests, _members(part, "dependencies"), _members(part, "llvm"))
+            return ROSETTA_PART(_string(part, "id") ?? "", _string(part, "source") ?? "", extra_sources, files, args, raster, _targets(part), tests, _members(part, "dependencies"), _members(part, "llvm"))
         si
 
         // The members of the object `name` in `element`, each with the JSON
