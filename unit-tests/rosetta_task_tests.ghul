@@ -189,7 +189,8 @@ namespace Ghul.Cli.Tests is
         @Test()
         a_part_the_index_calls_an_object_is_fetched_as_one() is
             let index =
-                "{{ \"tasks\": [ {{ \"slug\": \"query\", \"parts\": [ {{ \"id\": \"query\", \"source\": \"tasks/query/query.ghul\", \"native\": true, \"kind\": \"object\" }} ] }} ] }}"
+                "{{ \"tasks\": [ {{ \"slug\": \"query\", \"parts\": [ {{ \"id\": \"query\", \"source\": \"tasks/query/query.ghul\", \"native\": true, \"kind\": \"object\", "
+                "\"post-build\": [[\"cc\", \"main.c\"]], \"runs\": \"out/llvm/query\" }} ] }} ] }}"
 
             let part = ROSETTA_TASK.find(index, "query")!.part
             let text = ROSETTA_TASK.manifest_text("query", part, part.targets, null, _no_floors(), _libraries())
@@ -199,7 +200,10 @@ namespace Ghul.Cli.Tests is
                 assert false else "the manifest does not read: {problems.problems[0].describe()}\n{text}"
             fi
 
-            assert (cast ReadOutcome.OK(read)).manifest.kind == ManifestKind.OBJECT else text
+            let manifest = (cast ReadOutcome.OK(read)).manifest
+
+            assert manifest.kind == ManifestKind.OBJECT else text
+            _same("out/llvm/query", manifest.runs ?? "")
         si
 
         @Test()

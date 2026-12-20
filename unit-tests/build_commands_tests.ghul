@@ -118,6 +118,7 @@ namespace Ghul.Cli.Tests is
                 assert fresh("\"sources\": [\"*.ghul\"]")
                 assert !fresh("\"pre-build\": [[\"cc\"]]")
                 assert !fresh("\"post-build\": [[\"cc\"]]")
+                assert !fresh("\"kind\": \"object\", \"runs\": \"out/app\"")
             finally
                 IO.Directory.delete(directory, true)
             yrt
@@ -135,6 +136,13 @@ namespace Ghul.Cli.Tests is
             assert changed.dependencies.contains_key("other")
             assert changed.pre_build.count == 1 /\ changed.post_build.count == 1
             _same("query.o", string.join(",", changed.native.link))
+        si
+
+        @Test()
+        a_build_with_overrides_keeps_the_program_an_object_is_run_as() is
+            let manifest = _manifest("\"kind\": \"object\", \"runs\": \"out/llvm/app\"")
+
+            _same("out/llvm/app", BUILD_OVERRIDES("2.0.0", Collections.MAP[string, string](), null).apply(manifest).runs ?? "")
         si
 
         @Test()
