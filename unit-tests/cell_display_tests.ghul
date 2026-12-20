@@ -160,6 +160,23 @@ namespace Ghul.Cli.Tests is
             assert CELL_DISPLAY.type_name(typeof(ARRAY[int])) =~ "int[]";
             assert CELL_DISPLAY.type_name(typeof(System.Nullable[int])) =~ "int?";
         si
+
+        @Test()
+        format__a_function_value__is_function() is
+            let increment = (x: int) => x + 1
+
+            assert _display().format(increment) =~ "function";
+        si
+
+        @Test()
+        shows_type_alone__a_function_value__is_true() is
+            assert CELL_DISPLAY.shows_type_alone("int -> int pure", "function");
+        si
+
+        @Test()
+        shows_type_alone__a_string_that_reads_function__is_false() is
+            assert !CELL_DISPLAY.shows_type_alone("string", "function");
+        si
     si
 
     class DISPLAYED(count: int, label: string);
