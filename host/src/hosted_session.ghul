@@ -26,6 +26,10 @@ namespace Ghul.Repl.Host is
         // the terminal and a notebook say the same thing.
         INTERRUPTED_NOTE: string static =>
             "interrupted; definitions kept; cell may still be running"
+
+        /// Whether running the cell lost the definitions of every cell so
+        /// far, its own included.
+        are_definitions_lost: bool public
     si
 
     // How a submission ended.

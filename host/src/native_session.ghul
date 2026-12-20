@@ -304,6 +304,16 @@ namespace Ghul.Repl.Host is
 
             let run = _run(compiled.shared_object!)
 
+            // A cell that did not load defines nothing a later cell can use,
+            // so the compiler must not read that it does.
+            if run.status == CANNOT_LOAD then
+                IO.File.delete(IO.Path.change_extension(_source_path(request.name), ".symbols")!)
+            fi
+
+            if run.is_host_lost then
+                _forget_host()
+            fi
+
             if _is_timed then
                 Std.error.write_line(
                     "[{request.name}: check {_check_time:F0} ms, "
@@ -316,8 +326,37 @@ namespace Ghul.Repl.Host is
 
             let interrupted = run.error =~ "interrupted"
 
-            return SUBMIT_RESULT(true, outcome.diagnostics, run.value, compiled.report.value_type, if interrupted then null else run.error fi, interrupted)
+            let result = SUBMIT_RESULT(true, outcome.diagnostics, run.value, compiled.report.value_type, if interrupted then null else run.error fi, interrupted)
+
+            result.are_definitions_lost = run.is_host_lost
+
+            return result
         si
+
+        // Drops a host that has ended, and everything it held. The next cell
+        // starts another, and is compiled as a session's first cell is.
+        _forget_host() is
+            try
+                _commands?.dispose()
+            catch e: Ghul.Exception
+            yrt
+
+            _host?.dispose()
+
+            _host = null
+            _commands = null
+
+            IO.File.delete(_commands_path())
+
+            for path in _cell_files do
+                IO.File.delete(IO.Path.change_extension(path, ".symbols")!)
+            od
+
+            _cell_files.clear()
+            _session.forget_cells()
+        si
+
+        _commands_path() -> string => IO.Path.join([_directory, "commands"])
 
         _source_path(name: string) -> string => IO.Path.join([_directory, "{name}.ghul"])
 
@@ -544,7 +583,7 @@ namespace Ghul.Repl.Host is
                 return OK(unit())
             fi
 
-            let commands = IO.Path.join([_directory, "commands"])
+            let commands = _commands_path()
 
             let made = System.Diagnostics.ProcessStartInfo()
 
@@ -580,11 +619,14 @@ namespace Ghul.Repl.Host is
             return OK(unit())
         si
 
+        // The status the host gives a cell whose shared object it cannot load.
+        CANNOT_LOAD: int static => 127
+
         // Loads and runs one cell in the host, relaying what it prints as it
         // comes, and reads back the value it ended on.
         _run(shared_object: string) -> NATIVE_RUN is
             if let (problem): ERROR = _start_host() then
-                return NATIVE_RUN(null, problem)
+                return NATIVE_RUN(null, problem, -1, false)
             fi
 
             _in_host = true
@@ -606,8 +648,18 @@ namespace Ghul.Repl.Host is
                 if c < 0 then
                     _in_host = false
                     Std.out.write(text.to_string())
+                    Std.out.flush()
 
-                    return NATIVE_RUN(null, "ghul: cell host exited unexpectedly")
+                    // The cell called exit, or crashed.
+                    let host = _host!
+
+                    host.wait_for_exit()
+
+                    let error =
+                        "ghul: the cell ended the process that runs your cells, with status {host.exit_code}. "
+                        "The session has restarted, and the definitions and values from this cell and earlier ones are gone."
+
+                    return NATIVE_RUN(value, error, -1, true)
                 fi
 
                 let ch = cast char(c)
@@ -639,7 +691,7 @@ namespace Ghul.Repl.Host is
 
             Std.out.flush()
 
-            return NATIVE_RUN(value, if status == 0 then null elif status == 130 then "interrupted" else "ghul: cell exited with status {status}" fi)
+            return NATIVE_RUN(value, if status == 0 then null elif status == 130 then "interrupted" else "ghul: cell exited with status {status}" fi, status, false)
         si
     si
 
@@ -650,6 +702,8 @@ namespace Ghul.Repl.Host is
         diagnostics: Collections.List[CELL_DIAGNOSTIC]
     );
 
-    // What running one cell in the native host produced.
-    class NATIVE_RUN(value: string?, error: string?);
+    // What running one cell in the native host produced, and the status the
+    // host gave it, which is -1 where it gave none. `is_host_lost` is true
+    // where the cell ended the host.
+    class NATIVE_RUN(value: string?, error: string?, status: int, is_host_lost: bool);
 si

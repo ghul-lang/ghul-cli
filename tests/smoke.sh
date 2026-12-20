@@ -428,6 +428,33 @@ if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") "$scratch/repl-native-expe
     exit 1
 fi
 
+echo "smoke: 'ghul repl --target llvm' goes on after a cell calls exit..." >&2
+cat > "$repl_native_in" <<'REPL'
+use Ghul.inspect
+let x = 5
+exit(3)
+let y = [1, 2, 3] |> LIST()
+inspect(y)
+x
+REPL
+cat > "$scratch/repl-native-expected.txt" <<'REPL'
+ghūl repl; :help for commands
+> > > > > string: [1, 2, 3]
+> >
+REPL
+dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
+    echo "smoke: ghul repl --target llvm exited non-zero after a cell called exit:" >&2
+    cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
+    exit 1
+}
+if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") "$scratch/repl-native-expected.txt" >&2 \
+    || ! grep -q "with status 3. The session has restarted" "$scratch/repl-native.err" \
+    || grep -q "definitions kept" "$scratch/repl-native.err"; then
+    echo "smoke: ghul repl --target llvm did not start again after a cell called exit (< shown, > expected)" >&2
+    cat "$scratch/repl-native.err" >&2
+    exit 1
+fi
+
 echo "smoke: 'ghul repl' keeps going after cells whose compiled form holds generated names..." >&2
 repl_generated_in="$scratch/repl-generated-in.txt"
 cat > "$repl_generated_in" <<'REPL'

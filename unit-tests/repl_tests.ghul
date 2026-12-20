@@ -96,6 +96,30 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        forget_cells__keeps_only_the_imports_the_user_wrote() is
+            let session = SESSION(false)
+
+            _accept(session, "use IO.Path\nlet x = 1\n", LIST[string](["x"]));
+            session.forget_cells();
+
+            assert session.prelude() =~ "use IO.Path\n";
+            assert session.cells.count == 0;
+        si
+
+        @Test()
+        forget_cells__goes_on_numbering_from_where_it_was() is
+            let session = SESSION(false)
+
+            _accept(session, "let x = 1\n", LIST[string](["x"]));
+
+            let next = session.next_index;
+
+            session.forget_cells();
+
+            assert session.next_index == next;
+        si
+
+        @Test()
         prepare__prepends_the_prelude_to_what_the_user_wrote() is
             let session = SESSION(false)
 

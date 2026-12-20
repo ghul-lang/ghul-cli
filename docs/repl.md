@@ -234,6 +234,11 @@ While a cell is running, Ctrl-C interrupts it and brings the prompt back:
 
 `:help` lists the commands. `:reset` starts a new session. `:quit` leaves.
 
+In the native session, a cell that calls `exit` or crashes ends the process
+that runs your cells. The session tells you, restarts, and carries on at the
+next prompt. The definitions and values from that cell and earlier ones are
+gone, so you need to define them again. The `use` lines you wrote still apply.
+
 `:complete TEXT` lists what could follow TEXT. `:hover TEXT` shows what the
 end of TEXT names. Both know everything the session has defined:
 
