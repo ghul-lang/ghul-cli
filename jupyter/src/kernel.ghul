@@ -273,7 +273,7 @@ namespace Ghul.Jupyter is
 
             let label = "cell-{_session.next_cell_number}"
 
-            let result mut = Ghul.Repl.Host.SUBMIT_RESULT(false, LIST[string](), null, null, false)
+            let result mut = Ghul.Repl.Host.SUBMIT_RESULT(false, LIST[string](), null, null, null, false)
 
             try
                 IO.Std.set_out(out)

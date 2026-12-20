@@ -439,7 +439,7 @@ namespace Ghul.Cli.Repl is
             // prints and then ends on a value reads in the order it ran.
             if want_value then
                 if let shown = cast string?(result.value) then
-                    Std.write_line(_with_type(session, source, shown))
+                    Std.write_line(_with_type(session, source, shown, result.value_type))
                 fi
             fi
 
@@ -531,17 +531,17 @@ namespace Ghul.Cli.Repl is
         si
 
         // A value the cell ended on, after the type of the expression it
-        // ended on where the analyser can say what that is. The expression
-        // is asked about as `:type` asks, so it is not run again.
-        _with_type(session: CellSession, source: string, shown: string) -> string is
+        // ended on where the build gave it or the analyser can say what it
+        // is. The expression is asked about as `:type` asks, so it is not run
+        // again.
+        _with_type(session: CellSession, source: string, shown: string, built: string?) -> string is
             if !_show_types then
                 return shown
             fi
 
-            if let tail = CELL_TAIL.of(source),
-                hovered = session.hover(TYPE_QUERY.probe(tail), 1, TYPE_QUERY.column),
-                type = TYPE_QUERY.type_from_hover(hovered) /\ !type.contains("!!!")
-            then
+            let type = built ?? _type_of_tail(session, source)
+
+            if type? /\ !type.contains("!!!") then
                 let painted = if let palette = _colours /\ !Std.is_output_redirected then palette.paint(type, GHUL_LEXER.spans(type)) else type fi
 
                 return "{painted}: {shown}"
@@ -549,6 +549,15 @@ namespace Ghul.Cli.Repl is
 
             return shown
         si
+
+        _type_of_tail(session: CellSession, source: string) -> string? =>
+            if let tail = CELL_TAIL.of(source),
+                hovered = session.hover(TYPE_QUERY.probe(tail), 1, TYPE_QUERY.column)
+            then
+                TYPE_QUERY.type_from_hover(hovered)
+            else
+                null
+            fi
 
         // `:types on` and `:types off`: whether values are shown with their
         // types. `:types` alone says which.
