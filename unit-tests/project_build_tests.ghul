@@ -130,9 +130,17 @@ namespace Ghul.Cli.Tests is
 
             _same(IO.Path.combine(root, "wasm", "app.wasm"), PROJECT_BUILD.output_path(_project(ManifestKind.PROGRAM, BuildTarget.WASM), BUILD_MODE.release))
             _same(IO.Path.combine(root, "llvm", "app"), PROJECT_BUILD.output_path(_project(ManifestKind.PROGRAM, BuildTarget.LLVM), BUILD_MODE.release))
+            _same(IO.Path.combine(root, "llvm", "app.o"), PROJECT_BUILD.output_path(_project(ManifestKind.OBJECT, BuildTarget.LLVM), BUILD_MODE.release))
             _same(IO.Path.combine(root, "llvm", "app.ll"), PROJECT_BUILD.output_path(_project(ManifestKind.LIBRARY, BuildTarget.LLVM), BUILD_MODE.release))
             _same(IO.Path.combine(root, "dotnet", "app.exe"), PROJECT_BUILD.output_path(_project(ManifestKind.PROGRAM, BuildTarget.DOTNET), BUILD_MODE.release))
             _same(IO.Path.combine(root, "dotnet", "app.dll"), PROJECT_BUILD.output_path(_project(ManifestKind.LIBRARY, BuildTarget.DOTNET), BUILD_MODE.release))
+        si
+
+        @Test()
+        an_object_cannot_be_run() is
+            let command = PROJECT_RUN.command(_project(ManifestKind.OBJECT, BuildTarget.LLVM), "app.o", LIST[string](), null)
+
+            assert (command.problem ?? "").contains("object cannot be run") else command.problem ?? ""
         si
 
         @Test()

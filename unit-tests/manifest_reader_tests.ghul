@@ -335,6 +335,28 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        an_object_is_built_for_llvm_against_the_system_s_libraries() is
+            let manifest = _read("{{ \"name\": \"query\", \"kind\": \"object\" }}")!
+
+            assert manifest.kind == ManifestKind.OBJECT
+            assert manifest.targets.count == 1 /\ manifest.targets[0] == BuildTarget.LLVM
+            assert manifest.options.dynamic_link
+        si
+
+        @Test()
+        an_object_does_not_choose_another_target_or_how_it_is_linked() is
+            for (setting, key) in [
+                ("\"targets\": [\"llvm\", \"wasm\"]", "targets"),
+                ("\"llvm\": {{ \"link-mode\": \"static\" }}", "llvm.link-mode")
+            ] do
+                let problems = _problems("{{ \"name\": \"query\", \"kind\": \"object\", {setting} }}")
+
+                assert problems.count == 1 else "{key}: {problems |> join("; ")}"
+                assert problems[0].contains(key) /\ problems[0].contains("an object") else "{key}: {problems[0]}"
+            od
+        si
+
+        @Test()
         a_manifest_without_native_code_names_none() is
             let native = (_read(DEFAULT)!).native
 

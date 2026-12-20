@@ -237,6 +237,10 @@ namespace Ghul.Project is
                 fi
             fi
 
+            if manifest.kind == ManifestKind.OBJECT then
+                add(["--object"])
+            fi
+
             add(["--target", target_name(target)])
 
             // The compiler carries a ghul-runtime of its own release, which
@@ -279,7 +283,7 @@ namespace Ghul.Project is
             return result
         si
 
-        /// What an llvm program links with: `--native-input` for each object
+        /// What an llvm program or object links with: `--native-input` for each object
         /// file and archive, `--native-library` for each library named and
         /// `--native-library-path` for each directory searched, the
         /// project's own first and then each library's, a library after

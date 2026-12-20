@@ -54,9 +54,12 @@ namespace Ghul.Project is
                 case project.target
                 when BuildTarget.WASM then Path.join([directory, "{name}.wasm"])
                 when BuildTarget.LLVM then
-                    // A library build writes the module's text, and a program
-                    // is a native executable.
-                    if is_library then Path.join([directory, "{name}.ll"]) else Path.join([directory, name]) fi
+                    // A library build writes the module's text, an object
+                    // build an object file and the C header beside it, and a
+                    // program is a native executable.
+                    if is_library then Path.join([directory, "{name}.ll"])
+                    elif project.manifest.kind == ManifestKind.OBJECT then Path.join([directory, "{name}.o"])
+                    else Path.join([directory, name]) fi
                 when BuildTarget.DOTNET then
                     if is_library then Path.join([directory, "{name}.dll"]) else Path.join([directory, "{name}.exe"]) fi
                 esac
@@ -621,6 +624,10 @@ namespace Ghul.Project is
 
             if project.manifest.kind == ManifestKind.LIBRARY then
                 return (file_name = "", arguments = all, problem = "{project.manifest.name}: library cannot be run")
+            fi
+
+            if project.manifest.kind == ManifestKind.OBJECT then
+                return (file_name = "", arguments = all, problem = "{project.manifest.name}: object cannot be run: link it into a C program")
             fi
 
             let file_name mut = ""

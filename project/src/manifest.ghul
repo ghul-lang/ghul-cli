@@ -139,12 +139,14 @@ namespace Ghul.Project is
         snapshots: string?
     ) is si
 
-    // Whether the project is something to run or something to depend on, or
-    // a directory that owns no sources: a workspace lists the projects under
-    // it, a collection holds independent projects that are not one.
+    // Whether the project is something to run, something to depend on or
+    // an object file a C program links, or a directory that owns no sources:
+    // a workspace lists the projects under it, a collection holds independent
+    // projects that are not one.
     enum ManifestKind is
         PROGRAM,
         LIBRARY,
+        OBJECT,
         WORKSPACE,
         COLLECTION
     si

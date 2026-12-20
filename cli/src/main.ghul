@@ -1761,10 +1761,10 @@ namespace Ghul.Cli is
         if let (compiler, compiler_version, runtime_assembly) = build_compiler(project, overrides, mode, say) then
             let linker: string? mut = null
 
-            // A program for the llvm target is linked by the compiler, with
-            // the newest ghul-llvm release, and a listing of any llvm build
+            // A program or an object for the llvm target is linked by the
+            // compiler, with the newest ghul-llvm release, and a listing of any llvm build
             // is written by it.
-            if project.target == Ghul.Project.BuildTarget.LLVM /\ (project.manifest.kind == Ghul.Project.ManifestKind.PROGRAM \/ mode.emit?) then
+            if project.target == Ghul.Project.BuildTarget.LLVM /\ (project.manifest.kind != Ghul.Project.ManifestKind.LIBRARY \/ mode.emit?) then
                 let found =
                     LLVM_TOOLCHAIN.for_this_user().executable(_tool_range(project.manifest, Ghul.Project.PROJECT_TOOLS.LLVM))
 

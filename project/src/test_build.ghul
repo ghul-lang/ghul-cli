@@ -24,7 +24,7 @@ namespace Ghul.Project is
         project_for(project: LOADED_PROJECT) -> Result[LOADED_PROJECT, string] static is
             let manifest = project.manifest
 
-            if manifest.kind != ManifestKind.PROGRAM /\ manifest.kind != ManifestKind.LIBRARY then
+            if manifest.kind == ManifestKind.WORKSPACE \/ manifest.kind == ManifestKind.COLLECTION then
                 return ERROR("{manifest.name}: no sources")
             fi
 
