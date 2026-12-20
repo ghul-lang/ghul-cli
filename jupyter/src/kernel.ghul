@@ -289,8 +289,8 @@ namespace Ghul.Jupyter is
             yrt
 
             if !result.is_accepted then
-                let name = "CompileError"
-                let value = "compilation failed"
+                let name = if result.run_error? then "LoadError" else "CompileError" fi
+                let value = result.run_error ?? "compilation failed"
 
                 if !silent then
                     _publish(request, "error", CONTENT.error(name, value, _diagnostic_lines(result.diagnostics, label, code)))

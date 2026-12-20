@@ -452,11 +452,12 @@ namespace Ghul.Cli.Repl is
             if let error = result.run_error then
                 Std.error.write_line(error)
 
-                // It compiled, so what it declared is there for later
-                // cells whatever its own code then did, unless it ended the
+                // What an accepted cell declared is there for later cells
+                // whatever its own code then did, unless it ended the
                 // process that held the definitions, which the error says.
+                // A cell that was not accepted declared nothing.
                 if !result.are_definitions_lost then
-                    Std.error.write_line("ghul: definitions kept")
+                    Std.error.write_line(if result.is_accepted then "ghul: definitions kept" else "ghul: earlier definitions kept" fi)
                 fi
             fi
         si

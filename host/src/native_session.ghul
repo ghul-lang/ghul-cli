@@ -384,10 +384,10 @@ namespace Ghul.Repl.Host is
                     null
                 fi
 
-            let outcome = _session.accept(request, CELL_REPLY(compiled.diagnostics, loaded))
+            if !loaded? \/ !compiled.shared_object? then
+                let refused = _session.accept(request, CELL_REPLY(compiled.diagnostics, null))
 
-            if !outcome.is_accepted \/ !loaded? \/ !compiled.shared_object? then
-                return SUBMIT_RESULT(false, outcome.diagnostics, null, null, null, false)
+                return SUBMIT_RESULT(false, refused.diagnostics, null, null, null, false)
             fi
 
             _cell_files.add(_source_path(request.name))
@@ -395,9 +395,20 @@ namespace Ghul.Repl.Host is
             let run = _run(compiled.shared_object!)
 
             // A cell that did not load defines nothing a later cell can use,
-            // so the compiler must not read that it does.
+            // so neither the session nor the compiler may read that it does.
             if run.status == CANNOT_LOAD then
+                _cell_files.remove_at(_cell_files.count - 1)
                 IO.File.delete(IO.Path.change_extension(_source_path(request.name), ".symbols")!)
+
+                let refused = _session.accept(request, CELL_REPLY(compiled.diagnostics, null))
+
+                return SUBMIT_RESULT(false, refused.diagnostics, null, null, NOT_LOADED_NOTE, false)
+            fi
+
+            let outcome = _session.accept(request, CELL_REPLY(compiled.diagnostics, loaded))
+
+            if !outcome.is_accepted then
+                return SUBMIT_RESULT(false, outcome.diagnostics, null, null, null, false)
             fi
 
             if run.is_host_lost then
@@ -763,6 +774,11 @@ namespace Ghul.Repl.Host is
 
         // The status the host gives a cell whose shared object it cannot load.
         CANNOT_LOAD: int static => 127
+
+        // What a front end tells the user about a cell the host could not
+        // load, after the host's own reason.
+        NOT_LOADED_NOTE: string static =>
+            "ghul: the cell could not be loaded, so nothing it declares is defined"
 
         // Loads and runs one cell in the host, relaying what it prints as it
         // comes, and reads back the value it ended on. A host started for it
