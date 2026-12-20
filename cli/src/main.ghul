@@ -559,9 +559,11 @@ namespace Ghul.Cli is
     si
 
     // Fetches a Rosetta Code solution from ghul-rosetta-code into a project
-    // to build and run: `ghul rosetta <slug>[/<part>] [<directory>]`. The
-    // index says where the solution is and what it needs; its source and
-    // the files it reads are fetched at the commit the index was made from.
+    // to build and run: `ghul rosetta <slug>[/<part>] [<directory>]`. A slug
+    // alone, of a task solved more than one way, fetches every part, each
+    // into a project of its own in a collection. The index says where the
+    // solution is and what it needs; its sources and the files it reads are
+    // fetched at the commit the index was made from.
     // GHUL_ROSETTA_INDEX names another index and GHUL_ROSETTA_REPOSITORY a
     // base to fetch the files from, either as an http or a file URL.
     cmd_rosetta(rest: Collections.List[string]) -> int is
@@ -585,65 +587,117 @@ namespace Ghul.Cli is
             return 1
         fi
 
-        let part = found!.part
+        let lookup = found!
+        let is_collection = lookup.parts.count > 1
+        let buildable = Collections.LIST[Ghul.Project.ROSETTA_PART]()
 
-        if part.targets.count == 0 then
-            LOG.say("{part.id}: no buildable target")
+        for part in lookup.parts do
+            if part.targets.count > 0 then
+                buildable.add(part)
+            else
+                LOG.say("{part.id}: builds only for .NET: {Ghul.Project.ROSETTA_TASK.page_url(part)}")
+            fi
+        od
+
+        if buildable.count == 0 then
             return 1
         fi
 
-        let directory = Path.get_full_path(if rest.count > 1 then rest[1] else Ghul.Project.ROSETTA_TASK.directory_name(part) fi)
-        let name = Path.get_file_name(Path.trim_ending_directory_separator(directory)) ?? part.id
+        let default_name =
+            if is_collection then
+                Ghul.Project.ROSETTA_TASK.collection_name(lookup.part)
+            else
+                Ghul.Project.ROSETTA_TASK.directory_name(lookup.part)
+            fi
+
+        let directory = Path.get_full_path(if rest.count > 1 then rest[1] else default_name fi)
 
         if Directory.exists(directory) /\ Directory.get_file_system_entries(directory).count > 0 then
             LOG.say("{directory}: directory not empty")
             return 1
         fi
 
-        let repository = System.Environment.get_environment_variable("GHUL_ROSETTA_REPOSITORY")
-        let url = (path: string) => if let base = repository then "{base}/{path}" else Ghul.Project.ROSETTA_TASK.file_url(found!.commit, path) fi
-
         // Everything is fetched before anything is written, so a file that
         // cannot be read leaves no half-made project behind.
         let fetched = Collections.LIST[(path: string, bytes: ARRAY[ubyte])]()
-        let source = LLVM_TOOLCHAIN.fetch(url(part.source))
 
-        if let (error): ERROR = source then
-            LOG.say("cannot fetch {part.id}: {error}")
-            return 1
+        if is_collection then
+            fetched.add((path = Path.join([directory, Ghul.Project.MANIFEST_LOCATION.FILE_NAME]), bytes = _utf8(Ghul.Project.ROSETTA_TASK.COLLECTION_TEXT)))
         fi
 
-        fetched.add((path = Path.join(["src", Path.get_file_name(part.source) ?? "main.ghul"]), bytes = source!))
+        for part in buildable do
+            let project = if is_collection then Path.join([directory, Ghul.Project.ROSETTA_TASK.member_name(part)]) else directory fi
 
-        for file in part.files do
-            let read = LLVM_TOOLCHAIN.fetch(url(file.path))
-
-            if let (error): ERROR = read then
-                LOG.say("cannot fetch {file.name}: {error}")
+            if let problem: string = _fetch_rosetta_part(lookup, part, project, fetched) then
+                LOG.say(problem)
                 return 1
             fi
+        od
 
-            fetched.add((path = file.name, bytes = read!))
+        for file in fetched do
+            Directory.create_directory(Path.get_directory_name(file.path)!)
+            File.write_all_bytes(file.path, file.bytes)
+        od
+
+        for part in buildable do
+            let project = if is_collection then Path.join([directory, Ghul.Project.ROSETTA_TASK.member_name(part)]) else directory fi
+
+            LOG.say("fetched {part.id} into {project}")
+
+            for source in Ghul.Project.ROSETTA_TASK.c_sources(part) do
+                LOG.say("{part.id}: compile its C before building: cc -c {_quoted(source)}")
+            od
+        od
+
+        return 0
+    si
+
+    _utf8(text: string) -> ARRAY[ubyte] => Text.Encoding.utf8.get_bytes(text)
+
+    // Adds to `fetched` every file of the project in `directory` that builds
+    // `part`, its manifest included, each with the path to write it to. Gives
+    // what went wrong, or null.
+    _fetch_rosetta_part(
+        lookup: Ghul.Project.ROSETTA_LOOKUP,
+        part: Ghul.Project.ROSETTA_PART,
+        directory: string,
+        fetched: Collections.LIST[(path: string, bytes: ARRAY[ubyte])]
+    ) -> string? is
+        let name = Path.get_file_name(Path.trim_ending_directory_separator(directory)) ?? part.id
+        let repository = System.Environment.get_environment_variable("GHUL_ROSETTA_REPOSITORY")
+        let url = (path: string) => if let base = repository then "{base}/{path}" else Ghul.Project.ROSETTA_TASK.file_url(lookup.commit, path) fi
+        let wanted = Collections.LIST[(name: string, from: string, to: string)]()
+
+        wanted.add((name = part.id, from = part.source, to = Path.join(["src", Path.get_file_name(part.source) ?? "main.ghul"])))
+
+        for source in part.extra_sources do
+            let file_name = Path.get_file_name(source) ?? source
+
+            wanted.add((name = file_name, from = source, to = Path.join(["src", file_name])))
+        od
+
+        for file in part.files do
+            wanted.add((name = file.name, from = file.path, to = file.name))
         od
 
         // What tests the solution goes in its snapshot case, so `ghul test`
         // checks the program against what the repository expects of it.
         for file in part.tests do
-            let path = Ghul.Project.ROSETTA_TASK.test_path(file.name)
-
-            if !path? then
-                LOG.say("{part.id}: test file outside task directory: {file.name}")
-                return 1
+            if let path: string = Ghul.Project.ROSETTA_TASK.test_path(file.name) then
+                wanted.add((name = file.name, from = file.path, to = path))
+            else
+                return "{part.id}: test file outside task directory: {file.name}"
             fi
+        od
 
-            let read = LLVM_TOOLCHAIN.fetch(url(file.path))
+        for file in wanted do
+            let read = LLVM_TOOLCHAIN.fetch(url(file.from))
 
             if let (error): ERROR = read then
-                LOG.say("cannot fetch {file.name}: {error}")
-                return 1
+                return "cannot fetch {file.name}: {error}"
             fi
 
-            fetched.add((path = path!, bytes = read!))
+            fetched.add((path = Path.join([directory, file.to]), bytes = read!))
         od
 
         // The compiler and runtime the tasks are tested with are the oldest
@@ -651,41 +705,31 @@ namespace Ghul.Cli is
         // free and takes the newest runtime, as `ghul new` does.
         let floors = Collections.LIST[(tool: string, version: string)]()
 
-        if let compiler = found!.compiler_version then
+        if let compiler = lookup.compiler_version then
             floors.add((tool = Ghul.Project.PROJECT_TOOLS.COMPILER, version = compiler))
         fi
 
         let libraries =
-            if let runtime = found!.runtime_version then
+            if let runtime = lookup.runtime_version then
                 Collections.LIST[(tool: string, version: string)]([(tool = Ghul.Project.RUNTIME_LIBRARY.NAME, version = runtime)])
             else
                 new_project_libraries()
             fi
 
-        let manifest = Ghul.Project.ROSETTA_TASK.manifest_text(name, part, Ghul.Project.ROSETTA_TASK.ordered_targets(part.targets, LLVM_TOOLCHAIN.triple()?), found!.raster_version, floors, libraries, found!.diagnostics)
-        let check = Ghul.Project.MANIFEST_READER.read(manifest, Path.join([directory, Ghul.Project.MANIFEST_LOCATION.FILE_NAME]))
+        let manifest = Ghul.Project.ROSETTA_TASK.manifest_text(name, part, Ghul.Project.ROSETTA_TASK.ordered_targets(part.targets, LLVM_TOOLCHAIN.triple()?), lookup.raster_version, floors, libraries, lookup.diagnostics)
+        let manifest_path = Path.join([directory, Ghul.Project.MANIFEST_LOCATION.FILE_NAME])
+        let check = Ghul.Project.MANIFEST_READER.read(manifest, manifest_path)
 
         if let problems: Ghul.Project.ReadOutcome.PROBLEMS = check then
             let first = if problems.problems.count > 0 then problems.problems[0].describe() else "invalid manifest" fi
 
-            LOG.say("{name}: {first}")
-            return 1
+            return "{name}: {first}"
         fi
 
-        Directory.create_directory(Path.join([directory, "src"]))
-        File.write_all_text(Path.join([directory, Ghul.Project.MANIFEST_LOCATION.FILE_NAME]), manifest)
-        File.write_all_text(Path.join([directory, ".gitignore"]), "out/\n")
+        fetched.add((path = manifest_path, bytes = _utf8(manifest)))
+        fetched.add((path = Path.join([directory, ".gitignore"]), bytes = _utf8("out/\n")))
 
-        for file in fetched do
-            let target = Path.join([directory, file.path])
-
-            Directory.create_directory(Path.get_directory_name(target)!)
-            File.write_all_bytes(target, file.bytes)
-        od
-
-        LOG.say("fetched {part.id} into {directory}")
-
-        return 0
+        return null
     si
 
     // An argument as a shell reads it back: as it is, or in single quotes

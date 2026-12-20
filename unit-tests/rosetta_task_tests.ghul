@@ -4,6 +4,7 @@ namespace Ghul.Cli.Tests is
     use Ghul.Project.BuildTarget
     use Ghul.Project.BUILD_TARGETS
     use Ghul.Project.MANIFEST_READER
+    use Ghul.Project.ManifestKind
     use Ghul.Project.ROSETTA_TASK
     use Ghul.Project.ReadOutcome
     use Ghul.Project.PROJECT_TOOLS
@@ -128,11 +129,51 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        a_task_solved_more_than_one_way_names_its_parts() is
+        a_task_solved_more_than_one_way_finds_every_part() is
             let found = ROSETTA_TASK.find(_index, "pair")
 
-            assert !found?
-            _same("pair: multiple solutions: pair/01-one, pair/02-two", (cast Result.ERROR(found)).error)
+            assert found? else (cast Result.ERROR(found)).error
+            _same("pair/01-one, pair/02-two", string.join(", ", [p.id for p in found!.parts]))
+            _same("pair", ROSETTA_TASK.collection_name(found!.part))
+            _same("01-one", ROSETTA_TASK.member_name(found!.part))
+        si
+
+        @Test()
+        a_slug_or_part_that_names_one_solution_finds_only_that_one() is
+            assert ROSETTA_TASK.find(_index, "abc-words")!.parts.count == 1
+            assert ROSETTA_TASK.find(_index, "pair/02-two")!.parts.count == 1
+        si
+
+        @Test()
+        the_manifest_of_a_task_solved_more_than_one_way_is_a_collection() is
+            let read = MANIFEST_READER.read(ROSETTA_TASK.COLLECTION_TEXT, "/tmp/pair/ghul-project.json")
+
+            if let problems: ReadOutcome.PROBLEMS = read then
+                assert false else "the manifest does not read: {problems.problems[0].describe()}"
+            fi
+
+            assert (cast ReadOutcome.OK(read)).manifest.kind == ManifestKind.COLLECTION
+        si
+
+        @Test()
+        a_part_has_the_other_sources_the_index_lists() is
+            let index =
+                "{{ \"tasks\": [ {{ \"slug\": \"include\", \"parts\": [ {{ \"id\": \"include\", \"source\": \"tasks/include/include.ghul\", \"native\": true, "
+                "\"extra_sources\": [\"tasks/include/greeting.ghul\"] }} ] }} ] }}"
+
+            _same("tasks/include/greeting.ghul", string.join(",", ROSETTA_TASK.find(index, "include")!.part.extra_sources))
+            assert ROSETTA_TASK.find(_index, "fern")!.part.extra_sources.count == 0
+        si
+
+        @Test()
+        a_part_that_links_an_object_file_names_the_c_it_is_compiled_from() is
+            let index =
+                "{{ \"tasks\": [ {{ \"slug\": \"query\", \"parts\": [ {{ \"id\": \"query\", \"source\": \"tasks/query/query.ghul\", \"native\": true, "
+                "\"files\": [ {{ \"name\": \"main.c\", \"path\": \"tasks/query/main.c\" }}, {{ \"name\": \"query.c\", \"path\": \"tasks/query/query.c\" }} ], "
+                "\"llvm\": {{ \"link\": [\"query.o\", \"other.o\", \"libm.a\"], \"link-mode\": \"dynamic\" }} }} ] }} ] }}"
+
+            _same("query.c", string.join(",", ROSETTA_TASK.c_sources(ROSETTA_TASK.find(index, "query")!.part)))
+            assert ROSETTA_TASK.c_sources(ROSETTA_TASK.find(_index, "abc-words")!.part).count == 0
         si
 
         @Test()

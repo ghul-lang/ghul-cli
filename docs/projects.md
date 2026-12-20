@@ -374,19 +374,28 @@ doesn't take any defaults from the project that uses it.
 `ghul rosetta <task>` fetches a solution from
 [ghul-rosetta-code](https://github.com/ghul-lang/ghul-rosetta-code) into a
 project. You name the task by its slug, as it appears in the repository's
-`tasks/` directory and in its address on ghul.dev, such as `100-doors`. For a
-task solved in more than one way, also name the part:
-`accumulator-factory/02-widening-from-integer-to-float`. If you name only the
-task, `ghul rosetta` lists its parts. `ghul rosetta` puts the project in a
-directory with the task's name, or in the directory you give after it.
+`tasks/` directory and in its address on ghul.dev, such as `100-doors`.
+`ghul rosetta` puts the project in a directory with the task's name, or in the
+directory you give after it.
+
+Some tasks are solved in more than one way. To fetch one of the solutions, also
+name the part: `accumulator-factory/02-generic-over-any-number`. If you name
+only the task, `ghul rosetta` fetches every part, each into a project of its
+own. The task's directory is then a [collection](#workspaces-and-collections)
+that holds those projects.
 
 The repository's index says what the solution needs. `ghul rosetta` fetches
-everything at the commit the index was made from: the solution's source into
+everything at the commit the index was made from: the solution's sources into
 `src/`, and any file the solution reads beside the manifest, because the
 program runs from there. The manifest lists the targets the solution passes
 on: `llvm` if it builds and passes as a native executable, and `wasm` if it
-runs as WebAssembly. `ghul rosetta` prints the `ghul run` command that runs
-the solution, with its command-line arguments if it takes any.
+runs as WebAssembly.
+
+A few solutions build only for .NET. `ghul rosetta` doesn't fetch those. It
+prints the address of the source on GitHub, and exits with status 1 if there
+isn't another part to fetch. If a solution links with C code, `ghul rosetta`
+fetches the C files and prints the `cc` command that compiles them. Run it in
+the project's directory before you build the project.
 
 `ghul rosetta` also fetches the files the repository tests the solution
 with, into the snapshot case `tests/snapshots/default/`, and the manifest's
