@@ -144,12 +144,16 @@ namespace Ghul.Repl.Host is
 
                 let starting = STARTING_CELL.for_session(_compiler, _tool, IO.File.read_all_text(_libraries_file()), _directory)
 
-                if !starting.is_cached then
+                if starting.is_cached then
+                    starting.mark_used()
+                else
                     let diagnostics = Collections.LIST[CELL_DIAGNOSTIC]()
 
                     if !_build_starting_cell(starting, diagnostics) then
                         return
                     fi
+
+                    STARTING_CELL.prune(STARTING_CELL.cache_directory(), STARTING_CELL.KEPT)
                 fi
 
                 starting.copy_into_session()
@@ -874,7 +878,7 @@ namespace Ghul.Repl.Host is
         /// `compiler` and `tool` against the libraries in `libraries`, the
         /// text of the response file naming them.
         for_session(compiler: COMPILER_COMMAND, tool: string, libraries: string, session: string) -> STARTING_CELL static =>
-            STARTING_CELL(IO.Path.join([_cache_directory(), key(compiler, tool, libraries)]), session)
+            STARTING_CELL(IO.Path.join([cache_directory(), key(compiler, tool, libraries)]), session)
 
         /// The name the cell is kept under: a digest of the compiler, the
         /// tool and the libraries' response file, any of which changes what
@@ -894,7 +898,8 @@ namespace Ghul.Repl.Host is
             return Text.to_hex_lower(Crypto.sha256(Text.Encoding.utf8.get_bytes(key.to_string())))
         si
 
-        _cache_directory() -> string static => IO.Path.join([COMPILER_STORE.cache_base(), "ghul-cli", "repl-start"])
+        /// The directory the starting cells are kept in.
+        cache_directory() -> string static => IO.Path.join([COMPILER_STORE.cache_base(), "ghul-cli", "repl-start"])
 
         /// The cell's source in the session's directory, written there the
         /// first time it is asked for.
@@ -941,6 +946,59 @@ namespace Ghul.Repl.Host is
             yrt
 
             return is_cached
+        si
+
+        /// How many starting cells the cache keeps: those of the compilers,
+        /// tools and libraries used most recently.
+        KEPT: int static => 3
+
+        /// Records that a session is using the cell, so that `prune` keeps it.
+        mark_used() is
+            try
+                IO.Directory.set_last_write_time_utc(_cached, Time.DateTime.utc_now)
+            catch e: Ghul.Exception
+            yrt
+        si
+
+        /// Deletes all but the `count` starting cells in `directory` that were
+        /// kept or used most recently, and anything left by a session that
+        /// stopped while keeping one, if it is more than an hour old. A cell
+        /// that a running session has loaded stays loaded.
+        ///
+        /// - directory: the directory holding the starting cells
+        /// - count: how many to keep
+        prune(directory: string, count: int) static is
+            if !IO.Directory.exists(directory) then
+                return
+            fi
+
+            let cells = Collections.LIST[(path: string, used: Time.DateTime)]()
+            let stale = Time.DateTime.utc_now.add_hours(-1.0)
+
+            for path in IO.Directory.get_directories(directory) do
+                let used = IO.Directory.get_last_write_time_utc(path)
+
+                if IO.Path.get_file_name(path)!.contains('.') then
+                    if used < stale then
+                        _delete(path)
+                    fi
+                else
+                    cells.add((path = path, used = used))
+                fi
+            od
+
+            cells.sort((a, b) => b.used.compare_to(a.used))
+
+            for i in count..cells.count do
+                _delete(cells[i].path)
+            od
+        si
+
+        _delete(path: string) static is
+            try
+                IO.Directory.delete(path, true)
+            catch e: Ghul.Exception
+            yrt
         si
 
         /// Puts what the compiler reads about the cell into the session's

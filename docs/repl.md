@@ -23,7 +23,7 @@ cells after it:
   install script uses this session, on Linux x64 and arm64. It compiles the
   library code that cells use once, keeps it in
   `~/.cache/ghul-cli/repl-start`, and compiles it again when the compiler or
-  a library changes.
+  a library changes. The cache keeps the three most recently used copies.
 - The .NET session compiles each cell to a .NET assembly and runs it inside
   `ghul`. `ghul` installed as a .NET tool uses this session, on every
   platform. `ghul repl --target llvm` starts the native session instead.
