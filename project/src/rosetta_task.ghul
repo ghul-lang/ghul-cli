@@ -24,6 +24,8 @@ namespace Ghul.Project is
     ///   ghul.raster, each a name and the JSON text of its manifest entry
     /// - llvm: the members of its manifest's `llvm` section, each a key and
     ///   the JSON text of its value
+    /// - commands: its manifest's `pre-build` and `post-build`, each a key and
+    ///   the JSON text of its value
     class ROSETTA_PART(
         id: string,
         source: string,
@@ -34,7 +36,8 @@ namespace Ghul.Project is
         targets: Collections.List[BuildTarget],
         tests: Collections.List[(name: string, path: string)],
         dependencies: Collections.List[(name: string, json: string)],
-        llvm: Collections.List[(name: string, json: string)]
+        llvm: Collections.List[(name: string, json: string)],
+        commands: Collections.List[(name: string, json: string)]
     ) is si
 
     /// What the index says about the solution `ghul rosetta` was asked for.
@@ -167,37 +170,6 @@ namespace Ghul.Project is
         /// solved more than one way.
         COLLECTION_TEXT: string static => "{{\n    \"kind\": \"collection\"\n}}\n"
 
-        /// The C files that have to be compiled before `part` is built: for
-        /// each object file its `llvm` section links, the file of the same
-        /// name with a `.c` extension, where the part has one.
-        ///
-        /// - part: the solution
-        c_sources(part: ROSETTA_PART) -> LIST[string] static is
-            let result = LIST[string]()
-
-            for (name, json) in part.llvm do
-                if name !~ "link" then
-                    continue
-                fi
-
-                if let document = _parse(json) /\ document.root_element.value_kind == JsonValueKind.ARRAY then
-                    for object in document.root_element.enumerate_array() do
-                        let path = if object.value_kind == JsonValueKind.STRING then object.get_string() ?? "" else "" fi
-
-                        if path.ends_with(".o") then
-                            let source = "{path.substring(0, path.length - 2)}.c"
-
-                            if part.files |> any(f => f.name =~ source) then
-                                result.add(source)
-                            fi
-                        fi
-                    od
-                fi
-            od
-
-            return result
-        si
-
         /// `text` in lowercase with each accented Latin letter written as
         /// the plain letter it is accented from: `erdős` is `erdos`. A
         /// letter that has no single plain letter, such as `ß`, is kept.
@@ -286,6 +258,8 @@ namespace Ghul.Project is
                     ""
                 fi
 
+            let commands_text = string.concat([",\n    \"{c.name}\": {c.json}" for c in part.commands])
+
             let options = LIST[string]()
 
             for (option, names) in diagnostics do
@@ -313,7 +287,7 @@ namespace Ghul.Project is
                 "    \"name\": \"{name}\",\n"
                 "    \"kind\": \"program\",\n"
                 "    \"targets\": [{quoted}],\n"
-                "    \"sources\": [\"src/**/*.ghul\"]{tools_text}{dependencies}{diagnostics_text}{test_text}\n"
+                "    \"sources\": [\"src/**/*.ghul\"]{tools_text}{dependencies}{commands_text}{diagnostics_text}{test_text}\n"
                 "}}\n"
         si
 
@@ -427,8 +401,25 @@ namespace Ghul.Project is
                 od
             fi
 
-            return ROSETTA_PART(_string(part, "id") ?? "", _string(part, "source") ?? "", extra_sources, files, args, raster, _targets(part), tests, _members(part, "dependencies"), _members(part, "llvm"))
+            return ROSETTA_PART(_string(part, "id") ?? "", _string(part, "source") ?? "", extra_sources, files, args, raster, _targets(part), tests, _members(part, "dependencies"), _members(part, "llvm"), _commands(part))
         si
+
+        // The commands `part` is built with, under the keys a manifest has
+        // them under, each with the JSON text of its value on one line.
+        _commands(part: JsonElement) -> LIST[(name: string, json: string)] static is
+            let result = LIST[(name: string, json: string)]()
+            let value: JsonElement mut
+
+            for name in [BUILD_COMMANDS.PRE_BUILD, BUILD_COMMANDS.POST_BUILD] do
+                if part.try_get_property(name, value ref) then
+                    result.add((name = name, json = _one_line(value)))
+                fi
+            od
+
+            return result
+        si
+
+        _one_line(value: JsonElement) -> string static => Text.Regex.replace(value.get_raw_text(), "\\s*\n\\s*", " ")
 
         // The members of the object `name` in `element`, each with the JSON
         // text of its value on one line. Empty where there is no such object.
@@ -438,7 +429,7 @@ namespace Ghul.Project is
 
             if element.try_get_property(name, section ref) /\ section.value_kind == JsonValueKind.OBJECT then
                 for member in section.enumerate_object() do
-                    result.add((name = member.name, json = Text.Regex.replace(member.value.get_raw_text(), "\\s*\n\\s*", " ")))
+                    result.add((name = member.name, json = _one_line(member.value)))
                 od
             fi
 

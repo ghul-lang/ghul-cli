@@ -129,8 +129,13 @@ namespace Ghul.Project is
         /// manifest, every source it names, its native code, and the same
         /// of each library it depends on by path. What the timestamps
         /// cannot see - a fetched library, a newer compiler - is not
-        /// judged here; a run skips the build on this alone.
+        /// judged here; a run skips the build on this alone. Never so for a
+        /// project whose build runs commands, since what they read isn't known.
         is_fresh(project: LOADED_PROJECT, mode: BUILD_MODE) -> bool static is
+            if project.manifest.pre_build.count > 0 \/ project.manifest.post_build.count > 0 then
+                return false
+            fi
+
             let output = output_path(project, mode)
 
             if !File.exists(output) then
@@ -219,6 +224,35 @@ namespace Ghul.Project is
         /// - extra: arguments added to the compiler's own
         /// - quiet: whether to leave out the compiler's success line
         build(
+            project: LOADED_PROJECT,
+            compiler: COMPILER_PROCESS,
+            compiler_version: string,
+            runtime_assembly: string?,
+            cache: LIBRARY_CACHE,
+            linker: string?,
+            mode: BUILD_MODE,
+            say: (string) -> void,
+            extra: Collections.List[string],
+            quiet: bool
+        ) -> int static is
+            let manifest = project.manifest
+
+            if !BUILD_COMMANDS.run(BUILD_COMMANDS.PRE_BUILD, manifest.pre_build, project.directory, say) then
+                return 1
+            fi
+
+            let status = _build(project, compiler, compiler_version, runtime_assembly, cache, linker, mode, say, extra, quiet)
+
+            // A listing builds no program for the commands to work on.
+            if status != 0 \/ mode.emit? then
+                return status
+            fi
+
+            return if BUILD_COMMANDS.run(BUILD_COMMANDS.POST_BUILD, manifest.post_build, project.directory, say) then 0 else 1 fi
+        si
+
+        // Compiles `project`, as `build` does between the project's commands.
+        _build(
             project: LOADED_PROJECT,
             compiler: COMPILER_PROCESS,
             compiler_version: string,

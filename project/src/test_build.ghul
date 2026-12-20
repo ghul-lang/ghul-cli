@@ -95,6 +95,10 @@ namespace Ghul.Project is
 
             test_manifest.native = manifest.native
 
+            // The tests can need what the commands before a build make. The
+            // commands after one are for the program, which this doesn't build.
+            test_manifest.pre_build = manifest.pre_build
+
             return OK(LOADED_PROJECT(test_manifest, project.directory, project.target))
         si
 

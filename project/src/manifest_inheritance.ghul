@@ -70,8 +70,10 @@ namespace Ghul.Project is
     /// named after its folder.
     class MANIFEST_INHERITANCE is
         /// The keys a collection's defaults can't hold: each says what a
-        /// project is, which it has to say for itself.
-        NEVER_INHERITED: ARRAY[string] static => ["name", "kind", "version", "members", "inherit", "defaults"]
+        /// project is, or names commands its build runs, which it has to say
+        /// for itself.
+        NEVER_INHERITED: ARRAY[string] static =>
+            ["name", "kind", "version", "members", "inherit", "defaults", BUILD_COMMANDS.PRE_BUILD, BUILD_COMMANDS.POST_BUILD]
 
         /// The effective manifest of the project whose manifest, at
         /// `manifest_path`, reads `text`.
