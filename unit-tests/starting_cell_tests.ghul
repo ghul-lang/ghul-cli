@@ -29,6 +29,66 @@ namespace Ghul.Cli.Tests is
                 STARTING_CELL.key(COMPILER_COMMAND("/store/llvm/96.15.0/ghul-compiler", null), "/tools/ghul-llvm", "a"));
         si
 
+        _cells_in(directory: string) -> Collections.LIST[string] is
+            let names = Collections.LIST[string]()
+
+            for path in IO.Directory.get_directories(directory) do
+                names.add(IO.Path.get_file_name(path)!)
+            od
+
+            names.sort()
+
+            return names
+        si
+
+        _make(directory: string, name: string, hours_ago: double) is
+            let path = IO.Path.join([directory, name])
+
+            IO.Directory.create_directory(path)
+            IO.Directory.set_last_write_time_utc(path, Time.DateTime.utc_now.add_hours(-hours_ago))
+        si
+
+        @Test()
+        prune__keeps_the_most_recently_used_cells() is
+            let directory = IO.Path.join([IO.Path.get_temp_path(), "starting-cells-{System.Guid.new_guid().to_string("N")}"])
+
+            try
+                _make(directory, "a", 5.0)
+                _make(directory, "b", 1.0)
+                _make(directory, "c", 4.0)
+                _make(directory, "d", 2.0)
+                _make(directory, "e", 3.0)
+
+                STARTING_CELL.prune(directory, 3)
+
+                assert "{_cells_in(directory) |> string(",")}" =~ "b,d,e";
+            finally
+                IO.Directory.delete(directory, true)
+            yrt
+        si
+
+        @Test()
+        prune__deletes_an_unfinished_cell_only_once_it_is_an_hour_old() is
+            let directory = IO.Path.join([IO.Path.get_temp_path(), "starting-cells-{System.Guid.new_guid().to_string("N")}"])
+
+            try
+                _make(directory, "a", 0.0)
+                _make(directory, "a.old", 2.0)
+                _make(directory, "a.new", 0.1)
+
+                STARTING_CELL.prune(directory, 3)
+
+                assert "{_cells_in(directory) |> string(",")}" =~ "a,a.new";
+            finally
+                IO.Directory.delete(directory, true)
+            yrt
+        si
+
+        @Test()
+        prune__does_nothing_when_there_is_no_cache() is
+            STARTING_CELL.prune(IO.Path.join([IO.Path.get_temp_path(), "starting-cells-{System.Guid.new_guid().to_string("N")}"]), 3);
+        si
+
         @Test()
         key__changes_with_the_tool() is
             assert !(STARTING_CELL.key(_compiler(), "/tools/v1/ghul-llvm", "a") =~
