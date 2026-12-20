@@ -67,6 +67,12 @@ namespace Ghul.Repl is
                 return null
             fi
 
+            // A function value's type is a delegate the compiler chose, which
+            // says nothing about the function.
+            if isa System.Delegate(value) then
+                return FUNCTION_TEXT
+            fi
+
             if let inspect = _inspect then
                 try
                     if let text: string = inspect.invoke(null, [value]) then
@@ -78,6 +84,15 @@ namespace Ghul.Repl is
 
             return _render(value, 0)
         si
+
+        // How a function value displays, on every target.
+        FUNCTION_TEXT: string static => "function"
+
+        // Whether a value shown as `shown`, of static type `type`, is shown by
+        // its type alone: a function value, whose display says no more than
+        // its type does.
+        shows_type_alone(type: string, shown: string) -> bool static =>
+            shown =~ FUNCTION_TEXT /\ type.contains("->")
 
         _render(value: object?, depth: int) -> string is
             if !value? then

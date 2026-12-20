@@ -548,6 +548,10 @@ namespace Ghul.Cli.Repl is
             if type? /\ !type.contains("!!!") then
                 let painted = if let palette = _colours /\ !Std.is_output_redirected then palette.paint(type, GHUL_LEXER.spans(type)) else type fi
 
+                if Ghul.Repl.CELL_DISPLAY.shows_type_alone(type, shown) then
+                    return painted
+                fi
+
                 return "{painted}: {shown}"
             fi
 
