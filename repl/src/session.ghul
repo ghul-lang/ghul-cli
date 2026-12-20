@@ -310,6 +310,22 @@ namespace Ghul.Repl is
             return SUBMIT_OUTCOME(false, diagnostics, null)
         si
 
+        /// Forgets every accepted cell and what it defined, for a host that
+        /// has lost them. The imports the user wrote stay in force, and cells
+        /// go on being numbered from where they were.
+        forget_cells() is
+            for cell in _cells do
+                for name in cell.exports do
+                    if _bindings.contains_key(name) /\ _bindings[name] =~ import_of(cell.name, name) then
+                        _bindings.remove(name)
+                    fi
+                od
+            od
+
+            _cells.clear()
+            _type_sources.clear()
+        si
+
         // Where a request's lines come from, for showing its diagnostics:
         // the generated prelude, then any carried definitions, which are
         // shown against the first block in the cell that adds to them.
