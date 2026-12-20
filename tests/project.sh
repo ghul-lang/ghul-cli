@@ -497,6 +497,36 @@ GHUL
     out="$(cd "$adder" && dotnet "$cli" run 2>/dev/null)" || fail "the llvm program naming a native object failed to build or run"
     check "$out" "1 + 2 is 3" "llvm program with a native object"
 
+    echo "project: an object links into a C program, with the header beside it..." >&2
+    query="$scratch/query"
+    mkdir -p "$query/src"
+    cat > "$query/ghul-project.json" <<'JSON'
+{
+    "name": "query",
+    "kind": "object",
+    "dependencies": { "ghul-runtime": { "version": ">=0.0.0" } },
+    "post-build": [["cc", "-Iout/llvm", "main.c", "out/llvm/query.o", "-lm", "-o", "out/main"]]
+}
+JSON
+    cat > "$query/src/query.ghul" <<'GHUL'
+use Ghul.Pipes
+
+@export()
+sum_of_squares(count: int) -> int => 1::count |> map(n => n * n) |> sum()
+GHUL
+    cat > "$query/main.c" <<'C'
+#include "query.h"
+#include <stdio.h>
+
+int main(void) { printf("%d\n", sum_of_squares(4)); }
+C
+    (cd "$query" && dotnet "$cli" build >&2) || fail "ghul build of an object failed"
+    check "$("$query/out/main")" "30" "a C program linked with an object"
+    if err="$(cd "$query" && dotnet "$cli" run 2>&1)"; then
+        fail "expected ghul run of an object to be refused"
+    fi
+    [[ "$err" == *"query: object cannot be run"* ]] || fail "unexpected message for ghul run of an object: $err"
+
     echo "project: --emit asm and --emit ll write a listing to a directory of their own, and build no program..." >&2
     (cd "$adder" && dotnet "$cli" build --emit asm >&2) || fail "ghul build --emit asm failed"
     [[ -s "$adder/out/llvm-asm/adder.s" ]] || fail "ghul build --emit asm wrote no out/llvm-asm/adder.s"

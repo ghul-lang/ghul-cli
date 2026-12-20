@@ -388,7 +388,7 @@ namespace Ghul.Project is
         si
 
         _reserved_options() -> ARRAY[string] static =>
-            ["-o", "--output", "--target", "--library", "--library-source", "-A", "--analyse", "-a", "--assembly", "--reference", "--exclude-runtime-symbols"]
+            ["-o", "--output", "--target", "--library", "--object", "--library-source", "-A", "--analyse", "-a", "--assembly", "--reference", "--exclude-runtime-symbols"]
 
         // `name` decides what the compiler calls the project, so it is
         // checked more tightly than any other key: lowercase letters,
@@ -444,6 +444,10 @@ namespace Ghul.Project is
 
             if text =~ "program" then
                 return ManifestKind.PROGRAM
+            fi
+
+            if text =~ "object" then
+                return ManifestKind.OBJECT
             fi
 
             if text =~ "workspace" then
@@ -950,17 +954,19 @@ namespace Ghul.Project is
         // Whether the llvm section asks for a program linked dynamically
         // against the system's glibc and shared libraries: `dynamic`,
         // against `static`. Only a program is linked, so only a program
-        // chooses.
+        // chooses. The C compiler links an object, against the system's
+        // libraries, and the project's tests are linked as it is.
         _link_mode(llvm: JsonElement?, kind: ManifestKind) -> bool is
+            let is_object = kind == ManifestKind.OBJECT
             let value: JsonElement mut
 
             if !llvm? \/ !llvm.try_get_property("link-mode", value ref) then
-                return false
+                return is_object
             fi
 
-            if kind == ManifestKind.LIBRARY then
-                _report("llvm.link-mode", "not valid for a library")
-                return false
+            if is_object \/ kind == ManifestKind.LIBRARY then
+                _report("llvm.link-mode", "not valid for {if is_object then "an object" else "a library" fi}")
+                return is_object
             fi
 
             let text = if value.value_kind == JsonValueKind.STRING then value.get_string() ?? "" else "" fi
@@ -1112,10 +1118,16 @@ namespace Ghul.Project is
             let value: JsonElement mut
 
             if !root.try_get_property("targets", value ref) then
-                return LIST[BuildTarget]([BuildTarget.WASM])
+                return LIST[BuildTarget]([if kind == ManifestKind.OBJECT then BuildTarget.LLVM else BuildTarget.WASM fi])
             fi
 
-            return _target_list("targets", value, kind)
+            let targets = _target_list("targets", value, kind)
+
+            if kind == ManifestKind.OBJECT /\ targets |> Ghul.Pipes.any(target => target != BuildTarget.LLVM) then
+                _report("targets", "must be [\"llvm\"] for an object")
+            fi
+
+            return targets
         si
 
         // The program that runs the project's wasm build, where the wasm

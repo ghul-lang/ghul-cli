@@ -2,8 +2,8 @@
 
 A directory that holds a `ghul-project.json` file is a project. The file is
 the project's manifest. It gives the project's name, says whether the
-project is a program or a library, and lists the targets it builds for and
-where its sources are:
+project is a program, a library or an object for a C program, and lists the
+targets it builds for and where its sources are:
 
 ```json
 {
@@ -29,6 +29,8 @@ Only `name` is required. The other keys are:
   as `Ghul.ENVIRONMENT.program_version`. A build passes it to the compiler
   as `--version`, and `--version <version>` on the command line overrides
   it.
+- `kind`: `program`, the default, `library`, or `object`, an object file that
+  a C program links, as described in [objects for C](#objects-for-c).
 - `targets`: the targets the project can be built for, from `wasm`, `llvm`
   and `dotnet`, with the most preferred first. Unless you give `--target`,
   `ghul new` writes `["llvm", "wasm"]` on Linux x64 and arm64, where
@@ -71,7 +73,7 @@ Only `name` is required. The other keys are:
     target.
   - Builds, tests, runs and the editor all get these options.
   - The compiler reports any option it doesn't know.
-  - `ghul` refuses `-o`, `--output`, `--target`, `--library`,
+  - `ghul` refuses `-o`, `--output`, `--target`, `--library`, `--object`,
     `--library-source`, `-A`, `--analyse`, `-a`, `--assembly`, `--reference`
     and `--exclude-runtime-symbols`, because ghul-cli sets them itself.
   - Only the project being built passes its lists. `ghul` doesn't read a
@@ -318,6 +320,51 @@ in a script and name the script as the program.
 `ghul` runs only the commands of the project you are building. It doesn't run a
 library's commands, and a collection's `defaults` can't have any. An editor
 that opens the project doesn't run them either.
+
+## objects for C
+
+A project whose `kind` is `object` builds one object file that a C or C++
+program links. The C program calls the functions that the project marks with
+`@export`:
+
+```json
+{
+    "name": "query",
+    "kind": "object",
+    "requires": { "compiler": ">=96.11.0" },
+    "dependencies": { "ghul-runtime": { "version": ">=63.11.0" } }
+}
+```
+
+```ghul
+use Ghul.Pipes
+
+@export()
+sum_of_squares(count: int) -> int => 1::count |> map(n => n * n) |> sum()
+```
+
+`ghul build` writes `out/llvm/query.o` and the C header `out/llvm/query.h`,
+which declares each function:
+
+```sh
+ghul build
+cc -Iout/llvm main.c out/llvm/query.o -lm
+```
+
+The object holds the ghūl runtime, so the C program doesn't need any other
+file. An object builds only for the `llvm` target, which is its default, and it
+links against the system's C library, so you can't set `llvm.link-mode`. `ghul
+run` can't run an object. To link the C program as part of the build, name the
+command in `post-build`:
+
+```json
+"post-build": [["cc", "-Iout/llvm", "main.c", "out/llvm/query.o", "-lm", "-o", "out/main"]]
+```
+
+If the project or a library it uses names C libraries in `llvm.native` or
+`llvm.libraries`, pass those to `cc` too. The comment at the top of the header
+lists them. The [compiler's documentation](https://github.com/ghul-lang/ghul/blob/main/docs/targets.md#functions-c-calls)
+describes `@export`, and the limits on linking an object.
 
 ## workspaces and collections
 
