@@ -49,6 +49,61 @@ namespace Ghul.Project is
 
             return OK(walk.ordered)
         si
+
+        /// The files a build reads from the libraries `manifest` depends on
+        /// by path, and from the ones those depend on by path: each
+        /// library's manifest, its sources and its native code. Libraries
+        /// from git are left out. Null where a library's manifest can't be
+        /// read.
+        ///
+        /// - manifest: the project being built
+        /// - manifest_directory: the directory holding the manifest, which a
+        ///   path dependency is relative to
+        path_files(manifest: MANIFEST, manifest_directory: string) -> Collections.List[string]? static is
+            let files = LIST[string]()
+            let visited = SET[string]()
+
+            visit(dependencies: Collections.Map[string, DEPENDENCY], directory: string) -> bool is
+                for dependency in dependencies.values do
+                    if let path: DEPENDENCY.PATH = dependency then
+                        let root = Path.get_full_path(Path.combine(directory, path.path))
+
+                        if visited.add(root) /\ !read(root) then
+                            return false
+                        fi
+                    fi
+                od
+
+                return true
+            si
+
+            read(root: string) -> bool is
+                let manifest_path = MANIFEST_LOCATION.find_in(root)
+
+                if !manifest_path? then
+                    return false
+                fi
+
+                if let read: ReadOutcome.OK = MANIFEST_READER.read(File.read_all_text(manifest_path), manifest_path) then
+                    let library = read.manifest
+                    let native = library.native.resolved(root)
+
+                    files.add(manifest_path)
+                    files.add_range(SOURCE_SET.expand(root, library.sources))
+                    files.add_range(native.link)
+
+                    if let externs = native.externs then
+                        files.add(externs)
+                    fi
+
+                    return visit(library.dependencies, root)
+                fi
+
+                return false
+            si
+
+            return if visit(manifest.dependencies, manifest_directory) then files else null fi
+        si
     si
 
     // A depth-first walk of the dependency graph, adding each library once

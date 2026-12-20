@@ -4,6 +4,7 @@ namespace Ghul.Cli.Tests is
     use IO.File
     use IO.Path
 
+    use Ghul.Project.BUILD_MODE
     use Ghul.Project.BuildTarget
     use Ghul.Project.DEPENDENCY_LIBRARIES
     use Ghul.Project.GIT
@@ -11,6 +12,7 @@ namespace Ghul.Cli.Tests is
     use Ghul.Project.LoadOutcome
     use Ghul.Project.MANIFEST
     use Ghul.Project.MANIFEST_READER
+    use Ghul.Project.PROJECT_BUILD
     use Ghul.Project.PROJECT_LOADER
     use Ghul.Project.ReadOutcome
 
@@ -65,6 +67,90 @@ namespace Ghul.Cli.Tests is
 
         _message(found: Result[Collections.List[Ghul.Project.SOURCE_LIBRARY], string]) -> string =>
             (cast Result.ERROR(found)).error
+
+        // The project in `directory`, with a build of it written at `built`.
+        _built(directory: string, built: Time.DateTime) -> Ghul.Project.LOADED_PROJECT is
+            let project = Ghul.Project.LOADED_PROJECT(_manifest(directory), directory, BuildTarget.WASM)
+            let output = PROJECT_BUILD.output_path(project, BUILD_MODE.release)
+
+            Directory.create_directory(Path.get_directory_name(output)!)
+            File.write_all_text(output, "")
+            File.set_last_write_time(output, built)
+
+            return project
+        si
+
+        _is_fresh(project: Ghul.Project.LOADED_PROJECT) -> bool => PROJECT_BUILD.is_fresh(project, BUILD_MODE.release)
+
+        @Test()
+        a_build_is_stale_once_a_library_it_uses_by_path_changes() is
+            let scratch = _scratch()
+
+            try
+                let app = Path.combine(scratch, "app")
+                let near = Path.combine(scratch, "near")
+                let far = Path.combine(scratch, "far")
+
+                // Each depends on the next, and the last on the first
+                // library again, which a build refuses.
+                _project(app, "app", "\"wasm\"", "\"near\": {{ \"path\": \"../near\" }}")
+                _project(near, "near", "\"wasm\"", "\"far\": {{ \"path\": \"../far\" }}")
+                _project(far, "far", "\"wasm\"", "\"near\": {{ \"path\": \"../near\" }}")
+
+                let now = Time.DateTime.now
+                let later = now.add_minutes(10.0)
+                let project = _built(app, now.add_minutes(5.0))
+
+                assert _is_fresh(project)
+
+                for file in
+                    [
+                        Path.combine(near, "src", "near.ghul"),
+                        Path.combine(near, "ghul-project.json"),
+                        Path.combine(far, "src", "far.ghul"),
+                        Path.combine(far, "ghul-project.json")
+                    ]
+                do
+                    File.set_last_write_time(file, later)
+                    assert !_is_fresh(project) else file
+
+                    File.set_last_write_time(file, now)
+                    assert _is_fresh(project) else file
+                od
+            finally
+                _delete(scratch)
+            yrt
+        si
+
+        @Test()
+        a_build_is_stale_where_a_library_it_uses_by_path_cannot_be_read() is
+            let scratch = _scratch()
+
+            try
+                let app = Path.combine(scratch, "app")
+
+                _project(app, "app", "\"wasm\"", "\"gone\": {{ \"path\": \"../gone\" }}")
+
+                assert !_is_fresh(_built(app, Time.DateTime.now.add_minutes(5.0)))
+            finally
+                _delete(scratch)
+            yrt
+        si
+
+        @Test()
+        a_library_from_git_does_not_make_a_build_stale() is
+            let scratch = _scratch()
+
+            try
+                let app = Path.combine(scratch, "app")
+
+                _project(app, "app", "\"wasm\"", "\"other\": {{ \"git\": \"https://example.invalid/other\", \"version\": \">=1.0.0\" }}")
+
+                assert _is_fresh(_built(app, Time.DateTime.now.add_minutes(5.0)))
+            finally
+                _delete(scratch)
+            yrt
+        si
 
         @Test()
         each_library_follows_the_libraries_it_depends_on() is
