@@ -20,7 +20,10 @@ cells after it:
 
 - The native session compiles each cell to native code and runs it in a host
   process that keeps every earlier cell loaded. `ghul` installed with the
-  install script uses this session, on Linux x64 and arm64.
+  install script uses this session, on Linux x64 and arm64. It compiles the
+  library code that cells use once, keeps it in
+  `~/.cache/ghul-cli/repl-start`, and compiles it again when the compiler or
+  a library changes.
 - The .NET session compiles each cell to a .NET assembly and runs it inside
   `ghul`. `ghul` installed as a .NET tool uses this session, on every
   platform. `ghul repl --target llvm` starts the native session instead.

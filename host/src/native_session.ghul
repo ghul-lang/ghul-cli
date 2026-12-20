@@ -53,6 +53,15 @@ namespace Ghul.Repl.Host is
         _link_time: long
         _analysis: ANALYSIS_SESSION
 
+        // With a compiler that can serve a session's cells from one fork
+        // server: the server, started while the first cell is typed, and the
+        // starting cell, which holds the library code every cell uses and is
+        // kept in the cache for the next session.
+        _is_forking: bool
+        _preparing: Concurrency.Future?
+        _starting: STARTING_CELL?
+        _wait_time: long
+
         init(..) is
             _session = SESSION(_want_default_use)
             _directory = HOST_SESSIONS.new_session_directory()
@@ -87,7 +96,9 @@ namespace Ghul.Repl.Host is
             let result = Collections.LIST[(path: string, source: string)]()
 
             for path in _cell_files do
-                result.add((path = path, source = IO.File.read_all_text(path)))
+                if !(_starting?.source =~ path ?? false) then
+                    result.add((path = path, source = IO.File.read_all_text(path)))
+                fi
             od
 
             return result
@@ -111,6 +122,75 @@ namespace Ghul.Repl.Host is
             od
 
             return text.to_string()
+        si
+
+        /// Builds the session's cells from one compiler kept running as a
+        /// fork server, which the session starts now, along with a starting
+        /// cell holding the library code that the cells use. The starting
+        /// cell is kept in the cache, so that a later session with the same
+        /// compiler, tools and libraries loads it rather than building it.
+        /// Use it only with a native compiler that serves cells (`ghul.compiler`
+        /// 96.14.0 or newer).
+        use_fork_server() is
+            _is_forking = true
+            _preparing = Concurrency.Future.run(() -> void => _prepare())
+        si
+
+        // Starts the fork server, and builds or finds the starting cell. A
+        // failure leaves each cell to be built by a compiler of its own.
+        _prepare() is
+            try
+                _start_server()
+
+                let starting = STARTING_CELL.for_session(_compiler, _tool, IO.File.read_all_text(_libraries_file()), _directory)
+
+                if !starting.is_cached then
+                    let diagnostics = Collections.LIST[CELL_DIAGNOSTIC]()
+
+                    if !_build_starting_cell(starting, diagnostics) then
+                        return
+                    fi
+                fi
+
+                starting.copy_into_session()
+
+                _starting = starting
+            catch e: Ghul.Exception
+                _starting = null
+            yrt
+        si
+
+        // Builds the starting cell into the cache. The server compiles it, so
+        // a server that cannot is found out here rather than at the first cell.
+        _build_starting_cell(starting: STARTING_CELL, diagnostics: Collections.LIST[CELL_DIAGNOSTIC]) -> bool is
+            let module = IO.Path.join([_directory, "{STARTING_CELL.NAME}.ll"])
+
+            if !_build(_cell_arguments(0, module, IO.Path.join([_directory, "{STARTING_CELL.NAME}.out"]), [starting.source]), diagnostics) \/
+                !IO.File.exists(module)
+            then
+                return false
+            fi
+
+            return
+                _run_process(_tool, Collections.LIST[string](["--emit=cell", "-O0", module, "-o", starting.building_shared_object]), diagnostics) /\
+                starting.keep()
+        si
+
+        // Waits for the fork server and the starting cell, if they are still
+        // being made.
+        _wait_until_prepared() is
+            if let preparing = _preparing then
+                let started = Time.Stopwatch.start_new()
+
+                preparing.wait()
+
+                _preparing = null
+                _wait_time = started.elapsed_milliseconds
+
+                if let starting = _starting then
+                    _cell_files.insert(0, starting.source)
+                fi
+            fi
         si
 
         submissions: Collections.List[CELL_RECORD] => _submissions
@@ -209,6 +289,12 @@ namespace Ghul.Repl.Host is
             _analysis.close()
 
             try
+                // The server may still be starting, or building the starting
+                // cell, on another thread.
+                if let preparing = _preparing then
+                    preparing.wait(10000)
+                fi
+
                 if let server = _server then
                     server.standard_input.write_line("quit")
                     server.standard_input.flush()
@@ -315,6 +401,12 @@ namespace Ghul.Repl.Host is
             fi
 
             if _is_timed then
+                if _wait_time > 0L then
+                    Std.error.write_line("[{request.name}: waited {_wait_time:F0} ms for the compiler and the starting cell]")
+
+                    _wait_time = 0L
+                fi
+
                 Std.error.write_line(
                     "[{request.name}: check {_check_time:F0} ms, "
                     "compile {compile_time - _link_time:F0} ms, "
@@ -349,10 +441,17 @@ namespace Ghul.Repl.Host is
             IO.File.delete(_commands_path())
 
             for path in _cell_files do
-                IO.File.delete(IO.Path.change_extension(path, ".symbols")!)
+                if !(_starting?.source =~ path ?? false) then
+                    IO.File.delete(IO.Path.change_extension(path, ".symbols")!)
+                fi
             od
 
             _cell_files.clear()
+
+            if let starting = _starting then
+                _cell_files.add(starting.source)
+            fi
+
             _session.forget_cells()
         si
 
@@ -360,9 +459,10 @@ namespace Ghul.Repl.Host is
 
         _source_path(name: string) -> string => IO.Path.join([_directory, "{name}.ghul"])
 
-        // Whether the compiler can keep running between cells: only a .NET
-        // compiler can, and only until one fails to, after which each cell
-        // starts the compiler afresh.
+        // Whether the compiler can keep running between cells: a .NET
+        // compiler as a build server, and a native compiler that serves cells
+        // as a fork server, each only until one fails to, after which each
+        // cell starts the compiler afresh.
         _server: System.Diagnostics.Process?
         _server_failed: bool
         _served: int
@@ -393,33 +493,7 @@ namespace Ghul.Repl.Host is
         // before answering.
         _build_served(arguments: Collections.List[string], diagnostics: Collections.LIST[CELL_DIAGNOSTIC]) -> bool? is
             try
-                if !_server? then
-                    let start_info = System.Diagnostics.ProcessStartInfo()
-
-                    start_info.file_name = _compiler.file_name
-
-                    for argument in _compiler.leading_arguments() do
-                        start_info.argument_list.add(argument)
-                    od
-
-                    start_info.argument_list.add("--build-server")
-                    start_info.use_shell_execute = false
-                    start_info.redirect_standard_input = true
-                    start_info.redirect_standard_output = true
-                    start_info.redirect_standard_error = true
-                    start_info.working_directory = _directory
-                    start_info.environment["DOTNET_TieredPGO"] = "0"
-
-                    let started = System.Diagnostics.Process.start(start_info)
-
-                    _server = started
-
-                    // Nothing is written to standard output; draining it keeps
-                    // the server from ever blocking on it.
-                    if started? then
-                        Concurrency.detach(started.standard_output.read_to_end_async())
-                    fi
-                fi
+                _start_server()
 
                 let server = _server
 
@@ -456,6 +530,49 @@ namespace Ghul.Repl.Host is
             yrt
         si
 
+        // Starts the compiler that is kept running between cells, unless it
+        // is running.
+        _start_server() is
+            if _server? then
+                return
+            fi
+
+            let start_info = System.Diagnostics.ProcessStartInfo()
+
+            start_info.file_name = _compiler.file_name
+
+            for argument in _compiler.leading_arguments() do
+                start_info.argument_list.add(argument)
+            od
+
+            if _is_forking then
+                start_info.argument_list.add("--fork-server")
+
+                for argument in _cell_arguments(0, null, IO.Path.join([_directory, "server.out"]), []) do
+                    start_info.argument_list.add(argument)
+                od
+            else
+                start_info.argument_list.add("--build-server")
+            fi
+
+            start_info.use_shell_execute = false
+            start_info.redirect_standard_input = true
+            start_info.redirect_standard_output = true
+            start_info.redirect_standard_error = true
+            start_info.working_directory = _directory
+            start_info.environment["DOTNET_TieredPGO"] = "0"
+
+            let started = System.Diagnostics.Process.start(start_info)
+
+            _server = started
+
+            // Nothing is written to standard output; draining it keeps
+            // the server from ever blocking on it.
+            if started? then
+                Concurrency.detach(started.standard_output.read_to_end_async())
+            fi
+        si
+
         // What compiling one cell produced: the shared object, the names a
         // later cell can import, and the compiler's diagnostics.
         _compile(request: CELL_REQUEST) -> NATIVE_COMPILE is
@@ -467,14 +584,13 @@ namespace Ghul.Repl.Host is
 
             IO.File.write_all_text(_source_path(name), request.source)
 
-            let arguments = Collections.LIST[string]()
+            _wait_until_prepared()
 
-            arguments.add_range(["--target", "llvm", "--cell-link", "{_cell_files.count}"])
-            arguments.add_range(["--suppress", "impure-function-argument"])
-            arguments.add_range(["--llvm-output", module, "--llvm-no-link", "-o", output])
-            arguments.add_range(_cell_files)
-            arguments.add(_source_path(name))
-            arguments.add("@{_libraries_file()}")
+            let cells = Collections.LIST[string](_cell_files)
+
+            cells.add(_source_path(name))
+
+            let arguments = _cell_arguments(_cell_files.count, module, output, cells)
 
             _refusal = null
 
@@ -504,6 +620,28 @@ namespace Ghul.Repl.Host is
             fi
 
             return NATIVE_COMPILE(shared_object, _report_of(name), diagnostics)
+        si
+
+        // The compiler's arguments for a cell built after `previous` others,
+        // or for the fork server, which has no module or cells of its own.
+        // The libraries come before the cells, and the options in the same
+        // order each time, as the fork server needs to serve a build from
+        // what it has compiled.
+        _cell_arguments(previous: int, module: string?, output: string, cells: Collections.Iterable[string]) -> Collections.LIST[string] is
+            let arguments = Collections.LIST[string]()
+
+            arguments.add_range(["--target", "llvm", "--cell-link", "{previous}"])
+            arguments.add_range(["--suppress", "impure-function-argument"])
+
+            if let m = module then
+                arguments.add_range(["--llvm-output", m])
+            fi
+
+            arguments.add_range(["--llvm-no-link", "-o", output])
+            arguments.add("@{_libraries_file()}")
+            arguments.add_range(cells)
+
+            return arguments
         si
 
         // What the compiler's report says of cell `name`.
@@ -623,12 +761,27 @@ namespace Ghul.Repl.Host is
         CANNOT_LOAD: int static => 127
 
         // Loads and runs one cell in the host, relaying what it prints as it
-        // comes, and reads back the value it ended on.
+        // comes, and reads back the value it ended on. A host started for it
+        // loads the starting cell first.
         _run(shared_object: string) -> NATIVE_RUN is
+            let is_new = !_host?
+
             if let (problem): ERROR = _start_host() then
                 return NATIVE_RUN(null, problem, -1, false)
             fi
 
+            if let starting = _starting /\ is_new then
+                let loaded = _run_in_host(starting.shared_object)
+
+                if loaded.error? then
+                    return loaded
+                fi
+            fi
+
+            return _run_in_host(shared_object)
+        si
+
+        _run_in_host(shared_object: string) -> NATIVE_RUN is
             _in_host = true
 
             let commands = _commands!
@@ -706,4 +859,100 @@ namespace Ghul.Repl.Host is
     // host gave it, which is -1 where it gave none. `is_host_lost` is true
     // where the cell ended the host.
     class NATIVE_RUN(value: string?, error: string?, status: int, is_host_lost: bool);
+
+    // The cell a native session loads first: the library code every cell
+    // uses, compiled once and kept in the cache under a name that the
+    // compiler, the tools and the libraries decide.
+    class STARTING_CELL(_cached: string, _session: string) is
+        NAME: string static => "start"
+
+        // `use default` reaches the library code that the session's cells
+        // use, and defines nothing a cell can see.
+        TEXT: string static => "use default\n"
+
+        /// The starting cell for a session in `session` that compiles with
+        /// `compiler` and `tool` against the libraries in `libraries`, the
+        /// text of the response file naming them.
+        for_session(compiler: COMPILER_COMMAND, tool: string, libraries: string, session: string) -> STARTING_CELL static =>
+            STARTING_CELL(IO.Path.join([_cache_directory(), key(compiler, tool, libraries)]), session)
+
+        /// The name the cell is kept under: a digest of the compiler, the
+        /// tool and the libraries' response file, any of which changes what
+        /// the cell compiles to.
+        key(compiler: COMPILER_COMMAND, tool: string, libraries: string) -> string static is
+            let key = Text.StringBuilder()
+
+            key.append_line(compiler.file_name)
+
+            for argument in compiler.leading_arguments() do
+                key.append_line(argument)
+            od
+
+            key.append_line(tool)
+            key.append(libraries)
+
+            return Text.to_hex_lower(Crypto.sha256(Text.Encoding.utf8.get_bytes(key.to_string())))
+        si
+
+        _cache_directory() -> string static => IO.Path.join([COMPILER_STORE.cache_base(), "ghul-cli", "repl-start"])
+
+        /// The cell's source in the session's directory, written there the
+        /// first time it is asked for.
+        source: string is
+            let path = IO.Path.join([_session, "{NAME}.ghul"])
+
+            if !IO.File.exists(path) then
+                IO.File.write_all_text(path, TEXT)
+            fi
+
+            return path
+        si
+
+        /// The shared object the host loads.
+        shared_object: string => IO.Path.join([_cached, "{NAME}.so"])
+
+        /// Whether a session has kept the cell in the cache already.
+        is_cached: bool => IO.File.exists(shared_object) /\ IO.File.exists(IO.Path.join([_cached, "{NAME}.symbols"]))
+
+        /// Where to write the shared object while it is built, before `keep`.
+        building_shared_object: string => IO.Path.join([_session, "{NAME}.so"])
+
+        /// Moves what the cell was built to into the cache, in one rename, so
+        /// that a session started at the same time finds all of it or none.
+        /// Returns false if it was not built.
+        keep() -> bool is
+            let symbols = IO.Path.join([_session, "{NAME}.symbols"])
+
+            if !IO.File.exists(building_shared_object) \/ !IO.File.exists(symbols) then
+                return false
+            fi
+
+            let staging = "{_cached}.{System.Guid.new_guid().to_string("N")}"
+
+            IO.Directory.create_directory(staging)
+            IO.File.copy(building_shared_object, IO.Path.join([staging, "{NAME}.so"]))
+            IO.File.copy(symbols, IO.Path.join([staging, "{NAME}.symbols"]))
+
+            try
+                IO.Directory.move(staging, _cached)
+            catch e: Ghul.Exception
+                // Another session kept the same cell first.
+                IO.Directory.delete(staging, true)
+            yrt
+
+            return is_cached
+        si
+
+        /// Puts what the compiler reads about the cell into the session's
+        /// directory, beside the cells it compiles.
+        copy_into_session() is
+            let symbols = IO.Path.join([_session, "{NAME}.symbols"])
+
+            if !IO.File.exists(symbols) then
+                IO.File.copy(IO.Path.join([_cached, "{NAME}.symbols"]), symbols)
+            fi
+
+            source
+        si
+    si
 si
