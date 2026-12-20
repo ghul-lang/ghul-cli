@@ -391,6 +391,43 @@ if [[ "$repl_values_out" == *"int: 42"* ]]; then
     exit 1
 fi
 
+echo "smoke: 'ghul repl --target llvm' shows each value with its type..." >&2
+repl_native_in="$scratch/repl-native-in.txt"
+cat > "$repl_native_in" <<'REPL'
+double_of(n: int) -> int => n * 2
+let xs = [3, 1, 2]
+xs
+xs |> map(double_of)
+(1, "a", 2.5)
+let name: string? = null
+name
+write_line("printed")
+"text"
+:types off
+double_of(21)
+REPL
+cat > "$scratch/repl-native-expected.txt" <<'REPL'
+ghūl repl; :help for commands
+> > > ARRAY[int]: [3, 1, 2]
+> int{}: [6, 2, 4]
+> (int, string, double): (1, "a", 2.5)
+> > > printed
+> string: text
+> types off
+> 42
+>
+REPL
+dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
+    echo "smoke: ghul repl --target llvm exited non-zero:" >&2
+    cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
+    exit 1
+}
+if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") "$scratch/repl-native-expected.txt" >&2; then
+    echo "smoke: ghul repl --target llvm showed something else (< shown, > expected)" >&2
+    cat "$scratch/repl-native.err" >&2
+    exit 1
+fi
+
 echo "smoke: 'ghul repl' keeps going after cells whose compiled form holds generated names..." >&2
 repl_generated_in="$scratch/repl-generated-in.txt"
 cat > "$repl_generated_in" <<'REPL'
