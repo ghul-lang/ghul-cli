@@ -125,8 +125,9 @@ namespace Ghul.Project is
         si
 
         /// Whether the build of `project` at `mode` is already written and
-        /// newer than everything of the project's own that goes into it:
-        /// the manifest and every source it names. What the timestamps
+        /// newer than everything on this machine that goes into it: the
+        /// manifest, every source it names, its native code, and the same
+        /// of each library it depends on by path. What the timestamps
         /// cannot see - a fetched library, a newer compiler - is not
         /// judged here; a run skips the build on this alone.
         is_fresh(project: LOADED_PROJECT, mode: BUILD_MODE) -> bool static is
@@ -166,7 +167,10 @@ namespace Ghul.Project is
                 fi
             fi
 
-            return true
+            // A library that can't be read is left for the build to report.
+            let library_files = DEPENDENCY_LIBRARIES.path_files(project.manifest, project.directory)
+
+            return library_files? /\ library_files |> Ghul.Pipes.all(file => File.exists(file) /\ File.get_last_write_time(file) <= built)
         si
 
         /// Compiles `project`, returning the compiler's exit status, or 1
