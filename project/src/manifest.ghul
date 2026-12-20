@@ -32,7 +32,17 @@ namespace Ghul.Project is
         /// where the manifest has no `test` section.
         test: TEST_SECTION? public
 
+        /// The commands a build of the project runs before it, each a program
+        /// and its arguments.
+        pre_build: Collections.List[Collections.List[string]] public
+
+        /// The commands a build of the project runs once it has succeeded,
+        /// each a program and its arguments.
+        post_build: Collections.List[Collections.List[string]] public
+
         init(..) is
+            pre_build = Collections.LIST[Collections.List[string]]()
+            post_build = Collections.LIST[Collections.List[string]]()
             members = Collections.LIST[string]()
             native = NATIVE_INPUTS.none
         si

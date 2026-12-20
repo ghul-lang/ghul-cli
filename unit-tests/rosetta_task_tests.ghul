@@ -166,14 +166,24 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        a_part_that_links_an_object_file_names_the_c_it_is_compiled_from() is
+        the_manifest_has_the_commands_the_index_gives_a_part() is
             let index =
                 "{{ \"tasks\": [ {{ \"slug\": \"query\", \"parts\": [ {{ \"id\": \"query\", \"source\": \"tasks/query/query.ghul\", \"native\": true, "
-                "\"files\": [ {{ \"name\": \"main.c\", \"path\": \"tasks/query/main.c\" }}, {{ \"name\": \"query.c\", \"path\": \"tasks/query/query.c\" }} ], "
-                "\"llvm\": {{ \"link\": [\"query.o\", \"other.o\", \"libm.a\"], \"link-mode\": \"dynamic\" }} }} ] }} ] }}"
+                "\"pre-build\": [\n  [\"cc\", \"-c\", \"query.c\"]\n] }} ] }} ] }}"
 
-            _same("query.c", string.join(",", ROSETTA_TASK.c_sources(ROSETTA_TASK.find(index, "query")!.part)))
-            assert ROSETTA_TASK.c_sources(ROSETTA_TASK.find(_index, "abc-words")!.part).count == 0
+            let found = ROSETTA_TASK.find(index, "query")
+            let text = ROSETTA_TASK.manifest_text("query", found!.part, found!.part.targets, null, _no_floors(), _libraries())
+            let read = MANIFEST_READER.read(text, "/tmp/query/ghul-project.json")
+
+            if let problems: ReadOutcome.PROBLEMS = read then
+                assert false else "the manifest does not read: {problems.problems[0].describe()}\n{text}"
+            fi
+
+            let manifest = (cast ReadOutcome.OK(read)).manifest
+
+            assert manifest.pre_build.count == 1 else text
+            _same("cc -c query.c", string.join(" ", manifest.pre_build[0]))
+            assert manifest.post_build.count == 0 else text
         si
 
         @Test()

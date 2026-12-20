@@ -1,0 +1,91 @@
+namespace Ghul.Project is
+    use Collections.LIST
+    use IO.Path
+
+    /// The commands a project's manifest has a build run: `pre-build`, before
+    /// its sources are looked for, and `post-build`, once its program or
+    /// library is built. Each command is a program and its arguments, started
+    /// as they are, with no shell. Only the project being built has its
+    /// commands run, never a library it depends on.
+    class BUILD_COMMANDS is
+        /// The manifest key of the commands run before a build.
+        PRE_BUILD: string static => "pre-build"
+
+        /// The manifest key of the commands run after a build.
+        POST_BUILD: string static => "post-build"
+
+        /// Runs `commands` in order in `directory`, telling `say` each one
+        /// before it starts. Stops at the first that fails, tells `say` which,
+        /// and returns false. What a command writes to standard output goes to
+        /// standard error, which leaves standard output to the program a run
+        /// starts.
+        ///
+        /// - key: PRE_BUILD or POST_BUILD, named in each message
+        /// - commands: each a program and its arguments
+        /// - directory: the project's directory
+        /// - say: where each command and any problem is reported
+        run(
+            key: string,
+            commands: Collections.List[Collections.List[string]],
+            directory: string,
+            say: (string) -> void
+        ) -> bool static is
+            for command in commands do
+                say("{key}: {text(command)}")
+
+                let start_info = System.Diagnostics.ProcessStartInfo()
+
+                start_info.file_name = program_path(command[0], directory)
+                start_info.use_shell_execute = false
+                start_info.redirect_standard_output = true
+                start_info.working_directory = directory
+
+                for i in 1..command.count do
+                    start_info.argument_list.add(command[i])
+                od
+
+                if let process: System.Diagnostics.Process = PROCESS_START.start(start_info) then
+                    process.standard_output.base_stream.copy_to(IO.Std.open_standard_error())
+                    process.wait_for_exit()
+
+                    if process.exit_code != 0 then
+                        say("{key}: {command[0]} failed with exit status {process.exit_code}")
+                        return false
+                    fi
+                else
+                    say("{key}: cannot start {command[0]}")
+                    return false
+                fi
+            od
+
+            return true
+        si
+
+        /// The program to start for `program`: its path in `directory` where
+        /// it is written as a relative path, and otherwise as it is, to be
+        /// found on the PATH.
+        ///
+        /// - program: the first word of a command
+        /// - directory: the project's directory
+        program_path(program: string, directory: string) -> string static =>
+            if program.contains('/') \/ program.contains('\\') then
+                Path.get_full_path(Path.join([directory, program]))
+            else
+                program
+            fi
+
+        /// `command` as one line, with single quotes around each word that
+        /// holds anything a shell would split or expand.
+        ///
+        /// - command: a program and its arguments
+        text(command: Collections.List[string]) -> string static =>
+            string.join(" ", [_quoted(word) for word in command])
+
+        _quoted(word: string) -> string static =>
+            if word.length > 0 /\ word |> Ghul.Pipes.all(c => c.is_letter_or_digit \/ "-_./=:,+".contains(c)) then
+                word
+            else
+                "'{word.replace("'", "'\\''")}'"
+            fi
+    si
+si

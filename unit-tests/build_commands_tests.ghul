@@ -1,0 +1,149 @@
+namespace Ghul.Cli.Tests is
+    use Collections.LIST
+
+    use Ghul.Project.BUILD_COMMANDS
+    use Ghul.Project.BUILD_MODE
+    use Ghul.Project.BUILD_OVERRIDES
+    use Ghul.Project.BuildTarget
+    use Ghul.Project.DEPENDENCY
+    use Ghul.Project.LOADED_PROJECT
+    use Ghul.Project.MANIFEST
+    use Ghul.Project.MANIFEST_READER
+    use Ghul.Project.PROJECT_BUILD
+    use Ghul.Project.ReadOutcome
+    use Ghul.Project.TEST_BUILD
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    // The commands a manifest has a build run, and what running one does.
+    @TestClass()
+    class BUILD_COMMANDS_TESTS is
+        init() is si
+
+        _same(expected: string, actual: string) is
+            assert actual =~ expected else "expected '{expected}', got '{actual}'"
+        si
+
+        _read(members: string) -> ReadOutcome =>
+            MANIFEST_READER.read("{{ \"name\": \"app\", \"targets\": [\"llvm\"], {members} }}", "/project/ghul-project.json")
+
+        _manifest(members: string) -> MANIFEST is
+            let read = _read(members)
+
+            if let problems: ReadOutcome.PROBLEMS = read then
+                assert false else "the manifest does not read: {problems.problems[0].describe()}"
+            fi
+
+            return (cast ReadOutcome.OK(read)).manifest
+        si
+
+        _problem(expected: string, members: string) is
+            let read = _read(members)
+
+            assert isa ReadOutcome.PROBLEMS(read) else "expected a problem with {members}"
+            _same(expected, (cast ReadOutcome.PROBLEMS(read)).problems[0].describe())
+        si
+
+        _commands(commands: string[][]) -> Collections.List[Collections.List[string]] is
+            let result = LIST[Collections.List[string]]()
+
+            for command in commands do
+                result.add(LIST[string](command))
+            od
+
+            return result
+        si
+
+        @Test()
+        commands_are_read_in_order_each_a_program_and_its_arguments() is
+            let manifest = _manifest("\"pre-build\": [[\"cc\", \"-c\", \"query.c\"], [\"./generate.sh\"]], \"post-build\": [[\"strip\", \"out/app\"]]")
+
+            _same("cc -c query.c; ./generate.sh", string.join("; ", [BUILD_COMMANDS.text(c) for c in manifest.pre_build]))
+            _same("strip out/app", string.join("; ", [BUILD_COMMANDS.text(c) for c in manifest.post_build]))
+        si
+
+        @Test()
+        anything_but_a_list_of_lists_of_strings_is_a_problem() is
+            _problem("pre-build: not a list of commands", "\"pre-build\": \"cc -c query.c\"")
+            _problem("pre-build: command not a list of strings", "\"pre-build\": [\"cc\", \"-c\"]")
+            _problem("post-build: command not a list of strings", "\"post-build\": [[\"cc\", 1]]")
+            _problem("pre-build: command has no program", "\"pre-build\": [[]]")
+        si
+
+        @Test()
+        a_collections_defaults_cannot_hold_commands() is
+            let read = MANIFEST_READER.read("{{ \"kind\": \"collection\", \"defaults\": {{ \"pre-build\": [[\"cc\"]] }} }}", "/all/ghul-project.json")
+
+            assert isa ReadOutcome.PROBLEMS(read)
+            _same("defaults.pre-build: not allowed in collection defaults", (cast ReadOutcome.PROBLEMS(read)).problems[0].describe())
+        si
+
+        @Test()
+        a_word_a_shell_would_split_is_shown_in_quotes() is
+            _same("cc 'my file.c' 'it'\\''s' ''", BUILD_COMMANDS.text(["cc", "my file.c", "it's", ""]))
+        si
+
+        @Test()
+        a_relative_program_is_found_in_the_project_and_a_bare_name_on_the_path() is
+            _same("cc", BUILD_COMMANDS.program_path("cc", "/project"))
+            _same(IO.Path.get_full_path("/project/tools/gen"), BUILD_COMMANDS.program_path("./tools/gen", "/project"))
+        si
+
+        @Test()
+        a_program_that_cannot_be_started_stops_the_commands_after_it() is
+            let said = LIST[string]()
+
+            assert !BUILD_COMMANDS.run("pre-build", _commands([["no-such-program-here", "x"], ["never"]]), IO.Path.get_temp_path(), line => said.add(line))
+            _same("pre-build: no-such-program-here x; pre-build: cannot start no-such-program-here", string.join("; ", said))
+        si
+
+        @Test()
+        a_project_with_commands_is_never_taken_as_already_built() is
+            let directory = IO.Path.join([IO.Path.get_temp_path(), "ghul-commands-{System.Guid.new_guid()}"])
+
+            try
+                let mode = BUILD_MODE(false, null, null)
+
+                let fresh = (members: string) -> bool is
+                    let project = LOADED_PROJECT(_manifest(members), directory, BuildTarget.LLVM)
+                    let output = PROJECT_BUILD.output_path(project, mode)
+
+                    IO.Directory.create_directory(IO.Path.get_directory_name(output)!)
+                    IO.File.write_all_text(output, "")
+
+                    return PROJECT_BUILD.is_fresh(project, mode)
+                si
+
+                assert fresh("\"sources\": [\"*.ghul\"]")
+                assert !fresh("\"pre-build\": [[\"cc\"]]")
+                assert !fresh("\"post-build\": [[\"cc\"]]")
+            finally
+                IO.Directory.delete(directory, true)
+            yrt
+        si
+
+        @Test()
+        a_build_with_overrides_keeps_the_commands_and_the_native_code() is
+            let manifest = _manifest("\"pre-build\": [[\"cc\"]], \"post-build\": [[\"strip\"]], \"llvm\": {{ \"link\": [\"query.o\"] }}")
+            let libraries = Collections.MAP[string, string]()
+
+            libraries["other"] = "/other"
+
+            let changed = BUILD_OVERRIDES(null, libraries, null).apply(manifest)
+
+            assert changed.dependencies.contains_key("other")
+            assert changed.pre_build.count == 1 /\ changed.post_build.count == 1
+            _same("query.o", string.join(",", changed.native.link))
+        si
+
+        @Test()
+        a_test_build_runs_only_the_commands_before_it() is
+            let manifest = _manifest("\"pre-build\": [[\"cc\"]], \"post-build\": [[\"strip\"]], \"test\": {{ \"sources\": [\"tests/*.ghul\"] }}")
+            let tests = TEST_BUILD.project_for(LOADED_PROJECT(manifest, "/project", BuildTarget.LLVM))!
+
+            assert tests.manifest.pre_build.count == 1
+            assert tests.manifest.post_build.count == 0
+        si
+    si
+si

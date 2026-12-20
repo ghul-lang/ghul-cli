@@ -63,6 +63,8 @@ namespace Ghul.Project is
             options.dotnet_compiler_options = _compiler_options(dotnet, "dotnet.compiler-options")
             let dependencies = _dependencies(root)
             let test = _test(root)
+            let pre_build = _commands(root, BUILD_COMMANDS.PRE_BUILD)
+            let post_build = _commands(root, BUILD_COMMANDS.POST_BUILD)
 
             // A manifest with anything wrong with it is not a manifest,
             // so anything the walk found rules the whole thing out - the
@@ -76,8 +78,52 @@ namespace Ghul.Project is
             manifest.invariant_globalization = _invariant_globalization(dotnet)
             manifest.native = native
             manifest.test = test
+            manifest.pre_build = pre_build
+            manifest.post_build = post_build
 
             return manifest
+        si
+
+        // The commands under `key`: a list of commands, each a list of strings
+        // whose first is the program to start. Empty where there is no such
+        // key.
+        _commands(root: JsonElement, key: string) -> Collections.List[Collections.List[string]] is
+            let commands = LIST[Collections.List[string]]()
+            let value: JsonElement mut
+
+            if !root.try_get_property(key, value ref) then
+                return commands
+            fi
+
+            if value.value_kind != JsonValueKind.ARRAY then
+                _report(key, "not a list of commands")
+                return commands
+            fi
+
+            for entry in value.enumerate_array() do
+                if entry.value_kind != JsonValueKind.ARRAY then
+                    _report(key, "command not a list of strings")
+                    continue
+                fi
+
+                let command = LIST[string]()
+
+                for word in entry.enumerate_array() do
+                    if word.value_kind == JsonValueKind.STRING then
+                        command.add(word.get_string() ?? "")
+                    else
+                        _report(key, "command not a list of strings")
+                    fi
+                od
+
+                if command.count == 0 \/ command[0].length == 0 then
+                    _report(key, "command has no program")
+                else
+                    commands.add(command)
+                fi
+            od
+
+            return commands
         si
 
         // The `test` section, or null where there is none. It names its
@@ -1134,6 +1180,8 @@ namespace Ghul.Project is
             keys.add("language")
             keys.add("llvm")
             keys.add("name")
+            keys.add(BUILD_COMMANDS.POST_BUILD)
+            keys.add(BUILD_COMMANDS.PRE_BUILD)
             keys.add("requires")
             keys.add("sources")
             keys.add("targets")

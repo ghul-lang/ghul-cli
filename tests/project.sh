@@ -572,6 +572,53 @@ else
     echo "project: skipping the native link tests: they need Linux and a cc on the PATH" >&2
 fi
 
+echo "project: a build runs its own project's commands, and not a library's..." >&2
+commands="$scratch/commands"
+mkdir -p "$commands/src" "$commands/library"
+cat > "$commands/generate.sh" <<'SH'
+#!/bin/sh
+echo "from generate.sh"
+echo "built() -> string => \"built by $1\"" > src/built.ghul
+SH
+chmod +x "$commands/generate.sh"
+cat > "$commands/ghul-project.json" <<'JSON'
+{
+    "name": "commands",
+    "targets": ["wasm"],
+    "dependencies": { "ghul-runtime": { "version": ">=0.0.0" }, "helper": { "path": "library" } },
+    "pre-build": [["./generate.sh", "a command"]],
+    "post-build": [["cp", "out/wasm/commands.wasm", "copied.wasm"]]
+}
+JSON
+echo 'IO.Std.write_line("{built()} {help()}")' > "$commands/src/main.ghul"
+cat > "$commands/library/ghul-project.json" <<'JSON'
+{
+    "name": "helper",
+    "kind": "library",
+    "targets": ["wasm"],
+    "sources": ["*.ghul"],
+    "pre-build": [["touch", "ran"]],
+    "post-build": [["touch", "ran"]]
+}
+JSON
+echo 'help() -> string => "with help"' > "$commands/library/help.ghul"
+out="$(cd "$commands" && dotnet "$cli" run 2>"$scratch/commands.err")" || fail "a project with commands failed: $(cat "$scratch/commands.err")"
+check "$out" "built by a command with help" "a program built from a source its command wrote"
+grep -q "pre-build: ./generate.sh 'a command'" "$scratch/commands.err" || fail "the command was not shown: $(cat "$scratch/commands.err")"
+grep -q "^from generate.sh" "$scratch/commands.err" || fail "the command's output was not shown"
+[[ -f "$commands/copied.wasm" ]] || fail "the command after the build did not run"
+[[ ! -e "$commands/library/ran" && ! -e "$commands/ran" ]] || fail "a library's commands ran"
+sed -i.bak 's/built by/made by/' "$commands/generate.sh"
+check "$(cd "$commands" && dotnet "$cli" run 2>/dev/null)" "made by a command with help" "a second run of a project with commands"
+
+rm -f "$commands/copied.wasm"
+printf '#!/bin/sh\nexit 3\n' > "$commands/generate.sh"
+if err="$(cd "$commands" && dotnet "$cli" build 2>&1)"; then
+    fail "a build whose command failed succeeded: $err"
+fi
+[[ "$err" == *"pre-build: ./generate.sh failed with exit status 3"* ]] || fail "the failed command was not reported: $err"
+[[ ! -e "$commands/copied.wasm" ]] || fail "the commands after a failed one ran"
+
 echo "project: ghul rosetta fetches a part, every part of a task, and the files a part is built from..." >&2
 rosetta="$scratch/rosetta"
 mkdir -p "$rosetta/tasks/pair/01-one" "$rosetta/tasks/pair/02-two" "$rosetta/tasks/pair/03-three"
@@ -586,7 +633,7 @@ cat > "$rosetta/index.json" <<'JSON'
       "extra_sources": ["tasks/pair/01-one/shared.ghul"] },
     { "id": "pair/02-two", "source": "tasks/pair/02-two/02-two.ghul", "native": true,
       "files": [{ "name": "query.c", "path": "tasks/pair/02-two/query.c" }],
-      "llvm": { "link": ["query.o"] } },
+      "pre-build": [["cc", "-c", "query.c"]], "llvm": { "link": ["query.o"] } },
     { "id": "pair/03-three", "source": "tasks/pair/03-three/03-three.ghul" }
 ] } ] }
 JSON
@@ -600,7 +647,11 @@ check "$(cd "$rosetta/pair-01-one" && dotnet "$cli" run)" "one 42" "a fetched pa
 
 out="$(rosetta_fetch pair)" || fail "ghul rosetta of every part failed: $out"
 [[ "$out" == *"pair/03-three: builds only for .NET: https://github.com/"*"/tasks/pair/03-three/03-three.ghul"* ]] || fail "a part that builds only for .NET was not reported: $out"
-[[ "$out" == *"cc -c query.c"* ]] || fail "the C a part links with was not reported: $out"
+[[ "$out" == *"pair/02-two: building it runs: cc -c query.c"* ]] || fail "the commands a part is built with were not reported: $out"
+[[ ! -e "$rosetta/pair/02-two/query.o" ]] || fail "fetching a part ran its build commands"
+if [[ "$(uname -s)" == Linux ]] && command -v cc >/dev/null; then
+    check "$(cd "$rosetta/pair/02-two" && dotnet "$cli" run)" "two" "a fetched part with a command before its build"
+fi
 grep -q '"collection"' "$rosetta/pair/ghul-project.json" || fail "the fetched task is not a collection"
 [[ -f "$rosetta/pair/02-two/query.c" && ! -e "$rosetta/pair/03-three" ]] || fail "the fetched task holds the wrong files: $(find "$rosetta/pair" -type f)"
 check "$(cd "$rosetta/pair/01-one" && dotnet "$cli" run)" "one 42" "a part of a fetched task"

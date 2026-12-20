@@ -80,6 +80,9 @@ Only `name` is required. The other keys are:
 - `dotnet.invariant-globalization`: when this is `true`, a dotnet program
   runs with invariant globalization, so culture-sensitive formatting and
   comparison behave the same on every machine. The default is `false`.
+- `pre-build` and `post-build`: commands that run before and after the
+  project is built, as described in
+  [build commands](#build-commands).
 - `wasm`, `llvm` and `dotnet`: settings that only that target reads.
   - `wasm.engine` chooses what runs the module (see
     [engines and global defaults](targets.md)).
@@ -282,6 +285,40 @@ creates one named `default`. So to add a project's first snapshot, add the
 "test": { "sources": ["tests/**/*.ghul"], "snapshots": "tests/snapshots" }
 ```
 
+## build commands
+
+Building a project runs the commands in its manifest. If you didn't write the
+project, read its `pre-build` and `post-build` before you build it.
+
+```json
+"pre-build": [["cc", "-c", "query.c"]],
+"post-build": [["cp", "out/llvm/greeter", "dist/greeter"]]
+```
+
+Each is a list of commands, and each command is a list that holds a program
+and its arguments. `ghul` starts the program directly, without a shell, so
+pipes, wildcards and variables don't work in a command. To use those, put them
+in a script and name the script as the program.
+
+- `ghul build`, `ghul run` and `ghul test` run the `pre-build` commands first,
+  in order, before they look for the project's sources. So a command can write
+  a source file.
+- The `post-build` commands run after the project is built successfully.
+  They don't run for `ghul build --emit`, or for the program that
+  `ghul test` builds from the project's `test.sources`.
+- Commands run in the project's directory. A program written as a relative
+  path, such as `./generate.sh`, is found there. Otherwise, it is found on
+  the `PATH`.
+- `ghul` prints each command before running it. What a command writes to
+  standard output goes to standard error.
+- If a command fails, the build stops and `ghul` exits with status 1.
+- `ghul run` always rebuilds a project that has commands, because `ghul`
+  doesn't know which files the commands read.
+
+`ghul` runs only the commands of the project you are building. It doesn't run a
+library's commands, and a collection's `defaults` can't have any. An editor
+that opens the project doesn't run them either.
+
 ## workspaces and collections
 
 Two other kinds of manifest describe a directory that doesn't own any
@@ -331,7 +368,8 @@ so you write them once instead of in each project:
 ```
 
 `defaults` takes any key a project's manifest takes, except `name`, `kind`,
-`version`, `members` and `inherit`, which each project writes for itself. If
+`version`, `members`, `inherit`, `pre-build` and `post-build`, which each
+project writes for itself. If
 a project under the collection doesn't give a `name`, `ghul` names it after
 its folder, so the project's manifest can be just `{}`. The project still
 needs that manifest: the manifest is what makes the folder a project.
@@ -393,9 +431,9 @@ runs as WebAssembly.
 
 A few solutions build only for .NET. `ghul rosetta` doesn't fetch those. It
 prints the address of the source on GitHub, and exits with status 1 if there
-isn't another part to fetch. If a solution links with C code, `ghul rosetta`
-fetches the C files and prints the `cc` command that compiles them. Run it in
-the project's directory before you build the project.
+isn't another part to fetch. If a solution has [build commands](#build-commands),
+`ghul rosetta` prints the ones that building the project will run. It doesn't
+run them itself.
 
 `ghul rosetta` also fetches the files the repository tests the solution
 with, into the snapshot case `tests/snapshots/default/`, and the manifest's

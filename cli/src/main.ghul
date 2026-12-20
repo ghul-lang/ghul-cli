@@ -620,6 +620,7 @@ namespace Ghul.Cli is
         // Everything is fetched before anything is written, so a file that
         // cannot be read leaves no half-made project behind.
         let fetched = Collections.LIST[(path: string, bytes: ARRAY[ubyte])]()
+        let messages = Collections.LIST[string]()
 
         if is_collection then
             fetched.add((path = Path.join([directory, Ghul.Project.MANIFEST_LOCATION.FILE_NAME]), bytes = _utf8(Ghul.Project.ROSETTA_TASK.COLLECTION_TEXT)))
@@ -628,7 +629,7 @@ namespace Ghul.Cli is
         for part in buildable do
             let project = if is_collection then Path.join([directory, Ghul.Project.ROSETTA_TASK.member_name(part)]) else directory fi
 
-            if let problem: string = _fetch_rosetta_part(lookup, part, project, fetched) then
+            if let problem: string = _fetch_rosetta_part(lookup, part, project, fetched, messages) then
                 LOG.say(problem)
                 return 1
             fi
@@ -639,14 +640,8 @@ namespace Ghul.Cli is
             File.write_all_bytes(file.path, file.bytes)
         od
 
-        for part in buildable do
-            let project = if is_collection then Path.join([directory, Ghul.Project.ROSETTA_TASK.member_name(part)]) else directory fi
-
-            LOG.say("fetched {part.id} into {project}")
-
-            for source in Ghul.Project.ROSETTA_TASK.c_sources(part) do
-                LOG.say("{part.id}: compile its C before building: cc -c {_quoted(source)}")
-            od
+        for message in messages do
+            LOG.say(message)
         od
 
         return 0
@@ -655,13 +650,15 @@ namespace Ghul.Cli is
     _utf8(text: string) -> ARRAY[ubyte] => Text.Encoding.utf8.get_bytes(text)
 
     // Adds to `fetched` every file of the project in `directory` that builds
-    // `part`, its manifest included, each with the path to write it to. Gives
-    // what went wrong, or null.
+    // `part`, its manifest included, each with the path to write it to, and to
+    // `messages` what to say once they are written. Gives what went wrong, or
+    // null.
     _fetch_rosetta_part(
         lookup: Ghul.Project.ROSETTA_LOOKUP,
         part: Ghul.Project.ROSETTA_PART,
         directory: string,
-        fetched: Collections.LIST[(path: string, bytes: ARRAY[ubyte])]
+        fetched: Collections.LIST[(path: string, bytes: ARRAY[ubyte])],
+        messages: Collections.LIST[string]
     ) -> string? is
         let name = Path.get_file_name(Path.trim_ending_directory_separator(directory)) ?? part.id
         let repository = System.Environment.get_environment_variable("GHUL_ROSETTA_REPOSITORY")
@@ -726,20 +723,19 @@ namespace Ghul.Cli is
             return "{name}: {first}"
         fi
 
+        messages.add("fetched {part.id} into {directory}")
+
+        if let read: Ghul.Project.ReadOutcome.OK = check then
+            for command in [read.manifest.pre_build, read.manifest.post_build] |> Ghul.Pipes.flat_map(commands => commands) do
+                messages.add("{part.id}: building it runs: {Ghul.Project.BUILD_COMMANDS.text(command)}")
+            od
+        fi
+
         fetched.add((path = manifest_path, bytes = _utf8(manifest)))
         fetched.add((path = Path.join([directory, ".gitignore"]), bytes = _utf8("out/\n")))
 
         return null
     si
-
-    // An argument as a shell reads it back: as it is, or in single quotes
-    // where it holds anything a shell would split or expand.
-    _quoted(argument: string) -> string =>
-        if argument.length > 0 /\ argument |> Ghul.Pipes.all(c => c.is_letter_or_digit \/ "-_./=:,+".contains(c)) then
-            argument
-        else
-            "'{argument.replace("'", "'\\''")}'"
-        fi
 
     // `ghul install <thing>`: the argument names the host or toolchain, not
     // a specific package - `compiler` for the ghul.compiler a build runs
