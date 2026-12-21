@@ -495,6 +495,44 @@ for target in dotnet llvm; do
     fi
 done
 
+echo "smoke: a later cell's function taking other arguments is an overload, on both hosts..." >&2
+repl_overload_in="$scratch/repl-overload-in.txt"
+cat > "$repl_overload_in" <<'REPL'
+f(x: int) -> string => "int"
+f(s: string) -> string => "string"
+f(1)
+f("a")
+f(x: int) -> string => "int 2"
+f(1)
+f("b")
+sqrt(x: double) -> double => 99.0
+sqrt(4.0)
+REPL
+# An earlier cell's function stays callable beside a later cell's that
+# takes other arguments; of two taking the same arguments the later is
+# called; and a cell's function shadows a library one.
+cat > "$scratch/repl-overload-expected.txt" <<'REPL'
+ghūl repl; :help for commands
+> > > string: int
+> string: string
+> > string: int 2
+> string: string
+> > double: 99
+>
+REPL
+for target in dotnet llvm; do
+    dotnet "$cli" repl --target "$target" < "$repl_overload_in" > "$scratch/repl-overload.out" 2> "$scratch/repl-overload.err" || {
+        echo "smoke: ghul repl --target $target exited non-zero:" >&2
+        cat "$scratch/repl-overload.out" "$scratch/repl-overload.err" >&2
+        exit 1
+    }
+    if ! diff <(sed 's/ *$//' "$scratch/repl-overload.out" | sed '/^$/d') "$scratch/repl-overload-expected.txt" >&2; then
+        echo "smoke: ghul repl --target $target did not keep an earlier cell's overload (< shown, > expected)" >&2
+        cat "$scratch/repl-overload.err" >&2
+        exit 1
+    fi
+done
+
 echo "smoke: 'ghul repl' keeps going after cells whose compiled form holds generated names..." >&2
 repl_generated_in="$scratch/repl-generated-in.txt"
 cat > "$repl_generated_in" <<'REPL'

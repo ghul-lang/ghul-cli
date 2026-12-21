@@ -17,9 +17,23 @@ namespace Ghul.Cli.Tests is
         _accept(session: SESSION, source: string, names: Collections.List[string]) -> CELL_REQUEST is
             let request = session.prepare(source)
 
-            session.accept(request, CELL_REPLY(LIST[string](), LOADED_CELL(names, null)));
+            session.accept(request, CELL_REPLY(LIST[string](), LOADED_CELL(names, LIST[string](), null)));
 
             return request
+        si
+
+        _accept_functions(session: SESSION, source: string, names: Collections.List[string], functions: Collections.List[string]) -> CELL_REQUEST is
+            let request = session.prepare(source)
+
+            session.accept(request, CELL_REPLY(LIST[string](), LOADED_CELL(names, functions, null)));
+
+            return request
+        si
+
+        _stepped() -> SESSION is
+            let session = SESSION()
+            session.records_steps = true
+            return session
         si
 
         _reject(session: SESSION, source: string) is
@@ -29,6 +43,70 @@ namespace Ghul.Cli.Tests is
         si
 
         _nothing() -> Collections.List[string] => LIST[string]()
+
+        @Test()
+        prepare__asks_for_no_step_by_default() is
+            assert !SESSION().prepare("1\n").step?;
+        si
+
+        @Test()
+        prepare__asks_for_the_cell_number_as_its_step_when_steps_are_recorded() is
+            let session = _stepped()
+
+            _accept(session, "let x = 1\n", LIST[string](["x"]));
+
+            assert session.prepare("x\n").step =~ 2;
+        si
+
+        // A later cell's function taking other arguments is an overload of
+        // an earlier cell's, so both are imported; the compiler calls the
+        // latest where two take the same arguments.
+        @Test()
+        prelude__imports_a_function_from_every_cell_that_defined_it_when_steps_are_recorded() is
+            let session = _stepped()
+            let f = LIST[string](["f"])
+
+            _accept_functions(session, "f(x: int) -> int => x\n", f, f);
+            _accept_functions(session, "f(s: string) -> string => s\n", f, f);
+
+            assert session.prelude() =~ "use default\nuse cell1.`f\nuse cell2.`f\n";
+        si
+
+        @Test()
+        prelude__imports_a_function_from_the_last_cell_only_when_steps_are_not_recorded() is
+            let session = SESSION()
+            let f = LIST[string](["f"])
+
+            _accept_functions(session, "f(x: int) -> int => x\n", f, f);
+            _accept_functions(session, "f(s: string) -> string => s\n", f, f);
+
+            assert session.prelude() =~ "use default\nuse cell2.`f\n";
+        si
+
+        // A definition that isn't a function hides every earlier one, and
+        // a function defined after it starts again from there.
+        @Test()
+        prelude__drops_earlier_functions_at_a_definition_that_is_not_a_function() is
+            let session = _stepped()
+            let f = LIST[string](["f"])
+
+            _accept_functions(session, "f(x: int) -> int => x\n", f, f);
+            _accept(session, "let f = 1\n", f);
+            _accept_functions(session, "f(s: string) -> string => s\n", f, f);
+
+            assert session.prelude() =~ "use default\nuse cell3.`f\n";
+        si
+
+        @Test()
+        prelude__drops_earlier_functions_at_an_import_of_the_same_name() is
+            let session = _stepped()
+            let f = LIST[string](["f"])
+
+            _accept_functions(session, "f(x: int) -> int => x\n", f, f);
+            _accept(session, "use Other.f\n1\n", _nothing());
+
+            assert session.prelude() =~ "use default\nuse Other.f\n";
+        si
 
         @Test()
         prelude__begins_with_use_default() is

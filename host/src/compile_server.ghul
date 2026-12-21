@@ -180,7 +180,7 @@ namespace Ghul.Repl.Host is
 
                 try
                     if let server = _server then
-                        _through(server, CELL_REQUEST(0, WARM_UP_NAME, "0\n", 0, LIST[string](), 0, LIST[string]()))
+                        _through(server, CELL_REQUEST(0, WARM_UP_NAME, "0\n", 0, LIST[string](), 0, LIST[string](), null))
                     fi
                 catch e: Ghul.Exception
                     // A server that fails here fails the first cell too,
@@ -387,6 +387,11 @@ namespace Ghul.Repl.Host is
             json.write_string("name", request.name)
             json.write_string("text", request.source)
             json.write_string("output", _files.assembly_path(request.name))
+
+            if let step = request.step then
+                json.write_number("step", step)
+            fi
+
             json.write_start_array("references")
 
             for reference in request.references do

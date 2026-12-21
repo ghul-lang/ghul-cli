@@ -22,7 +22,9 @@ namespace Ghul.Repl is
     // a file, bytes, an assembly it already has loaded. A host that
     // writes the cell out names the assembly `<name>.dll`: a compiler
     // records a reference under the referenced file's own name, so a
-    // later cell's import only resolves when the two agree.
+    // later cell's import only resolves when the two agree. The step is
+    // where the cell comes in the session, for the compiler to record, or
+    // null where the session doesn't ask for it to be recorded.
     class CELL_REQUEST(
         index: int,
         name: string,
@@ -30,7 +32,8 @@ namespace Ghul.Repl is
         prelude_line_count: int,
         references: Collections.List[string],
         carried_line_count: int,
-        carried_names: Collections.List[string]
+        carried_names: Collections.List[string],
+        step: int?
     );
 
     // What the host got back. The diagnostics still carry the paths and
@@ -95,6 +98,17 @@ namespace Ghul.Repl is
         // name are a duplicate even when they name different things.
         _bindings: Collections.MAP[string, string]
 
+        // For a name whose newest import is of a function a cell defined,
+        // the imports of the same name from earlier cells that defined it
+        // as a function too, oldest first. A later cell's function taking
+        // other arguments is then an overload of an earlier cell's rather
+        // than hiding it, and the compiler calls the latest cell's where
+        // two take the same arguments.
+        _earlier_functions: Collections.MAP[string, LIST[string]]
+
+        // The imports in `_bindings` that are of a function a cell defined.
+        _function_imports: Collections.SET[string]
+
         // Imports that bring in a set of names rather than one.
         _wildcards: LIST[string]
 
@@ -113,18 +127,28 @@ namespace Ghul.Repl is
             _spans = Collections.MAP[string, CELL_SPAN]()
             _want_default_use = want_default_use
             _bindings = Collections.MAP[string, string]()
+            _earlier_functions = Collections.MAP[string, LIST[string]]()
+            _function_imports = Collections.SET[string]()
             _wildcards = LIST[string]()
             _type_sources = Collections.MAP[string, LIST[string]]()
         si
 
         cells: Collections.List[CELL] => _cells
 
+        /// Whether each request asks the compiler to record where the cell
+        /// comes in the session, so that a function can be imported from
+        /// every cell that defined it and the compiler calls the latest
+        /// cell's where two take the same arguments. Set it only for a
+        /// compiler that records steps; otherwise each name is imported
+        /// from the cell that last defined it.
+        records_steps: bool public
+
         // An import every cell gets until a cell defines the name itself,
         // for a name the host supplies rather than a cell, such as
         // display. A cell that defines the name replaces the import from
         // then on, as a definition replaces any earlier one.
         bind(name: string, directive: string) is
-            _bindings[name] = directive
+            _bind(name, directive)
         si
 
         // Every name a new cell can see, and the cell that last defined
@@ -171,6 +195,14 @@ namespace Ghul.Repl is
             for entry in _bindings do
                 if !own_names.contains(entry.key) /\ !own.contains(entry.value) then
                     bound.add(entry.value)
+
+                    if _earlier_functions.contains_key(entry.key) then
+                        for earlier in _earlier_functions[entry.key] do
+                            if !own.contains(earlier) then
+                                bound.add(earlier)
+                            fi
+                        od
+                    fi
                 fi
             od
 
@@ -241,7 +273,8 @@ namespace Ghul.Repl is
                 prelude_line_count,
                 references,
                 carried_line_count,
-                carried_names)
+                carried_names,
+                if records_steps then index else null fi)
         si
 
         // The types an earlier cell declared that the source adds to
@@ -300,8 +333,16 @@ namespace Ghul.Repl is
                 _carry_imports(_user_text(request))
                 _record_type_sources(_user_text(request), loaded.exports)
 
+                let functions = Collections.SET[string](loaded.functions)
+
                 for name in loaded.exports do
-                    _bindings[name] = import_of(cell.name, name)
+                    let directive = import_of(cell.name, name)
+
+                    if records_steps /\ functions.contains(name) then
+                        _bind_function(name, directive)
+                    else
+                        _bind(name, directive)
+                    fi
                 od
 
                 return SUBMIT_OUTCOME(true, diagnostics, cell)
@@ -321,6 +362,9 @@ namespace Ghul.Repl is
                     fi
                 od
             od
+
+            _earlier_functions.clear()
+            _function_imports.clear()
 
             _cells.clear()
             _type_sources.clear()
@@ -521,15 +565,48 @@ namespace Ghul.Repl is
 
             for name in names do
                 _bindings.remove(name)
+                _earlier_functions.remove(name)
             od
 
-            return _wildcards.remove(directive) \/ names.count > 0
+            let dropped_earlier mut = false
+
+            for entry in _earlier_functions do
+                dropped_earlier = entry.value.remove(directive) \/ dropped_earlier
+            od
+
+            return _wildcards.remove(directive) \/ names.count > 0 \/ dropped_earlier
+        si
+
+        // Makes `directive` the one import of `name`.
+        _bind(name: string, directive: string) is
+            _bindings[name] = directive
+            _earlier_functions.remove(name)
+        si
+
+        // Makes `directive`, the import of a function a cell defined, the
+        // newest import of `name`, keeping the earlier imports of functions
+        // cells defined under the name, back to the last definition that
+        // wasn't a function.
+        _bind_function(name: string, directive: string) is
+            let earlier = LIST[string]()
+
+            if _bindings.contains_key(name) /\ _function_imports.contains(_bindings[name]) then
+                if _earlier_functions.contains_key(name) then
+                    earlier.add_range(_earlier_functions[name])
+                fi
+
+                earlier.add(_bindings[name])
+            fi
+
+            _bindings[name] = directive
+            _earlier_functions[name] = earlier
+            _function_imports.add(directive)
         si
 
         _carry_imports(source: string) is
             for directive in USE_DIRECTIVES.leading(source) do
                 if let name = USE_DIRECTIVES.bound_name(directive) then
-                    _bindings[name] = directive
+                    _bind(name, directive)
                 elif !_wildcards.contains(directive) /\ !(_want_default_use /\ directive =~ "use default") then
                     _wildcards.add(directive)
                 fi

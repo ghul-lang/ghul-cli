@@ -17,7 +17,7 @@ namespace Ghul.Cli.Tests is
         _accept(session: SESSION, source: string, names: Collections.List[string]) is
             let request = session.prepare(source)
 
-            session.accept(request, CELL_REPLY(LIST[string](), LOADED_CELL(names, null)));
+            session.accept(request, CELL_REPLY(LIST[string](), LOADED_CELL(names, LIST[string](), null)));
         si
 
         // What the compiler says about a cell that did not compile, as the

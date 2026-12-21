@@ -1,13 +1,15 @@
 namespace Ghul.Repl.Host is
     // What the compiler's `.cells.json` report says of one cell: the names a
-    // later cell can import, and the type of the value the cell ends on. The
-    // type is null where the cell gives no value, and where the compiler is
-    // too old to report it.
-    class CELL_REPORT(exports: Collections.List[string], value_type: string?) is
+    // later cell can import, those of them that name functions, and the type
+    // of the value the cell ends on. The functions are empty, and the type
+    // null, where the compiler is too old to report them; the type is null
+    // too where the cell gives no value.
+    class CELL_REPORT(exports: Collections.List[string], functions: Collections.List[string], value_type: string?) is
         // - report: the text of the report
         // - name: the cell to read it for
         read(report: string, name: string) -> CELL_REPORT static is
             let exports = Collections.LIST[string]()
+            let functions = Collections.LIST[string]()
             let value_type: string? mut = null
 
             let document = System.Text.Json.JsonDocument.parse(report, _)
@@ -20,6 +22,16 @@ namespace Ghul.Repl.Host is
                         fi
                     od
 
+                    let listed: System.Text.Json.JsonElement mut
+
+                    if cell.try_get_property("functions", listed ref) then
+                        for function in listed.enumerate_array() do
+                            if let name = function.get_string() then
+                                functions.add(name)
+                            fi
+                        od
+                    fi
+
                     let type: System.Text.Json.JsonElement mut
 
                     if cell.try_get_property("type", type ref) then
@@ -28,7 +40,7 @@ namespace Ghul.Repl.Host is
                 fi
             od
 
-            return CELL_REPORT(exports, value_type)
+            return CELL_REPORT(exports, functions, value_type)
         si
     si
 si

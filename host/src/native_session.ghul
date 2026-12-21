@@ -64,6 +64,12 @@ namespace Ghul.Repl.Host is
 
         init(..) is
             _session = SESSION(_want_default_use)
+
+            // The cells are compiled together, in the order they ran, so the
+            // compiler knows each one's step without being told. A compiler
+            // too old to order them doesn't report which names are
+            // functions, and each name is then imported from one cell.
+            _session.records_steps = true
             _directory = HOST_SESSIONS.new_session_directory()
             _submissions = Collections.LIST[CELL_RECORD]()
             _cell_files = Collections.LIST[string]()
@@ -379,7 +385,7 @@ namespace Ghul.Repl.Host is
 
             let loaded =
                 if compiled.shared_object? then
-                    LOADED_CELL(compiled.report.exports, null)
+                    LOADED_CELL(compiled.report.exports, compiled.report.functions, null)
                 else
                     null
                 fi
@@ -616,11 +622,11 @@ namespace Ghul.Repl.Host is
 
                 refused.add(CELL_DIAGNOSTIC.parse("ghul: {COMPILER_REFUSAL.message(unknown)}"))
 
-                return NATIVE_COMPILE(null, CELL_REPORT([], null), refused)
+                return NATIVE_COMPILE(null, CELL_REPORT([], [], null), refused)
             fi
 
             if !compiled \/ !IO.File.exists(module) then
-                return NATIVE_COMPILE(null, CELL_REPORT([], null), diagnostics)
+                return NATIVE_COMPILE(null, CELL_REPORT([], [], null), diagnostics)
             fi
 
             let emit_arguments = Collections.LIST[string](["--emit=cell", "-O0", module, "-o", shared_object])
@@ -631,7 +637,7 @@ namespace Ghul.Repl.Host is
             _link_time = _link_time + started.elapsed_milliseconds
 
             if !emitted \/ !IO.File.exists(shared_object) then
-                return NATIVE_COMPILE(null, CELL_REPORT([], null), diagnostics)
+                return NATIVE_COMPILE(null, CELL_REPORT([], [], null), diagnostics)
             fi
 
             return NATIVE_COMPILE(shared_object, _report_of(name), diagnostics)
@@ -663,7 +669,7 @@ namespace Ghul.Repl.Host is
         _report_of(name: string) -> CELL_REPORT is
             let path = IO.Path.join([_directory, "{name}.cells.json"])
 
-            return if IO.File.exists(path) then CELL_REPORT.read(IO.File.read_all_text(path), name) else CELL_REPORT([], null) fi
+            return if IO.File.exists(path) then CELL_REPORT.read(IO.File.read_all_text(path), name) else CELL_REPORT([], [], null) fi
         si
 
         // The option the compiler last said it does not know, which a cell is

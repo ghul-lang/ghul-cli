@@ -9,7 +9,7 @@ namespace Ghul.Cli.Tests is
         init() is si
 
         _REPORT: string static =>
-            "{{\"cells\":[{{\"cell\":\"cell1\",\"exports\":[\"a\",\"b\"],\"type\":\"int[]\"}},{{\"cell\":\"cell2\",\"exports\":[\"c\"]}}]}}"
+            "{{\"cells\":[{{\"cell\":\"cell1\",\"exports\":[\"a\",\"b\"],\"functions\":[\"b\"],\"type\":\"int[]\"}},{{\"cell\":\"cell2\",\"exports\":[\"c\"]}}]}}"
 
         @Test()
         read__gives_the_names_and_value_type_of_the_cell_asked_for() is
@@ -17,6 +17,16 @@ namespace Ghul.Cli.Tests is
 
             assert report.exports |> Ghul.Pipes.join(" ") =~ "a b"
             assert report.value_type =~ "int[]"
+        si
+
+        @Test()
+        read__gives_the_function_names_of_the_cell_asked_for() is
+            assert CELL_REPORT.read(_REPORT, "cell1").functions |> Ghul.Pipes.join(" ") =~ "b"
+        si
+
+        @Test()
+        read__gives_no_functions_where_the_report_lists_none() is
+            assert CELL_REPORT.read(_REPORT, "cell2").functions.count == 0
         si
 
         @Test()
