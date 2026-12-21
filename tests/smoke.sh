@@ -458,7 +458,7 @@ if [ "$status" -ne 3 ] || grep -q "int: 5" "$scratch/repl-native.out"; then
     exit 1
 fi
 
-echo "smoke: 'ghul repl --target llvm' goes back to the cell before one that crashes or starts a thread..." >&2
+echo "smoke: 'ghul repl --target llvm' goes back to the cell before one that crashes, and says a thread can't start..." >&2
 cat > "$repl_native_in" <<'REPL'
 let x = 5
 deep(n: int) -> int => deep(n + 1) + 1
@@ -481,7 +481,7 @@ dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out
 }
 if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") "$scratch/repl-native-expected.txt" >&2 \
     || ! grep -q "the cell crashed, with signal 11; the session is back to how it was after cell 3" "$scratch/repl-native.err" \
-    || ! grep -q "a cell can't start a thread in the native REPL yet; the session is back to how it was after cell 5" "$scratch/repl-native.err"; then
+    || ! grep -q "a thread could not be started" "$scratch/repl-native.err"; then
     echo "smoke: ghul repl --target llvm did not go back after a crash (< shown, > expected)" >&2
     cat "$scratch/repl-native.err" >&2
     exit 1

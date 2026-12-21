@@ -52,7 +52,8 @@ namespace Ghul.Jupyter.Tests is
             _kernel_is_gone = kernel_is_gone
         si
 
-        _is_waiting(deadline: Time.DateTime) -> bool is
+        // Whether a wait with this deadline should go on.
+        is_waiting(deadline: Time.DateTime) -> bool is
             let now = Time.DateTime.utc_now
 
             if now >= deadline then
@@ -146,7 +147,7 @@ namespace Ghul.Jupyter.Tests is
         _reply_to_any(channel: CHANNEL, msg_ids: string[], budget: Time.TimeSpan) -> MESSAGE? is
             let deadline = Time.DateTime.utc_now.add(budget)
 
-            while _is_waiting(deadline) do
+            while is_waiting(deadline) do
                 if let message = channel.try_receive(Time.TimeSpan.from_milliseconds(200L)), parent = JSON.string_member(message.parent_header, "msg_id") /\ msg_ids |> any(id => id =~ parent) then
                     return message
                 fi
@@ -161,7 +162,7 @@ namespace Ghul.Jupyter.Tests is
             let seen = LIST[MESSAGE]()
             let deadline = Time.DateTime.utc_now.add_seconds(60.0)
 
-            while _is_waiting(deadline) do
+            while is_waiting(deadline) do
                 let frames = Collections.LIST[ARRAY[ubyte]]()
 
                 if !NetMQ.ReceivingSocketExtensions.try_receive_multipart_bytes(
@@ -197,7 +198,7 @@ namespace Ghul.Jupyter.Tests is
         published_within(msg_id: string, budget: Time.TimeSpan, wanted: (MESSAGE) -> bool) -> bool is
             let deadline = Time.DateTime.utc_now.add(budget)
 
-            while _is_waiting(deadline) do
+            while is_waiting(deadline) do
                 let frames = Collections.LIST[ARRAY[ubyte]]()
 
                 if !NetMQ.ReceivingSocketExtensions.try_receive_multipart_bytes(
@@ -235,7 +236,7 @@ namespace Ghul.Jupyter.Tests is
             // A status can come before any reply: the kernel publishes one
             // as it starts. So this asks again until it has both, taking a
             // reply to any request it has sent.
-            while _is_waiting(deadline) do
+            while is_waiting(deadline) do
                 sent.add(send("kernel_info_request", JSON.EMPTY_OBJECT))
 
                 if !reply? then

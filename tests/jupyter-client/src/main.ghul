@@ -581,7 +581,7 @@ namespace Ghul.Jupyter.Tests is
         let deadline = Time.DateTime.utc_now.add_seconds(90.0)
         let reply: MESSAGE? mut = null
 
-        while Time.DateTime.utc_now < deadline /\ !reply? do
+        while client.is_waiting(deadline) /\ !reply? do
             let interrupt = client.send_control("interrupt_request", JSON.EMPTY_OBJECT)
 
             let _ = client.control_reply_within(interrupt, Time.TimeSpan.from_seconds(2.0))
