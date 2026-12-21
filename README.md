@@ -180,8 +180,11 @@ session there.
 `ghul jupyter install` installs a [Jupyter](https://jupyter.org) kernel, so
 you can run ghūl in a notebook. The kernel runs cells the way `ghul repl`
 does: on Linux x64 and arm64 it compiles them to native code, without .NET.
-In the native kernel, a cell's value shows as text, and `display` isn't
-available yet.
+A cell's value shows as text, with an image beside it if the value has one,
+such as a ghul.raster image. `display` and `update_display` show values the
+same way while a cell runs, and a line of output written as `<<image path>>`
+shows that PNG, JPEG or GIF file. The native kernel doesn't show a sequence
+of tuples as an HTML table yet: it shows it as text.
 
 If you installed `ghul` as a .NET tool, the kernel runs cells on .NET
 instead. `ghul jupyter --target llvm install` installs the native kernel

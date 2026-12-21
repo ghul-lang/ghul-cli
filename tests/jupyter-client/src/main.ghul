@@ -274,11 +274,15 @@ namespace Ghul.Jupyter.Tests is
 
         Std.write_line("a cell that calls display:")
 
-        if is_native then
-            client.skip("display publishes display_data and update_display_data")
-        else
-            _check_display(client)
-        fi
+        _check_display(client)
+
+        Std.write_line("images:")
+
+        _check_images(client)
+
+        Std.write_line("execution counts:")
+
+        _check_numbering(client)
 
         return _drive_rest(client, is_native)
     si
@@ -298,6 +302,66 @@ namespace Ghul.Jupyter.Tests is
             _display_ids(shown.published) =~ "progress|progress",
             "under the display id it was given")
     si
+
+    // A Renderable's PNG is shown beside its text, as a cell's value and
+    // through display; a line naming an image file shows the file.
+    _check_images(client: CLIENT) is
+        _execute(
+            client,
+            "class PICTURE: Ghul.Renderable is\n    init() is si\n    representations() -> Collections.Iterable[(mime: string, content: ARRAY[ubyte])] pure => [(mime = \"image/png\", content = [137ub, 80ub, 78ub, 71ub])]\n    to_string() -> string => \"picture\"\nsi\n",
+            null)
+
+        let ended = _execute_raw(client, "PICTURE()\n")
+
+        client.check(
+            _result_text(ended.published) =~ "picture" /\ _carries_png(ended.published, "execute_result"),
+            "a cell ending on a Renderable shows its PNG beside its text")
+
+        let shown = _execute_raw(client, "display(PICTURE())\n")
+
+        client.check(_carries_png(shown.published, "display_data"), "display shows a Renderable's PNG")
+
+        let path = IO.Path.join([IO.Path.get_temp_path(), "ghul-jupyter-client-{System.Guid.new_guid().to_string("N")}.png"])
+
+        IO.File.write_all_bytes(path, [137ub, 80ub, 78ub, 71ub])
+
+        try
+            let named = _execute_raw(client, "IO.Std.write_line(\"<<image {path}>>\")\n")
+
+            client.check(_carries_png(named.published, "display_data"), "a line naming a PNG file shows the image")
+        finally
+            IO.File.delete(path)
+        yrt
+    si
+
+    // The count is the session's cell number, so a silent execute, which
+    // still takes a cell, makes the next count skip one.
+    _check_numbering(client: CLIENT) is
+        let first = _execution_count(_execute_raw(client, "1\n").reply_content)
+
+        let _ = _execute_raw(client, "2\n", true)
+
+        let after = _execution_count(_execute_raw(client, "3\n").reply_content)
+
+        client.check(
+            first > 0 /\ after == first + 2,
+            "a silent execute takes a cell number, so the count goes from {first} to {after}")
+    si
+
+    _execution_count(content: string) -> int is
+        let document = System.Text.Json.JsonDocument.parse(content, _)
+        let count: System.Text.Json.JsonElement mut
+
+        if document.root_element.try_get_property("execution_count", count ref) then
+            return count.get_int32()
+        fi
+
+        return -1
+    si
+
+    // Whether a message of `msg_type` carries the PNG the image checks give.
+    _carries_png(published: Collections.List[MESSAGE], msg_type: string) -> bool =>
+        published |> Ghul.Pipes.any(message => message.msg_type =~ msg_type /\ message.content.contains("\"image/png\":\"iVBORw==\""))
 
     _drive_rest(client: CLIENT, is_native: bool) -> int is
         Std.write_line("a cell that does not compile:")
@@ -380,15 +444,11 @@ namespace Ghul.Jupyter.Tests is
             "let clock = Time.Stopwatch.start_new()\nlet i mut = 0\nwhile true do\n    IO.Std.write_line(\"line {{i}}\")\n    i = i + 1\n{pause}od\n",
             m => m.msg_type =~ "stream")
 
-        if is_native then
-            client.skip("a loop updating a display")
-        else
-            _single_interrupt_case(
-                client,
-                "a loop updating a display",
-                "display(0, \"counter\")\nlet i mut = 0\nwhile true do\n    update_display(i, \"counter\")\n    i = i + 1\n    System.Threading.Thread.sleep(20)\nod\n",
-                m => m.msg_type =~ "display_data")
-        fi
+        _single_interrupt_case(
+            client,
+            "a loop updating a display",
+            "let clock = Time.Stopwatch.start_new()\ndisplay(0, \"counter\")\nlet i mut = 0\nwhile true do\n    update_display(i, \"counter\")\n    i = i + 1\n{pause}od\n",
+            m => m.msg_type =~ "display_data")
 
         _single_interrupt_case(
             client,
@@ -479,11 +539,13 @@ namespace Ghul.Jupyter.Tests is
         fi
     si
 
-    _execute_raw(client: CLIENT, code: string) -> EXECUTION is
+    _execute_raw(client: CLIENT, code: string) -> EXECUTION => _execute_raw(client, code, false)
+
+    _execute_raw(client: CLIENT, code: string, silent: bool) -> EXECUTION is
         let content = JSON.object(
             LIST[(name: string, value: string)]([
                 (name = "code", value = JSON.quote(code)),
-                (name = "silent", value = "false"),
+                (name = "silent", value = if silent then "true" else "false" fi),
                 (name = "store_history", value = "true"),
                 (name = "allow_stdin", value = "false"),
                 (name = "stop_on_error", value = "false")

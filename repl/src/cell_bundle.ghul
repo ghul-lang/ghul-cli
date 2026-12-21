@@ -75,7 +75,7 @@ namespace Ghul.Repl is
             try
                 if let offered: Collections.Iterable[(mime: string, content: ARRAY[ubyte])] = representations.invoke(value, null) then
                     for (mime, content) in offered do
-                        if _RASTER_TYPES |> Ghul.Pipes.any(t => t =~ mime) then
+                        if is_shown_image(mime) then
                             found.add((mime = mime, payload = Text.to_base64(content)))
                         fi
                     od
@@ -87,6 +87,12 @@ namespace Ghul.Repl is
         si
 
         _RASTER_TYPES: ARRAY[string] static => ["image/png", "image/jpeg", "image/gif"]
+
+        /// Whether a bundle takes a representation of type `mime`: a raster
+        /// image type, which a notebook shows without running anything.
+        ///
+        /// - mime: the representation's MIME type
+        is_shown_image(mime: string) -> bool static => _RASTER_TYPES |> Ghul.Pipes.any(t => t =~ mime)
 
         // A table, where the value is a sequence of things that share a
         // shape: a row each, and a column for each name that shape gives

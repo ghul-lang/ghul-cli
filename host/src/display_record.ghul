@@ -1,0 +1,76 @@
+namespace Ghul.Repl.Host is
+    /// What a cell running in the native host showed: a value passed to
+    /// `display` or `update_display`, or a `Ghul.Renderable` the cell ended on.
+    /// The cell's runtime writes each as a line of the host's output, and
+    /// `parse` reads it back.
+    ///
+    /// - kind: `show`, `update` or `result`
+    /// - id: the display id, or absent if the value was shown without one
+    /// - representations: the value's forms, best first, each a MIME type and its content
+    class DISPLAY_RECORD(
+        kind: string public,
+        id: string? public,
+        representations: Collections.List[(mime: string, content: ARRAY[ubyte])] public
+    ) is
+        /// The character a record's line starts with.
+        MARK: char static => '\u0003'
+
+        /// The record `line` holds, after its mark: the kind, the id or `-`,
+        /// then each representation as its MIME type and content, each part
+        /// Base64, joined by a colon. Absent if the line isn't a record.
+        ///
+        /// - line: the line, without the mark or the line end
+        parse(line: string) -> DISPLAY_RECORD? static is
+            let parts = line.split([' '])
+
+            if parts.count < 2 then
+                return null
+            fi
+
+            let kind = parts[0]
+
+            if !(kind =~ "show" \/ kind =~ "update" \/ kind =~ "result") then
+                return null
+            fi
+
+            let id: string? mut = null
+
+            if !(parts[1] =~ "-") then
+                if let bytes = Text.from_base64(parts[1]) then
+                    id = Text.Encoding.utf8.get_string(bytes)
+                else
+                    return null
+                fi
+            fi
+
+            let representations = Collections.LIST[(mime: string, content: ARRAY[ubyte])]()
+
+            for i in 2..parts.count do
+                let colon = parts[i].index_of(':')
+
+                if colon < 0 then
+                    return null
+                fi
+
+                if let mime = Text.from_base64(parts[i].substring(0, colon)), content = Text.from_base64(parts[i].substring(colon + 1)) then
+                    representations.add((mime = Text.Encoding.utf8.get_string(mime), content = content))
+                else
+                    return null
+                fi
+            od
+
+            return DISPLAY_RECORD(kind, id, representations)
+        si
+
+        /// The record's `text/plain` form, or absent if it has none.
+        text: string? is
+            for representation in representations do
+                if representation.mime =~ "text/plain" then
+                    return Text.Encoding.utf8.get_string(representation.content)
+                fi
+            od
+
+            return null
+        si
+    si
+si
