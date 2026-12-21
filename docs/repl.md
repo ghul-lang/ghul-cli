@@ -157,7 +157,7 @@ overload, and the earlier function stays. After `f(x: int)` in one cell and
 new `f(x: int)` replaces the earlier `f(x: int)`. The compiler calls a function
 that you define in place of a library function that takes the same
 arguments, so your own `sqrt(x: double)` replaces `sqrt` from `use default`. This needs a
-compiler from version 96.16.0. With an older compiler, a new function hides
+compiler from version 97.0.0. With an older compiler, a new function hides
 every earlier function with the same name.
 
 ## errors

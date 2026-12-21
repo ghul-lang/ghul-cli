@@ -1486,7 +1486,7 @@ namespace Ghul.Cli is
 
     // The first compiler with `--session-step`, which records where each
     // cell comes in a .NET session.
-    SESSION_STEP_COMPILER: string static => "96.16.0"
+    SESSION_STEP_COMPILER: string static => "97.0.0"
 
     // `ghul repl --target llvm`: each cell is compiled natively and run in a
     // host process that keeps every earlier cell loaded.
