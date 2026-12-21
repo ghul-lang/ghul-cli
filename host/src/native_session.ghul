@@ -8,6 +8,7 @@ namespace Ghul.Repl.Host is
     use Ghul.Repl.CELL_REQUEST
     use Ghul.Repl.LOADED_CELL
     use Ghul.Repl.SESSION
+    use Ghul.Repl.SESSION_STATE
     use Ghul.Reflection.Assembly
 
     /// A session whose cells run in a native host process of their own. Each
@@ -62,6 +63,30 @@ namespace Ghul.Repl.Host is
         _starting: STARTING_CELL?
         _wait_time: long
 
+        /// Whether the host keeps checkpoints of the session, which a
+        /// `ghul-host` from ghul-llvm 1.21.0 can: one after every cell, so
+        /// a cell that crashes or is interrupted leaves the session as it was
+        /// before that cell, and `restore_before` can go back further.
+        can_checkpoint: bool public
+
+        // The most checkpoints kept, besides the one taken when the host
+        // started; the oldest is dropped first.
+        MOST_CHECKPOINTS: int static => 20
+
+        // The checkpoints the host keeps, oldest first; the checkpoint the
+        // session stands at now, or null where a cell has run since the
+        // latest one; and for each cell that ran, the checkpoint the session
+        // stood at before it.
+        _checkpoints: Collections.LIST[NATIVE_CHECKPOINT]
+        _current: int?
+        _before: Collections.MAP[int, int]
+
+        // What the host has written to standard error, a line at a time,
+        // since the cell now running started.
+        _host_errors: System.Collections.Concurrent.ConcurrentQueue[string]
+
+        _interrupted_note: string
+
         init(..) is
             _session = SESSION(_want_default_use)
 
@@ -73,6 +98,10 @@ namespace Ghul.Repl.Host is
             _directory = HOST_SESSIONS.new_session_directory()
             _submissions = Collections.LIST[CELL_RECORD]()
             _cell_files = Collections.LIST[string]()
+            _checkpoints = Collections.LIST[NATIVE_CHECKPOINT]()
+            _before = Collections.MAP[int, int]()
+            _host_errors = System.Collections.Concurrent.ConcurrentQueue[string]()
+            _interrupted_note = "interrupted; earlier definitions kept"
             _is_timed = System.Environment.get_environment_variable("GHUL_REPL_TIMING")?
             _fallback = COMPLETENESS_CHECK(_compiler, IO.Path.join([_directory, "check"]), "llvm")
 
@@ -229,10 +258,30 @@ namespace Ghul.Repl.Host is
             return null
         si
 
+        can_restore: bool => can_checkpoint
+
+        restore_before(number: int) -> int? is
+            if !_before.contains_key(number) then
+                return null
+            fi
+
+            let id = _before[number]
+
+            if !_find_checkpoint(id)? \/ !_host? then
+                return null
+            fi
+
+            if !_resume(id) then
+                return null
+            fi
+
+            return id
+        si
+
         // Ends the cell running in the host, which takes SIGINT as the end of
         // that cell and not of the session. False while no cell is in the
         // host: a build in progress is not stopped.
-        interrupted_note: string => "interrupted; earlier definitions kept"
+        interrupted_note: string => _interrupted_note
 
         interrupt() -> bool is
             if !_in_host then
@@ -316,6 +365,18 @@ namespace Ghul.Repl.Host is
             catch e: Ghul.Exception
             yrt
 
+            _stop_host()
+
+            try
+                if IO.Directory.exists(_directory) then
+                    IO.Directory.delete(_directory, true)
+                fi
+            catch e: Ghul.Exception
+            yrt
+        si
+
+        // Asks the host to end, and ends it if it does not.
+        _stop_host() is
             try
                 _commands?.write_line("quit")
                 _commands?.flush()
@@ -331,13 +392,6 @@ namespace Ghul.Repl.Host is
 
             _host = null
             _commands = null
-
-            try
-                if IO.Directory.exists(_directory) then
-                    IO.Directory.delete(_directory, true)
-                fi
-            catch e: Ghul.Exception
-            yrt
         si
 
         _submit_recorded(source: string, rerun_of: int?) -> SUBMIT_RESULT is
@@ -398,7 +452,7 @@ namespace Ghul.Repl.Host is
 
             _cell_files.add(_source_path(request.name))
 
-            let run = _run(compiled.shared_object!)
+            let run = _run(compiled.shared_object!, request.index)
 
             // A cell that did not load defines nothing a later cell can use,
             // so neither the session nor the compiler may read that it does.
@@ -417,8 +471,42 @@ namespace Ghul.Repl.Host is
                 return SUBMIT_RESULT(false, outcome.diagnostics, null, null, null, false)
             fi
 
-            if run.is_host_lost then
+            let interrupted = run.error =~ "interrupted"
+            let error mut = if interrupted then null else run.error fi
+            let lost: string? mut = null
+            let exit_status: int? mut = null
+            let is_definitions_lost mut = run.is_host_lost
+
+            if let loss = run.loss then
+                lost = _loss_text(loss)
+                error = lost
+
+                if loss.kind =~ "exit" /\ !loss.is_failed_lookup then
+                    exit_status = loss.number
+                fi
+
+                if loss.restored >= 0 /\ _restore(loss.restored) then
+                    is_definitions_lost = true
+                else
+                    _stop_host()
+                    _forget_host()
+                    is_definitions_lost = true
+                fi
+            elif run.is_host_lost then
                 _forget_host()
+            elif interrupted then
+                if let back = _current /\ _resume(back) then
+                    _interrupted_note = "interrupted; the session is back to how it was before this cell"
+                else
+                    _interrupted_note =
+                        if can_checkpoint then
+                            "interrupted; earlier definitions kept, with no checkpoint to go back to"
+                        else
+                            "interrupted; earlier definitions kept"
+                        fi
+                fi
+            elif run.status >= 0 then
+                _take_checkpoint(request.index, _cell_files.count)
             fi
 
             if _is_timed then
@@ -437,11 +525,11 @@ namespace Ghul.Repl.Host is
 
             _check_time = 0L
 
-            let interrupted = run.error =~ "interrupted"
+            let result = SUBMIT_RESULT(true, outcome.diagnostics, run.value, compiled.report.value_type, error, interrupted)
 
-            let result = SUBMIT_RESULT(true, outcome.diagnostics, run.value, compiled.report.value_type, if interrupted then null else run.error fi, interrupted)
-
-            result.are_definitions_lost = run.is_host_lost
+            result.are_definitions_lost = is_definitions_lost
+            result.lost = lost
+            result.exit_status = exit_status
 
             return result
         si
@@ -474,6 +562,143 @@ namespace Ghul.Repl.Host is
             fi
 
             _session.forget_cells()
+
+            _checkpoints.clear()
+            _before.clear()
+            _current = null
+        si
+
+        // What a front end tells the user about a cell that ended the
+        // process running it, and where the session is now.
+        _loss_text(loss: NATIVE_LOSS) -> string is
+            let what =
+                if loss.is_thread_start then
+                    "ghul: a cell can't start a thread in the native REPL yet"
+                elif loss.is_failed_lookup then
+                    "ghul: the cell called a function the native REPL doesn't have"
+                elif loss.kind =~ "signal" then
+                    "ghul: the cell crashed, with signal {loss.number}"
+                else
+                    "ghul: the cell called exit, with status {loss.number}"
+                fi
+
+            let back =
+                if loss.restored > 0 then
+                    "the session is back to how it was after cell {loss.restored}"
+                elif loss.restored == 0 then
+                    "the session is back to how it was when it started"
+                else
+                    "the session has restarted, and the definitions and values from earlier cells are gone"
+                fi
+
+            return "{what}; {back}"
+        si
+
+        _find_checkpoint(id: int) -> NATIVE_CHECKPOINT? is
+            for checkpoint in _checkpoints do
+                if checkpoint.id == id then
+                    return checkpoint
+                fi
+            od
+
+            return null
+        si
+
+        // Asks the host to keep a copy of the session as it stands now,
+        // holding the first `files` cell files, and drops the oldest copy
+        // past the most kept.
+        _take_checkpoint(id: int, files: int) is
+            if !can_checkpoint \/ !_host? then
+                return
+            fi
+
+            let answer = _host_command("checkpoint {id}", "checkpoint-done {id} ")
+
+            if answer =~ "0" then
+                _checkpoints.add(NATIVE_CHECKPOINT(id, _session.snapshot(), _cell_files.get_range(0, files)))
+                _current = id
+            else
+                _current = null
+            fi
+
+            let kept = (c: NATIVE_CHECKPOINT) -> bool => c.id != 0
+
+            while _checkpoints |> Ghul.Pipes.count(kept) > MOST_CHECKPOINTS do
+                let oldest = (_checkpoints |> Ghul.Pipes.find(kept))!
+
+                _host_command("forget {oldest.id}", "forget-done {oldest.id}")
+                _checkpoints.remove(oldest)
+            od
+        si
+
+        // Has the host carry on from a checkpoint, and brings the session
+        // back to it. False where the host refuses.
+        _resume(id: int) -> bool is
+            let answer = _host_command("resume {id}", "resume-done {id} ")
+
+            return answer =~ "0" /\ _restore(id)
+        si
+
+        // Brings the session back to a checkpoint the host has gone back to.
+        _restore(id: int) -> bool is
+            if let checkpoint = _find_checkpoint(id) then
+                _session.restore(checkpoint.state)
+                _cell_files.clear()
+                _cell_files.add_range(checkpoint.cell_files)
+                _current = id
+
+                return true
+            fi
+
+            return false
+        si
+
+        // Sends the host a command and waits for its answer: the rest of the
+        // marked line that starts with `answer`. Anything the cells print in
+        // the meantime is relayed. Null where the host has ended.
+        _host_command(command: string, answer: string) -> string? is
+            let commands = _commands!
+
+            commands.write_line(command)
+            commands.flush()
+
+            let output = _host!.standard_output
+            let text = Text.StringBuilder()
+
+            while true do
+                let c = output.read()
+
+                if c < 0 then
+                    Std.out.write(text.to_string())
+                    Std.out.flush()
+
+                    return null
+                fi
+
+                let ch = cast char(c)
+
+                if ch == DONE_MARK then
+                    Std.out.write(text.to_string())
+                    text.clear()
+
+                    let line = output.read_line() ?? ""
+
+                    if line.starts_with(answer) then
+                        Std.out.flush()
+
+                        return line.substring(answer.length).trim()
+                    fi
+                else
+                    text.append(ch)
+
+                    if ch == '\n' then
+                        Std.out.write(text.to_string())
+                        text.clear()
+                    fi
+                fi
+            od
+
+            return null
         si
 
         _commands_path() -> string => IO.Path.join([_directory, "commands"])
@@ -763,6 +988,7 @@ namespace Ghul.Repl.Host is
             start_info.file_name = _host_path
             start_info.use_shell_execute = false
             start_info.redirect_standard_output = true
+            start_info.redirect_standard_error = true
             start_info.argument_list.add("--serve")
             start_info.argument_list.add(commands)
 
@@ -775,7 +1001,42 @@ namespace Ghul.Repl.Host is
             _host = host
             _commands = IO.StreamWriter(IO.FileStream(commands, IO.FileMode.OPEN, IO.FileAccess.READ_WRITE))
 
+            _relay_errors(host!.standard_error)
+
             return OK(unit())
+        si
+
+        // Writes what the host writes to standard error as it comes, and keeps
+        // each line, so a cell that takes the host down can be told apart
+        // from one that calls exit.
+        _relay_errors(errors: IO.StreamReader) is
+            let queue = _host_errors
+
+            Concurrency.start(() -> void is
+                let line = Text.StringBuilder()
+
+                try
+                    while true do
+                        let c = errors.read()
+
+                        if c < 0 then
+                            break
+                        fi
+
+                        let ch = cast char(c)
+
+                        Std.error.write(ch)
+
+                        if ch == '\n' then
+                            queue.enqueue(line.to_string())
+                            line.clear()
+                        else
+                            line.append(ch)
+                        fi
+                    od
+                catch e: Ghul.Exception
+                yrt
+            si)
         si
 
         // The status the host gives a cell whose shared object it cannot load.
@@ -789,7 +1050,7 @@ namespace Ghul.Repl.Host is
         // Loads and runs one cell in the host, relaying what it prints as it
         // comes, and reads back the value it ended on. A host started for it
         // loads the starting cell first.
-        _run(shared_object: string) -> NATIVE_RUN is
+        _run(shared_object: string, index: int) -> NATIVE_RUN is
             let is_new = !_host?
 
             if let (problem): ERROR = _start_host() then
@@ -804,11 +1065,58 @@ namespace Ghul.Repl.Host is
                 fi
             fi
 
+            // The cell being run is the last file; the starting state holds
+            // the ones before it.
+            if is_new then
+                _take_checkpoint(0, _cell_files.count - 1)
+            fi
+
+            if let current = _current then
+                _before[index] = current
+            fi
+
             return _run_in_host(shared_object)
+        si
+
+        // What the host's `cell-lost <kind> <number> restored <id>` line
+        // says, with what it wrote to standard error as the process ended.
+        _lost(line: string, value: string?) -> NATIVE_RUN is
+            let parts = line.split([' '])
+            let number mut = 0
+            let restored mut = -1
+
+            if parts.count < 5 \/ !int.try_parse(parts[2], number ref) \/ !int.try_parse(parts[4], restored ref) then
+                restored = -1
+            fi
+
+            // The dynamic linker writes its reason before the process ends,
+            // and the relay may not have read it yet.
+            System.Threading.Thread.sleep(100)
+
+            let is_failed_lookup mut = false
+            let is_thread_start mut = false
+            let error: string mut = ""
+
+            while _host_errors.try_dequeue(error ref) do
+                if error.contains("symbol lookup error") then
+                    is_failed_lookup = true
+                    is_thread_start = is_thread_start \/ error.contains("$ghul_host_thread_start")
+                fi
+            od
+
+            let run = NATIVE_RUN(value, null, -1, false)
+
+            run.loss = NATIVE_LOSS(if parts.count > 1 then parts[1] else "exit" fi, number, restored, is_failed_lookup, is_thread_start)
+
+            return run
         si
 
         _run_in_host(shared_object: string) -> NATIVE_RUN is
             _in_host = true
+
+            let ignored: string mut = ""
+
+            while _host_errors.try_dequeue(ignored ref) do od
 
             let commands = _commands!
 
@@ -851,6 +1159,11 @@ namespace Ghul.Repl.Host is
 
                     if ch == VALUE_MARK then
                         value = line
+                    elif line.starts_with("cell-lost ") then
+                        _in_host = false
+                        Std.out.flush()
+
+                        return _lost(line, value)
                     else
                         status = int.parse(line.substring("cell-done ".length).trim())
 
@@ -874,6 +1187,18 @@ namespace Ghul.Repl.Host is
         si
     si
 
+    // A copy of the session the host keeps, with what the session held and
+    // the cell files the host had loaded when it was taken.
+    class NATIVE_CHECKPOINT(id: int, state: SESSION_STATE, cell_files: Collections.List[string]);
+
+    // A cell that took down the process running it: how (`signal` or
+    // `exit`), the signal or status, and the checkpoint the host carried on
+    // from, or -1 where it had none and ended. `is_failed_lookup` is true
+    // where the process ended because a cell called a function the host
+    // doesn't have, and `is_thread_start` where that function starts a
+    // thread.
+    class NATIVE_LOSS(kind: string, number: int, restored: int, is_failed_lookup: bool, is_thread_start: bool);
+
     // What compiling one cell for the native host produced.
     class NATIVE_COMPILE(
         shared_object: string?,
@@ -884,7 +1209,11 @@ namespace Ghul.Repl.Host is
     // What running one cell in the native host produced, and the status the
     // host gave it, which is -1 where it gave none. `is_host_lost` is true
     // where the cell ended the host.
-    class NATIVE_RUN(value: string?, error: string?, status: int, is_host_lost: bool);
+    class NATIVE_RUN(value: string?, error: string?, status: int, is_host_lost: bool) is
+        /// How the cell took down the process running it, where it did and
+        /// the host kept checkpoints.
+        loss: NATIVE_LOSS? public
+    si
 
     // The cell a native session loads first: the library code every cell
     // uses, compiled once and kept in the cache under a name that the

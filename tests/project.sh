@@ -24,8 +24,13 @@ export HOME="$scratch/home"
 export XDG_CACHE_HOME="$scratch/cache"
 mkdir -p "$HOME"
 
+# What the last ghul command wrote to standard error, shown when a step fails.
 fail() {
     echo "project: $1" >&2
+    if [[ -s "$scratch/step.err" ]]; then
+        echo "project: the last ghul command wrote to standard error:" >&2
+        cat "$scratch/step.err" >&2
+    fi
     exit 1
 }
 
@@ -71,7 +76,7 @@ entry() is
     IO.Std.write_line("the script, not the project")
 si
 GHUL
-out="$(cd "$program" && dotnet "$cli" run script.ghul 2>/dev/null)"
+out="$(cd "$program" && dotnet "$cli" run script.ghul 2>"$scratch/step.err")"
 check "$out" "the script, not the project" "ghul run <script> output"
 
 echo "project: a library builds..." >&2
@@ -112,9 +117,9 @@ echo '{}' > "$collection/hello-there/ghul-project.json"
 cat > "$collection/hello-there/hello.ghul" <<'GHUL'
 IO.Std.write_line("hello from a collection")
 GHUL
-out="$(cd "$collection/hello-there" && dotnet "$cli" run 2>/dev/null)"
+out="$(cd "$collection/hello-there" && dotnet "$cli" run 2>"$scratch/step.err")"
 check "$out" "hello from a collection" "a project under a collection"
-shown="$(cd "$collection/hello-there" && dotnet "$cli" project show 2>/dev/null)"
+shown="$(cd "$collection/hello-there" && dotnet "$cli" project show 2>"$scratch/step.err")"
 [[ "$shown" == *'"name": "hello-there"'* && "$shown" == *'"version": ">=0.0.0"'* ]] ||
     fail "unexpected ghul project show output: $shown"
 
@@ -136,7 +141,7 @@ cat > "$dotnet_program/ghul-project.json" <<'JSON'
 { "name": "dotnet-program", "targets": ["dotnet"], "dependencies": { "ghul-runtime": { "version": ">=0.0.0" } }, "dotnet": { "invariant-globalization": true } }
 JSON
 printf 'use default\nwrite_line("{[1, 2, 3] |> map(x => x * 2) |> sum()}")\n' > "$dotnet_program/src/main.ghul"
-out="$(cd "$dotnet_program" && dotnet "$cli" run 2>/dev/null)" || fail "ghul run of a dotnet program failed"
+out="$(cd "$dotnet_program" && dotnet "$cli" run 2>"$scratch/step.err")" || fail "ghul run of a dotnet program failed"
 [[ "$out" == "12" ]] || fail "unexpected output from a dotnet program: $out"
 [[ -f "$dotnet_program/out/dotnet/dotnet-program.exe" ]] || fail "a dotnet build wrote no out/dotnet/dotnet-program.exe"
 [[ -f "$dotnet_program/out/dotnet/ghul-runtime.dll" ]] || fail "a dotnet build put no ghul-runtime.dll beside the program"
@@ -151,7 +156,7 @@ cat > "$dotnet_collection/ghul-project.json" <<'JSON'
 JSON
 echo '{}' > "$dotnet_collection/member/ghul-project.json"
 printf 'IO.Std.write_line("from a collection member")\n' > "$dotnet_collection/member/src/main.ghul"
-out="$(cd "$dotnet_collection/member" && dotnet "$cli" run 2>/dev/null)" || fail "ghul run of a collection member for dotnet failed"
+out="$(cd "$dotnet_collection/member" && dotnet "$cli" run 2>"$scratch/step.err")" || fail "ghul run of a collection member for dotnet failed"
 [[ "$out" == "from a collection member" ]] || fail "unexpected output from a collection member built for dotnet: $out"
 grep -q '"System.Globalization.Invariant":true' "$dotnet_collection/member/out/dotnet/member.runtimeconfig.json" \
     || fail "a collection's dotnet section did not reach its member's build"
@@ -205,7 +210,7 @@ globs_file="$scratch/editor.globs"
 check "$(cat "$globs_file")" "src/**/*.ghul" "source globs file"
 grep -q -- '^-o' "$response_file" && fail "the response file should not hold the output"
 grep -q 'main.ghul' "$response_file" && fail "the response file should not hold the project's sources"
-compiler="$(cd "$program" && dotnet "$cli" project compiler 2>/dev/null)"
+compiler="$(cd "$program" && dotnet "$cli" project compiler 2>"$scratch/step.err")"
 [[ -n "$compiler" ]] || fail "ghul project compiler printed nothing"
 editor_build="$scratch/editor-build"
 mkdir -p "$editor_build"
@@ -219,9 +224,9 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" =~ ^(x86_64|aarch64)$ ]]; then
     config_home="$scratch/config-home"
     mkdir -p "$config_home/ghul"
     echo '{ "defaults": { "compiler-host": "llvm" } }' > "$config_home/ghul/config.json"
-    named="$(cd "$program" && XDG_CONFIG_HOME="$config_home" dotnet "$cli" project compiler --json 2>/dev/null)" || fail "ghul project compiler failed for compiler-host llvm"
+    named="$(cd "$program" && XDG_CONFIG_HOME="$config_home" dotnet "$cli" project compiler --json 2>"$scratch/step.err")" || fail "ghul project compiler failed for compiler-host llvm"
     [[ "$named" == *"/compilers/llvm/"*"ghul-compiler"* ]] || fail "expected ghul project compiler to name the llvm-built compiler, got: $named"
-    llvm_compiler="$(cd "$program" && XDG_CONFIG_HOME="$config_home" dotnet "$cli" project compiler 2>/dev/null)"
+    llvm_compiler="$(cd "$program" && XDG_CONFIG_HOME="$config_home" dotnet "$cli" project compiler 2>"$scratch/step.err")"
     (cd "$program" && XDG_CONFIG_HOME="$config_home" dotnet "$cli" project response-file --output "$scratch/llvm-built.rsp" --source-globs "$scratch/llvm-built.globs") >&2 \
         || fail "ghul project response-file failed for compiler-host llvm"
     (cd "$program" && eval "$llvm_compiler" "@$scratch/llvm-built.rsp" src/main.ghul src/greeting.ghul -o "$editor_build/llvm-built.wasm") >&2 \
@@ -229,11 +234,11 @@ if [[ "$(uname -s)" == Linux && "$(uname -m)" =~ ^(x86_64|aarch64)$ ]]; then
     [[ -f "$editor_build/llvm-built.wasm" ]] || fail "expected the llvm-built editor round trip to produce llvm-built.wasm"
 
     echo "project: --compiler-host chooses an editor's compiler, over the configuration..." >&2
-    named="$(cd "$program" && dotnet "$cli" project compiler --json --compiler-host llvm 2>/dev/null)" || fail "ghul project compiler --compiler-host llvm failed"
+    named="$(cd "$program" && dotnet "$cli" project compiler --json --compiler-host llvm 2>"$scratch/step.err")" || fail "ghul project compiler --compiler-host llvm failed"
     [[ "$named" == *"/compilers/llvm/"* ]] || fail "expected --compiler-host llvm to name the llvm-built compiler, got: $named"
-    named="$(cd "$program" && XDG_CONFIG_HOME="$config_home" dotnet "$cli" project compiler --json --compiler-host auto 2>/dev/null)" || fail "ghul project compiler --compiler-host auto failed"
+    named="$(cd "$program" && XDG_CONFIG_HOME="$config_home" dotnet "$cli" project compiler --json --compiler-host auto 2>"$scratch/step.err")" || fail "ghul project compiler --compiler-host auto failed"
     [[ "$named" == *"/compilers/llvm/"* ]] || fail "expected --compiler-host auto to leave the choice to the configuration's compiler-host, got: $named"
-    named="$(cd "$program" && XDG_CONFIG_HOME="$config_home" dotnet "$cli" project compiler --json --compiler-host wasm 2>/dev/null)" || fail "ghul project compiler --compiler-host wasm failed"
+    named="$(cd "$program" && XDG_CONFIG_HOME="$config_home" dotnet "$cli" project compiler --json --compiler-host wasm 2>"$scratch/step.err")" || fail "ghul project compiler --compiler-host wasm failed"
     [[ "$named" == *"/compilers/wasm/"* ]] || fail "expected --compiler-host wasm to win over the configuration's compiler-host, got: $named"
     (cd "$program" && dotnet "$cli" project response-file --compiler-host llvm --output "$scratch/host.rsp") >&2 \
         || fail "ghul project response-file --compiler-host llvm failed"
@@ -323,7 +328,7 @@ compiler="$(cd "$scratch/runtime-checkout" && dotnet "$cli" project compiler)"
 
 echo "project: --compiler builds with the command given..." >&2
 compiler="$(cd "$wasm" && dotnet "$cli" project compiler)"
-out="$(cd "$wasm" && dotnet "$cli" run --compiler "$compiler" 2>/dev/null)" || fail "ghul run with --compiler failed"
+out="$(cd "$wasm" && dotnet "$cli" run --compiler "$compiler" 2>"$scratch/step.err")" || fail "ghul run with --compiler failed"
 check "$out" "hello with use default" "wasm run output with --compiler"
 
 if (cd "$wasm" && dotnet "$cli" build --compiler /bin/false >/dev/null 2>&1); then
@@ -334,7 +339,7 @@ echo "project: GHUL_COMPILER chooses the compiler, below --compiler, and GHUL_CO
 if (cd "$wasm" && GHUL_COMPILER=/bin/false dotnet "$cli" build >/dev/null 2>&1); then
     fail "expected a build with GHUL_COMPILER=/bin/false to fail"
 fi
-out="$(cd "$wasm" && GHUL_COMPILER=/bin/false dotnet "$cli" run --compiler "$compiler" 2>/dev/null)" || fail "--compiler did not override GHUL_COMPILER"
+out="$(cd "$wasm" && GHUL_COMPILER=/bin/false dotnet "$cli" run --compiler "$compiler" 2>"$scratch/step.err")" || fail "--compiler did not override GHUL_COMPILER"
 check "$out" "hello with use default" "wasm run output with --compiler over GHUL_COMPILER"
 if err="$(cd "$wasm" && GHUL_COMPILER=/bin/false GHUL_COMPILER_VERSION=latest dotnet "$cli" build 2>&1)"; then
     fail "expected a build with GHUL_COMPILER_VERSION set to fail"
@@ -342,7 +347,7 @@ fi
 [[ "$err" == *"GHUL_COMPILER_VERSION not supported"* ]] || fail "unexpected message for GHUL_COMPILER_VERSION: $err"
 
 echo "project: ghul new creates a project that builds and runs on wasm..." >&2
-(cd "$scratch" && dotnet "$cli" new scaffolded 2>/dev/null) || fail "ghul new failed"
+(cd "$scratch" && dotnet "$cli" new scaffolded 2>"$scratch/step.err") || fail "ghul new failed"
 # ghul-llvm is released for Linux on x64 and arm64, where a new project lists
 # llvm first so a bare build is native; elsewhere it lists wasm first.
 case "$(uname -s)-$(uname -m)" in
@@ -355,7 +360,7 @@ grep -q '"compiler": ">=' "$scratch/scaffolded/ghul-project.json" || fail "ghul 
 ! grep -q '"ghul-core"' "$scratch/scaffolded/ghul-project.json" || fail "ghul new wrote a ghul-core declaration"
 grep -q '"ghul-runtime": { "version": ">=' "$scratch/scaffolded/ghul-project.json" || fail "ghul new wrote no ghul-runtime floor"
 grep -q '"ghul-llvm": ">=' "$scratch/scaffolded/ghul-project.json" || fail "ghul new wrote no ghul-llvm floor for a project with an llvm target"
-out="$(cd "$scratch/scaffolded" && dotnet "$cli" run --target wasm 2>/dev/null)" || fail "ghul run of a new project failed on wasm"
+out="$(cd "$scratch/scaffolded" && dotnet "$cli" run --target wasm 2>"$scratch/step.err")" || fail "ghul run of a new project failed on wasm"
 check "$out" "hello" "new project output on wasm"
 
 echo "project: ghul test runs a new project's first test on wasm, with no warning..." >&2
@@ -372,11 +377,11 @@ namespace Tests.More is
     si
 si
 GHUL
-if out="$(cd "$scratch/scaffolded" && dotnet "$cli" test --target wasm 2>/dev/null)"; then
+if out="$(cd "$scratch/scaffolded" && dotnet "$cli" test --target wasm 2>"$scratch/step.err")"; then
     fail "expected ghul test to fail when a test fails: $out"
 fi
 [[ "$out" == *"not ok 2 - Tests.More.fails"* ]] || fail "ghul test did not report the failing test: $out"
-out="$(cd "$scratch/scaffolded" && dotnet "$cli" test --target wasm -- --filter 'Tests.ExampleTests.*' 2>/dev/null)" || fail "ghul test did not pass the runner's arguments on: $out"
+out="$(cd "$scratch/scaffolded" && dotnet "$cli" test --target wasm -- --filter 'Tests.ExampleTests.*' 2>"$scratch/step.err")" || fail "ghul test did not pass the runner's arguments on: $out"
 
 echo "project: ghul test captures and checks a program's snapshot cases on wasm..." >&2
 mkdir -p "$scratch/snapshotted/src"
@@ -400,16 +405,16 @@ if out="$(cd "$scratch/snapshotted" && dotnet "$cli" test 2>&1)"; then
     fail "expected ghul test to fail with no snapshot cases: $out"
 fi
 [[ "$out" == *"tests/snapshots: not found"* ]] || fail "unexpected message for a missing snapshots directory: $out"
-out="$(cd "$scratch/snapshotted" && dotnet "$cli" test --capture 2>/dev/null)" || fail "ghul test --capture failed: $out"
+out="$(cd "$scratch/snapshotted" && dotnet "$cli" test --capture 2>"$scratch/step.err")" || fail "ghul test --capture failed: $out"
 [[ "$out" == *"ok 1 - default # captured"* ]] || fail "ghul test --capture did not capture the default case: $out"
 check "$(cat "$scratch/snapshotted/tests/snapshots/default/run.expected")" "hello nobody" "captured snapshot"
 mkdir -p "$scratch/snapshotted/tests/snapshots/alice"
 echo alice > "$scratch/snapshotted/tests/snapshots/alice/run.in"
 echo "hello alice" > "$scratch/snapshotted/tests/snapshots/alice/run.expected"
-out="$(cd "$scratch/snapshotted" && dotnet "$cli" test 2>/dev/null)" || fail "ghul test of matching snapshots failed: $out"
+out="$(cd "$scratch/snapshotted" && dotnet "$cli" test 2>"$scratch/step.err")" || fail "ghul test of matching snapshots failed: $out"
 [[ "$out" == *"ok 1 - alice"* && "$out" == *"ok 2 - default"* ]] || fail "ghul test did not run both snapshot cases: $out"
 echo "hello bob" > "$scratch/snapshotted/tests/snapshots/alice/run.expected"
-if out="$(cd "$scratch/snapshotted" && dotnet "$cli" test 2>/dev/null)"; then
+if out="$(cd "$scratch/snapshotted" && dotnet "$cli" test 2>"$scratch/step.err")"; then
     fail "expected ghul test to fail on a mismatched snapshot: $out"
 fi
 [[ "$out" == *"not ok 1 - alice"* && "$out" == *'line 1: expected "hello bob", got "hello alice"'* ]] || fail "ghul test did not report the mismatch: $out"
@@ -459,7 +464,7 @@ fi
 [[ "$err" == *'"ghul-runtime": { "version": ">='* && "$err" != *ghul-core* ]] || fail "unexpected message for undeclared libraries: $err"
 
 echo "project: an llvm build fetches the ghul-llvm release chosen for its compiler..." >&2
-(cd "$scratch" && dotnet "$cli" new native --target llvm 2>/dev/null) || fail "ghul new --target llvm failed"
+(cd "$scratch" && dotnet "$cli" new native --target llvm 2>"$scratch/step.err") || fail "ghul new --target llvm failed"
 grep -q '"targets": \["llvm"\]' "$scratch/native/ghul-project.json" || fail "ghul new --target llvm wrote no llvm target"
 grep -q '"ghul-llvm": ">=' "$scratch/native/ghul-project.json" || fail "ghul new --target llvm wrote no ghul-llvm floor"
 # a script run earlier may have fetched ghul-llvm already; this build must find none
@@ -494,7 +499,7 @@ add(a: int, b: int) -> int
 
 IO.Std.write_line("1 + 2 is {add(1, 2)}")
 GHUL
-    out="$(cd "$adder" && dotnet "$cli" run 2>/dev/null)" || fail "the llvm program naming a native object failed to build or run"
+    out="$(cd "$adder" && dotnet "$cli" run 2>"$scratch/step.err")" || fail "the llvm program naming a native object failed to build or run"
     check "$out" "1 + 2 is 3" "llvm program with a native object"
 
     echo "project: an object links into a C program, with the header beside it..." >&2
@@ -528,7 +533,7 @@ C
     [[ "$err" == *"query: object cannot be run"* ]] || fail "unexpected message for ghul run of an object: $err"
 
     sed -i 's|"kind": "object",|"kind": "object", "runs": "out/main", "test": { "snapshots": "tests" },|' "$query/ghul-project.json"
-    check "$(cd "$query" && dotnet "$cli" run 2>/dev/null)" "30" "ghul run of an object that names the program its build links"
+    check "$(cd "$query" && dotnet "$cli" run 2>"$scratch/step.err")" "30" "ghul run of an object that names the program its build links"
     mkdir -p "$query/tests/default"
     echo "30" > "$query/tests/default/run.expected"
     (cd "$query" && dotnet "$cli" test >&2) || fail "ghul test of an object that names the program its build links failed"
@@ -588,7 +593,7 @@ JSON
     cat > "$consumer/src/main.ghul" <<'GHUL'
 IO.Std.write_line("2 + 3 is {NativeAdder.add(2, 3)}")
 GHUL
-    out="$(cd "$consumer" && dotnet "$cli" run 2>/dev/null)" || fail "the llvm program depending on a library with a native object failed to build or run"
+    out="$(cd "$consumer" && dotnet "$cli" run 2>"$scratch/step.err")" || fail "the llvm program depending on a library with a native object failed to build or run"
     check "$out" "2 + 3 is 5" "llvm program with a library's native object"
 
     # ghul build chooses the target ghul run would. A node too old to run
@@ -654,7 +659,7 @@ grep -q "^from generate.sh" "$scratch/commands.err" || fail "the command's outpu
 [[ -f "$commands/copied.wasm" ]] || fail "the command after the build did not run"
 [[ ! -e "$commands/library/ran" && ! -e "$commands/ran" ]] || fail "a library's commands ran"
 sed -i.bak 's/built by/made by/' "$commands/generate.sh"
-check "$(cd "$commands" && dotnet "$cli" run 2>/dev/null)" "made by a command with help" "a second run of a project with commands"
+check "$(cd "$commands" && dotnet "$cli" run 2>"$scratch/step.err")" "made by a command with help" "a second run of a project with commands"
 
 rm -f "$commands/copied.wasm"
 printf '#!/bin/sh\nexit 3\n' > "$commands/generate.sh"

@@ -1,0 +1,93 @@
+namespace Ghul.Cli.Tests is
+    use Collections.LIST
+
+    use Ghul.Repl.CELL_REPLY
+    use Ghul.Repl.LOADED_CELL
+    use Ghul.Repl.SESSION
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    @TestClass()
+    class SESSION_SNAPSHOT_TESTS is
+        init() is si
+
+        _accept(session: SESSION, source: string, names: Collections.List[string], functions: Collections.List[string]) is
+            let request = session.prepare(source)
+
+            session.accept(request, CELL_REPLY(LIST[string](), LOADED_CELL(names, functions, null)));
+        si
+
+        _stepped() -> SESSION is
+            let session = SESSION()
+            session.records_steps = true
+            return session
+        si
+
+        @Test()
+        restore__brings_back_the_imports_from_the_snapshot() is
+            let session = SESSION()
+
+            _accept(session, "let x = 1\n", LIST[string](["x"]), LIST[string]())
+
+            let state = session.snapshot()
+
+            _accept(session, "let y = 2\n", LIST[string](["y"]), LIST[string]())
+            _accept(session, "let x = 3\n", LIST[string](["x"]), LIST[string]())
+
+            session.restore(state)
+
+            assert session.prelude() =~ "use default\nuse cell1.`x\n";
+        si
+
+        @Test()
+        restore__keeps_numbering_cells_from_where_the_session_had_got_to() is
+            let session = SESSION()
+
+            _accept(session, "let x = 1\n", LIST[string](["x"]), LIST[string]())
+
+            let state = session.snapshot()
+
+            _accept(session, "let y = 2\n", LIST[string](["y"]), LIST[string]())
+
+            session.restore(state)
+
+            assert session.prepare("x\n").index =~ 3;
+        si
+
+        @Test()
+        restore__brings_back_the_overloads_from_the_snapshot() is
+            let session = _stepped()
+
+            _accept(session, "f(x: int) -> int => 1\n", LIST[string](["f"]), LIST[string](["f"]))
+            _accept(session, "f(x: string) -> int => 2\n", LIST[string](["f"]), LIST[string](["f"]))
+
+            let state = session.snapshot()
+
+            _accept(session, "let f = 5\n", LIST[string](["f"]), LIST[string]())
+
+            session.restore(state)
+
+            assert session.prelude() =~ "use default\nuse cell1.`f\nuse cell2.`f\n";
+        si
+
+        @Test()
+        restore__twice_from_one_snapshot_gives_the_same_session_both_times() is
+            let session = _stepped()
+
+            _accept(session, "f(x: int) -> int => 1\n", LIST[string](["f"]), LIST[string](["f"]))
+
+            let state = session.snapshot()
+
+            _accept(session, "f(x: string) -> int => 2\n", LIST[string](["f"]), LIST[string](["f"]))
+
+            session.restore(state)
+
+            _accept(session, "f(x: bool) -> int => 3\n", LIST[string](["f"]), LIST[string](["f"]))
+
+            session.restore(state)
+
+            assert session.prelude() =~ "use default\nuse cell1.`f\n";
+        si
+    si
+si

@@ -45,6 +45,16 @@ namespace Ghul.Repl.Host is
         /// - present: shows the value the cell ends on, or null
         rerun(number: int, present: ((object?) -> object?)?) -> SUBMIT_RESULT?;
 
+        /// Whether `restore_before` can bring back an earlier state.
+        can_restore: bool => false
+
+        /// Brings the session back to how it was before an earlier cell ran,
+        /// and returns the cell it is back after, 0 for the start of the
+        /// session; null where that state was not kept.
+        ///
+        /// - number: the earlier cell
+        restore_before(number: int) -> int? => null
+
         /// Stops the cell in progress. False when no cell is in progress.
         interrupt() -> bool;
 

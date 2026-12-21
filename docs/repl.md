@@ -124,6 +124,15 @@ were interrupted, and it stops at the first cell that doesn't run to the end
 this time. Use it after you redefine something that later cells used: it
 brings those cells up to date.
 
+`:replay 3` brings the native session back to how it was before the third
+cell ran, then submits the third cell and every later cell that ran to the
+end, as `:rerun 3..` does. The cells before the third aren't run again, so
+whatever they printed or wrote isn't repeated. The session keeps the state
+before each of the last 20 cells; for an older cell, or after a cell that
+started a thread, `:replay` says so and runs the cells on top of the session
+as it is. The .NET session doesn't keep earlier states, so `:replay` is for
+the native session only.
+
 `:edit 3` puts the text of the third cell at the next prompt, where you can
 change it and submit it as a new cell.
 
@@ -230,12 +239,13 @@ At the prompt, Ctrl-C sets aside the cell you are typing. The text stays on
 the screen marked `^C`, and a new prompt with the same number replaces it.
 The session hasn't submitted the cell, so the cell doesn't get a number and
 `:cells` doesn't list it. Up brings it back from history. If you haven't
-typed anything, Ctrl-C does nothing.
+typed anything, Ctrl-C doesn't do anything.
 
 While a cell is running, Ctrl-C interrupts it and brings the prompt back:
 
-- The native session ends the cell. It keeps everything the earlier cells
-  defined.
+- The native session ends the cell and goes back to how it was before the
+  cell ran, so nothing the interrupted cell did is kept. If it didn't keep
+  that state, it keeps everything the earlier cells defined, and tells you.
 - The .NET session keeps everything it has defined, including the
   definitions of the interrupted cell. .NET can't stop a running thread from
   outside, so the session abandons the cell rather than ending it. The cell
@@ -246,10 +256,15 @@ While a cell is running, Ctrl-C interrupts it and brings the prompt back:
 
 `:help` lists the commands. `:reset` starts a new session. `:quit` leaves.
 
-In the native session, a cell that calls `exit` or crashes ends the process
-that runs your cells. The session tells you, restarts, and carries on at the
-next prompt. The definitions and values from that cell and earlier ones are
-gone, so you need to define them again. The `use` lines you wrote still apply.
+In the native session, a cell that calls `exit` ends the REPL with the
+status it gave, as it would end a program.
+
+A cell that crashes takes down the process that runs your cells. The session
+tells you, goes back to how it was before that cell, and carries on at the
+next prompt with everything the earlier cells defined. A cell can't start a
+thread in the native session yet; the session reports that in the same way.
+With ghul-llvm older than 1.21.0, the session restarts instead, and the
+definitions and values from that cell and earlier ones are gone.
 
 `:complete TEXT` lists what could follow TEXT. `:hover TEXT` shows what the
 end of TEXT names. Both know everything the session has defined:
