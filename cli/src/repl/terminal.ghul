@@ -530,7 +530,7 @@ namespace Ghul.Cli.Repl is
                 return
             fi
 
-            for line in Ghul.Repl.DIAGNOSTIC_VIEW.lines(result.diagnostics, "cell-{number}", source, _diagnostic_colours()) do
+            for line in Ghul.Repl.DIAGNOSTIC_VIEW.lines(result.records, "cell-{number}", source, _diagnostic_colours()) do
                 Std.error.write_line(line)
             od
 

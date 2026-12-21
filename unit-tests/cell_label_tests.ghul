@@ -17,19 +17,19 @@ namespace Ghul.Cli.Tests is
         _accept(session: SESSION, source: string, names: Collections.List[string]) is
             let request = session.prepare(source)
 
-            session.accept(request, CELL_REPLY(LIST[string](), LOADED_CELL(names, LIST[string](), null)));
+            session.accept(request, CELL_REPLY(DIAGNOSTIC_FIXTURE.none(), LOADED_CELL(names, LIST[string](), null)));
         si
 
         // What the compiler says about a cell that did not compile, as the
         // user is shown it.
-        _shown(session: SESSION, source: string, line: string) -> string =>
-            session.accept(session.prepare(source), CELL_REPLY(LIST[string]([line]), null)).diagnostics[0]
+        _shown(session: SESSION, source: string, diagnostic: CELL_DIAGNOSTIC) -> string =>
+            session.accept(session.prepare(source), CELL_REPLY(DIAGNOSTIC_FIXTURE.of([diagnostic]), null)).diagnostics[0]
 
         @Test()
         accept__names_the_cell_by_its_label() is
             let session = SESSION(false)
 
-            assert _shown(session, "let z = no_such\n", "/tmp/ghulrepl_x/cell1.ghul: 1,9..1,16: error: symbol not found: no_such") =~
+            assert _shown(session, "let z = no_such\n", DIAGNOSTIC_FIXTURE.error("/tmp/ghulrepl_x/cell1.ghul", 1, 9, 1, 16, "symbol not found: no_such")) =~
                 "cell-1: 1,9..1,16: error: symbol not found: no_such";
         si
 
@@ -45,7 +45,9 @@ namespace Ghul.Cli.Tests is
                 _shown(
                     session,
                     "let x = x + y\n",
-                    "/tmp/ghulrepl_x/cell2.ghul: 2,9..2,10: error: variable is not defined here [x is declared here: /tmp/ghulrepl_x/cell2.ghul: 2,5..2,6]")
+                    DIAGNOSTIC_FIXTURE.at(
+                        "/tmp/ghulrepl_x/cell2.ghul", 2, 9, 2, 10, "error", "variable is not defined here",
+                        [DIAGNOSTIC_FIXTURE.related("x is declared here", "/tmp/ghulrepl_x/cell2.ghul", 2, 5, 2, 6)]))
 
             assert shown =~ "cell-2: 1,9..1,10: error: variable is not defined here [x is declared here: cell-2: 1,5..1,6]";
         si
@@ -62,7 +64,9 @@ namespace Ghul.Cli.Tests is
                 _shown(
                     session,
                     "let x = x + y\n",
-                    "/tmp/ghulrepl_x/cell2.ghul: 3,9..3,10: error: variable is not defined here [x is declared here: /tmp/ghulrepl_x/cell2.ghul: 3,5..3,6]")
+                    DIAGNOSTIC_FIXTURE.at(
+                        "/tmp/ghulrepl_x/cell2.ghul", 3, 9, 3, 10, "error", "variable is not defined here",
+                        [DIAGNOSTIC_FIXTURE.related("x is declared here", "/tmp/ghulrepl_x/cell2.ghul", 3, 5, 3, 6)]))
 
             assert shown =~ "cell-2: 1,9..1,10: error: variable is not defined here [x is declared here: cell-2: 1,5..1,6]";
         si
@@ -80,7 +84,9 @@ namespace Ghul.Cli.Tests is
                 _shown(
                     session,
                     "inc(\"x\")\n",
-                    "cell3.ghul: 3,1..3,4: error: no overload found for inc(string) [tried: cell2.ghul: 2,1..2,4]")
+                    DIAGNOSTIC_FIXTURE.at(
+                        "cell3.ghul", 3, 1, 3, 4, "error", "no overload found for inc(string)",
+                        [DIAGNOSTIC_FIXTURE.related("tried", "cell2.ghul", 2, 1, 2, 4)]))
 
             assert shown =~ "cell-3: 1,1..1,4: error: no overload found for inc(string) [tried: cell-2: 1,1..1,4]";
         si
@@ -89,9 +95,12 @@ namespace Ghul.Cli.Tests is
         accept__leaves_a_location_outside_the_session_alone() is
             let session = SESSION(false)
 
-            let line = "/home/user/lib/thing.ghul: 4,1..4,6: error: something [declared here: /home/user/lib/thing.ghul: 2,1..2,6]"
+            let outside =
+                DIAGNOSTIC_FIXTURE.at(
+                    "/home/user/lib/thing.ghul", 4, 1, 4, 6, "error", "something",
+                    [DIAGNOSTIC_FIXTURE.related("declared here", "/home/user/lib/thing.ghul", 2, 1, 2, 6)])
 
-            assert _shown(session, "x\n", line) =~ line;
+            assert _shown(session, "x\n", outside) =~ "/home/user/lib/thing.ghul: 4,1..4,6: error: something [declared here: /home/user/lib/thing.ghul: 2,1..2,6]";
         si
 
         @Test()
@@ -102,25 +111,13 @@ namespace Ghul.Cli.Tests is
                 _accept(session, "let v{i} = {i}\n", LIST[string](["v{i}"]));
             od
 
-            assert _shown(session, "no_such\n", "cell12.ghul: 12,1..12,8: error: symbol not found: no_such") =~
+            assert _shown(session, "no_such\n", DIAGNOSTIC_FIXTURE.error("cell12.ghul", 12, 1, 12, 8, "symbol not found: no_such")) =~
                 "cell-12: 1,1..1,8: error: symbol not found: no_such";
         si
 
         @Test()
-        accept__leaves_a_line_it_cannot_read_alone() is
-            assert _shown(SESSION(), "x\n", "ghul: failed to start the compiler") =~ "ghul: failed to start the compiler";
-        si
-
-        @Test()
-        parse__reads_the_slug_and_every_related_location() is
-            let diagnostic =
-                CELL_DIAGNOSTIC.parse("cell1.ghul: 2,5..2,8: warn: [some-slug] message with [brackets] [first: a.ghul: 1,1..1,2] [second: b.ghul: 3,1..3,2]")
-
-            assert diagnostic.code =~ "some-slug";
-            assert diagnostic.message =~ "message with [brackets]";
-            assert diagnostic.related.count == 2;
-            assert diagnostic.related[1].location?.path =~ "b.ghul";
-            assert diagnostic.render() =~ "cell1.ghul: 2,5..2,8: warn: [some-slug] message with [brackets] [first: a.ghul: 1,1..1,2] [second: b.ghul: 3,1..3,2]";
+        accept__leaves_a_message_with_no_location_alone() is
+            assert _shown(SESSION(), "x\n", CELL_DIAGNOSTIC.note("ghul: failed to start the compiler")) =~ "ghul: failed to start the compiler";
         si
     si
 si

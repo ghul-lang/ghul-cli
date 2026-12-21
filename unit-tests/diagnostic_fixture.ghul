@@ -1,0 +1,29 @@
+namespace Ghul.Cli.Tests is
+    use Collections.LIST
+
+    use Ghul.Repl.CELL_DIAGNOSTIC
+    use Ghul.Repl.CELL_LOCATION
+    use Ghul.Repl.CELL_RELATED
+
+    // Diagnostics as a compiler reports them, for tests that give a
+    // session or a view what a compile said.
+    class DIAGNOSTIC_FIXTURE is
+        init() is si
+
+        // A diagnostic at a range of `path`, with what else it points at.
+        at(path: string, start_line: int, start_column: int, end_line: int, end_column: int, severity: string, message: string, related: ARRAY[CELL_RELATED]) -> CELL_DIAGNOSTIC static =>
+            CELL_DIAGNOSTIC(CELL_LOCATION(path, start_line, start_column, end_line, end_column), severity, null, message, LIST[CELL_RELATED](related))
+
+        // An error at a range of `path`.
+        error(path: string, start_line: int, start_column: int, end_line: int, end_column: int, message: string) -> CELL_DIAGNOSTIC static =>
+            at(path, start_line, start_column, end_line, end_column, "error", message, [])
+
+        // A second place a diagnostic points at.
+        related(message: string, path: string, start_line: int, start_column: int, end_line: int, end_column: int) -> CELL_RELATED static =>
+            CELL_RELATED(message, CELL_LOCATION(path, start_line, start_column, end_line, end_column))
+
+        none() -> LIST[CELL_DIAGNOSTIC] static => LIST[CELL_DIAGNOSTIC]()
+
+        of(diagnostics: ARRAY[CELL_DIAGNOSTIC]) -> LIST[CELL_DIAGNOSTIC] static => LIST[CELL_DIAGNOSTIC](diagnostics)
+    si
+si

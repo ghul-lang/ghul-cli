@@ -375,7 +375,7 @@ namespace Ghul.Repl.Host is
             return result
         si
 
-        diagnostics(text: string) -> Collections.List[string]? => _analysis.diagnostics(text)
+        diagnostics(text: string) -> Collections.List[CELL_DIAGNOSTIC]? => _analysis.diagnostics(text)
 
         check(text: string) -> Completeness is
             let started = Time.Stopwatch.start_new()
@@ -496,7 +496,7 @@ namespace Ghul.Repl.Host is
             if !loaded? \/ !compiled.shared_object? then
                 let refused = _session.accept(request, CELL_REPLY(compiled.diagnostics, null))
 
-                return SUBMIT_RESULT(false, refused.diagnostics, null, null, null, false)
+                return SUBMIT_RESULT(false, refused.records, null, null, null, false)
             fi
 
             _cell_files.add(_source_path(request.name))
@@ -511,13 +511,13 @@ namespace Ghul.Repl.Host is
 
                 let refused = _session.accept(request, CELL_REPLY(compiled.diagnostics, null))
 
-                return SUBMIT_RESULT(false, refused.diagnostics, null, null, NOT_LOADED_NOTE, false)
+                return SUBMIT_RESULT(false, refused.records, null, null, NOT_LOADED_NOTE, false)
             fi
 
             let outcome = _session.accept(request, CELL_REPLY(compiled.diagnostics, loaded))
 
             if !outcome.is_accepted then
-                return SUBMIT_RESULT(false, outcome.diagnostics, null, null, null, false)
+                return SUBMIT_RESULT(false, outcome.records, null, null, null, false)
             fi
 
             let interrupted = run.error =~ "interrupted"
@@ -578,7 +578,7 @@ namespace Ghul.Repl.Host is
 
             _check_time = 0L
 
-            let result = SUBMIT_RESULT(true, outcome.diagnostics, run.value, compiled.report.value_type, error, interrupted)
+            let result = SUBMIT_RESULT(true, outcome.records, run.value, compiled.report.value_type, error, interrupted)
 
             result.are_definitions_lost = is_definitions_lost
             result.lost = lost
@@ -921,7 +921,7 @@ namespace Ghul.Repl.Host is
             if let unknown = _refusal then
                 let refused = Collections.LIST[CELL_DIAGNOSTIC]()
 
-                refused.add(CELL_DIAGNOSTIC.parse("ghul: {COMPILER_REFUSAL.message(unknown)}"))
+                refused.add(CELL_DIAGNOSTIC.note("ghul: {COMPILER_REFUSAL.message(unknown)}"))
 
                 return NATIVE_COMPILE(null, CELL_REPORT([], [], null), refused)
             fi
@@ -954,6 +954,7 @@ namespace Ghul.Repl.Host is
 
             arguments.add_range(["--target", "llvm", "--cell-link", "{previous}"])
             arguments.add_range(["--suppress", "impure-function-argument"])
+            arguments.add(COMPILER_DIAGNOSTICS.FLAG)
 
             if let m = module then
                 arguments.add_range(["--llvm-output", m])
@@ -994,10 +995,10 @@ namespace Ghul.Repl.Host is
                 return
             fi
 
-            diagnostics.add(CELL_DIAGNOSTIC.parse(trimmed))
+            diagnostics.add(COMPILER_DIAGNOSTICS.read(trimmed) ?? CELL_DIAGNOSTIC.note(trimmed))
         si
 
-        // Runs a tool to the end, its output lines parsed as diagnostics.
+        // Runs a tool to the end, each line of its output read as a diagnostic.
         // Whether it exited with success.
         _run_process(
             file_name: string,
@@ -1030,7 +1031,7 @@ namespace Ghul.Repl.Host is
                 return process.exit_code == 0
             fi
 
-            diagnostics.add(CELL_DIAGNOSTIC.parse("ghul: cannot start {file_name}"))
+            diagnostics.add(CELL_DIAGNOSTIC.note("ghul: cannot start {file_name}"))
 
             return false
         si

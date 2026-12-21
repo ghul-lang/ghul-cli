@@ -17,7 +17,7 @@ namespace Ghul.Cli.Tests is
         _accept(session: SESSION, source: string, names: Collections.List[string]) -> CELL_REQUEST is
             let request = session.prepare(source)
 
-            session.accept(request, CELL_REPLY(LIST[string](), LOADED_CELL(names, LIST[string](), null)));
+            session.accept(request, CELL_REPLY(DIAGNOSTIC_FIXTURE.none(), LOADED_CELL(names, LIST[string](), null)));
 
             return request
         si
@@ -25,7 +25,7 @@ namespace Ghul.Cli.Tests is
         _accept_functions(session: SESSION, source: string, names: Collections.List[string], functions: Collections.List[string]) -> CELL_REQUEST is
             let request = session.prepare(source)
 
-            session.accept(request, CELL_REPLY(LIST[string](), LOADED_CELL(names, functions, null)));
+            session.accept(request, CELL_REPLY(DIAGNOSTIC_FIXTURE.none(), LOADED_CELL(names, functions, null)));
 
             return request
         si
@@ -39,7 +39,7 @@ namespace Ghul.Cli.Tests is
         _reject(session: SESSION, source: string) is
             let request = session.prepare(source)
 
-            session.accept(request, CELL_REPLY(LIST[string](["cell1.ghul: 1,1..1,2: error: no"]), null));
+            session.accept(request, CELL_REPLY(DIAGNOSTIC_FIXTURE.of([DIAGNOSTIC_FIXTURE.error("cell1.ghul", 1, 1, 1, 2, "no")]), null));
         si
 
         _nothing() -> Collections.List[string] => LIST[string]()
@@ -250,7 +250,7 @@ namespace Ghul.Cli.Tests is
             let outcome =
                 session.accept(
                     request,
-                    CELL_REPLY(LIST[string](["cell3.ghul: 3,12..3,13: error: symbol not found: y"]), null))
+                    CELL_REPLY(DIAGNOSTIC_FIXTURE.of([DIAGNOSTIC_FIXTURE.error("cell3.ghul", 3, 12, 3, 13, "symbol not found: y")]), null))
 
             assert outcome.diagnostics[0] =~ "cell-3: 1,12..1,13: error: symbol not found: y";
         si
@@ -278,7 +278,7 @@ namespace Ghul.Cli.Tests is
             let dropped = session.drop_failed_imports(
                 request,
                 LIST[Ghul.Repl.CELL_DIAGNOSTIC]([
-                    Ghul.Repl.CELL_DIAGNOSTIC.parse("cell2.ghul: 2,10..2,12: error: used identifier cell1.y is not defined")
+                    DIAGNOSTIC_FIXTURE.error("cell2.ghul", 2, 10, 2, 12, "used identifier cell1.y is not defined")
                 ]))
 
             assert dropped.count == 1;
@@ -297,7 +297,7 @@ namespace Ghul.Cli.Tests is
             let dropped = session.drop_failed_imports(
                 request,
                 LIST[Ghul.Repl.CELL_DIAGNOSTIC]([
-                    Ghul.Repl.CELL_DIAGNOSTIC.parse("cell2.ghul: 2,1..2,8: error: no operator")
+                    DIAGNOSTIC_FIXTURE.error("cell2.ghul", 2, 1, 2, 8, "no operator")
                 ]))
 
             assert dropped.count == 0;
@@ -366,7 +366,7 @@ namespace Ghul.Cli.Tests is
             _accept(session, "class Q(v: int)\n", LIST[string](["Q"]));
 
             let request = session.prepare("partial Q is\n    f() -> int => v\nsi\n")
-            let outcome = session.accept(request, CELL_REPLY(LIST[string](["cell2.ghul: 2,1..2,8: error: _secret is not assignable to string"]), null))
+            let outcome = session.accept(request, CELL_REPLY(DIAGNOSTIC_FIXTURE.of([DIAGNOSTIC_FIXTURE.error("cell2.ghul", 2, 1, 2, 8, "_secret is not assignable to string")]), null))
 
             assert outcome.diagnostics.count == 1;
             assert outcome.diagnostics[0] =~ "cell-2: 1,1..1,1: error: in the earlier definition of Q: _secret is not assignable to string";

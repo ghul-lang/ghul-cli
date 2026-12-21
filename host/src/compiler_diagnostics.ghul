@@ -1,0 +1,130 @@
+namespace Ghul.Repl.Host is
+    use System.Text.Json.JsonDocument
+    use System.Text.Json.JsonElement
+    use System.Text.Json.JsonValueKind
+
+    use Ghul.Repl.CELL_DIAGNOSTIC
+    use Ghul.Repl.CELL_LOCATION
+    use Ghul.Repl.CELL_RELATED
+
+    /// What a compile run with `--json-diagnostics` writes on standard
+    /// error: each diagnostic as one JSON object on a line of its own.
+    class COMPILER_DIAGNOSTICS is
+        /// The flag that asks the compiler for its diagnostics as JSON.
+        FLAG: string static => "--json-diagnostics"
+
+        /// The first compiler that takes `FLAG`.
+        FIRST_VERSION: string static => "97.2.0"
+
+        init() is si
+
+        /// The diagnostic one line of the compiler's output holds, or null
+        /// for a line that isn't one.
+        ///
+        /// - line: a line of the compiler's standard error, trimmed
+        read(line: string) -> CELL_DIAGNOSTIC? static is
+            if !line.starts_with("{{") then
+                return null
+            fi
+
+            try
+                let root = JsonDocument.parse(line, _).root_element
+
+                if root.value_kind != JsonValueKind.OBJECT then
+                    return null
+                fi
+
+                let related = Collections.LIST[CELL_RELATED]()
+                let location = _location(root)
+                let entries: JsonElement mut
+
+                if root.try_get_property("related", entries ref) /\ entries.value_kind == JsonValueKind.ARRAY then
+                    for entry in entries.enumerate_array() do
+                        let at = _location(entry)
+
+                        // Advice sits on the diagnostic's own position, which
+                        // isn't somewhere else to point at.
+                        related.add(CELL_RELATED(_string(entry, "message") ?? "", if _same_place(at, location) then null else at fi))
+                    od
+                fi
+
+                return CELL_DIAGNOSTIC(
+                    location,
+                    _severity(_string(root, "severity")),
+                    _string(root, "code"),
+                    _string(root, "message") ?? "",
+                    related)
+            catch e: Ghul.Exception
+                return null
+            yrt
+        si
+
+        /// The diagnostics of a compile's output, in order. A line that
+        /// isn't a diagnostic and isn't one of the compiler's markers is
+        /// kept as a message with no location.
+        ///
+        /// - output: what the compiler wrote
+        read_all(output: string) -> Collections.LIST[CELL_DIAGNOSTIC] static is
+            let result = Collections.LIST[CELL_DIAGNOSTIC]()
+
+            for line in output.split(['\n']) do
+                let trimmed = line.trim()
+
+                if trimmed.length > 0 /\ !trimmed.starts_with("***") /\ !trimmed.starts_with("!!!") then
+                    result.add(read(trimmed) ?? CELL_DIAGNOSTIC.note(trimmed))
+                fi
+            od
+
+            return result
+        si
+
+        // The severities as the rest of the session names them.
+        _severity(name: string?) -> string static =>
+            if name =~ "warning" then
+                "warn"
+            elif name? then
+                name
+            else
+                "error"
+            fi
+
+        _location(element: JsonElement) -> CELL_LOCATION? static is
+            let path = _string(element, "path")
+
+            if !path? then
+                return null
+            fi
+
+            return CELL_LOCATION(
+                path,
+                _int(element, "start_line"),
+                _int(element, "start_column"),
+                _int(element, "end_line"),
+                _int(element, "end_column"))
+        si
+
+        _int(element: JsonElement, name: string) -> int static is
+            let value: JsonElement mut
+
+            if element.try_get_property(name, value ref) /\ value.value_kind == JsonValueKind.NUMBER then
+                return value.get_int32()
+            fi
+
+            return 0
+        si
+
+        _string(element: JsonElement, name: string) -> string? static is
+            let value: JsonElement mut
+
+            if element.try_get_property(name, value ref) /\ value.value_kind == JsonValueKind.STRING then
+                return value.get_string()
+            fi
+
+            return null
+        si
+
+        _same_place(a: CELL_LOCATION?, b: CELL_LOCATION?) -> bool static =>
+            a? /\ b? /\ a.path =~ b.path /\ a.start_line == b.start_line /\ a.start_column == b.start_column /\
+                a.end_line == b.end_line /\ a.end_column == b.end_column
+    si
+si

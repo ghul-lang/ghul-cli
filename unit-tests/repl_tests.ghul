@@ -19,7 +19,7 @@ namespace Ghul.Cli.Tests is
     class REPL_SESSION_TESTS is
         init() is si
 
-        _no_diagnostics() -> Collections.List[string] => LIST[string]()
+        _no_diagnostics() -> Collections.List[Ghul.Repl.CELL_DIAGNOSTIC] => DIAGNOSTIC_FIXTURE.none()
 
         // A cell that compiled, exporting the given names.
         _compiled(names: Collections.List[string]) -> CELL_REPLY =>
@@ -58,7 +58,7 @@ namespace Ghul.Cli.Tests is
 
             assert session.next_index == 1;
 
-            session.accept(failed, CELL_REPLY(LIST[string](["cell1.ghul: 1,5..1,6: error: expected identifier"]), null));
+            session.accept(failed, CELL_REPLY(DIAGNOSTIC_FIXTURE.of([DIAGNOSTIC_FIXTURE.error("cell1.ghul", 1, 5, 1, 6, "expected identifier")]), null));
 
             assert session.next_index == 2;
             assert session.prepare("let y = 2\n").name =~ "cell2";
@@ -165,7 +165,7 @@ namespace Ghul.Cli.Tests is
             let outcome =
                 session.accept(
                     request,
-                    CELL_REPLY(LIST[string](["cell1.ghul: 1,1..1,2: error: no"]), null))
+                    CELL_REPLY(DIAGNOSTIC_FIXTURE.of([DIAGNOSTIC_FIXTURE.error("cell1.ghul", 1, 1, 1, 2, "no")]), null))
 
             assert !outcome.is_accepted;
             assert !outcome.cell?;
@@ -204,7 +204,7 @@ namespace Ghul.Cli.Tests is
             let outcome =
                 session.accept(
                     request,
-                    CELL_REPLY(LIST[string](["cell2.ghul: 3,12..3,13: error: symbol not found: y"]), null))
+                    CELL_REPLY(DIAGNOSTIC_FIXTURE.of([DIAGNOSTIC_FIXTURE.error("cell2.ghul", 3, 12, 3, 13, "symbol not found: y")]), null))
 
             assert outcome.diagnostics[0] =~ "cell-2: 1,12..1,13: error: symbol not found: y";
         si
@@ -213,38 +213,6 @@ namespace Ghul.Cli.Tests is
     @TestClass()
     class REPL_DIAGNOSTIC_TESTS is
         init() is si
-
-        // The user's line 1 is the file's line 3 when two lines of
-        // prelude went in front of it.
-        @Test()
-        strip_prelude__moves_a_diagnostic_back_past_the_prelude() is
-            let mapped = DIAGNOSTIC_LINES.strip_prelude("cell2.ghul: 4,5..4,9: error: symbol not found: y", 2);
-
-            assert mapped =~ "cell2.ghul: 2,5..2,9: error: symbol not found: y";
-        si
-
-        // A diagnostic about the generated lines themselves is left
-        // alone: the user did not write them and cannot fix them.
-        @Test()
-        strip_prelude__leaves_a_diagnostic_in_the_prelude_alone() is
-            let line = "cell2.ghul: 1,5..1,9: error: symbol not found: y"
-
-            assert DIAGNOSTIC_LINES.strip_prelude(line, 2) =~ line;
-        si
-
-        @Test()
-        strip_prelude__leaves_a_line_alone_when_there_is_no_prelude() is
-            let line = "cell1.ghul: 3,5..3,9: error: symbol not found: y"
-
-            assert DIAGNOSTIC_LINES.strip_prelude(line, 0) =~ line;
-        si
-
-        @Test()
-        strip_prelude__leaves_a_line_it_cannot_read_alone() is
-            let line = "ghul: failed to start the compiler"
-
-            assert DIAGNOSTIC_LINES.strip_prelude(line, 2) =~ line;
-        si
 
         @Test()
         without_cell_names__takes_the_cell_off_a_name() is
@@ -260,7 +228,7 @@ namespace Ghul.Cli.Tests is
             cells["cell3"] = Ghul.Repl.CELL_SPAN(3, 2)
 
             let shown = DIAGNOSTIC_LINES.for_display(
-                Ghul.Repl.CELL_DIAGNOSTIC.parse("cell3.ghul: 2,10..2,12: error: syntax error"),
+                DIAGNOSTIC_FIXTURE.error("cell3.ghul", 2, 10, 2, 12, "syntax error"),
                 cells)
 
             assert !shown.location?;
@@ -276,7 +244,7 @@ namespace Ghul.Cli.Tests is
             cells["cell3"] = Ghul.Repl.CELL_SPAN(3, 4, 2, "the earlier definition of P", 2)
 
             let shown = DIAGNOSTIC_LINES.for_display(
-                Ghul.Repl.CELL_DIAGNOSTIC.parse("cell3.ghul: 3,10..3,12: error: symbol not found: q"),
+                DIAGNOSTIC_FIXTURE.error("cell3.ghul", 3, 10, 3, 12, "symbol not found: q"),
                 cells)
 
             assert shown.render() =~ "cell-3: 2,1..2,1: error: in the earlier definition of P: symbol not found: q";

@@ -72,7 +72,7 @@ namespace Ghul.Cli.Tests is
         _accept(session: SESSION, source: string, label: int, names: Collections.List[string]) -> int is
             let request = session.prepare(source, label)
 
-            session.accept(request, CELL_REPLY(LIST[string](), LOADED_CELL(names, LIST[string](), null)))
+            session.accept(request, CELL_REPLY(DIAGNOSTIC_FIXTURE.none(), LOADED_CELL(names, LIST[string](), null)))
 
             return request.index
         si
@@ -92,7 +92,7 @@ namespace Ghul.Cli.Tests is
             assert session.label_of(3) == 1;
 
             let line = request.prelude_line_count + 1
-            let shown = session.accept(request, CELL_REPLY(LIST[string](["/tmp/ghulrepl_x/cell3.ghul: {line},9..{line},16: error: symbol not found: no_such"]), null)).diagnostics[0]
+            let shown = session.accept(request, CELL_REPLY(DIAGNOSTIC_FIXTURE.of([DIAGNOSTIC_FIXTURE.error("/tmp/ghulrepl_x/cell3.ghul", line, 9, line, 16, "symbol not found: no_such")]), null)).diagnostics[0]
 
             assert shown =~ "cell-1: 1,9..1,16: error: symbol not found: no_such";
         si
@@ -106,7 +106,7 @@ namespace Ghul.Cli.Tests is
 
             let refused = session.prepare("nope\n", 1)
 
-            session.accept(refused, CELL_REPLY(LIST[string](), null))
+            session.accept(refused, CELL_REPLY(DIAGNOSTIC_FIXTURE.none(), null))
 
             assert session.unit_of(1)! == 2;
             assert !session.unit_of(2)?;

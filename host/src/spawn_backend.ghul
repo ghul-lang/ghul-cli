@@ -100,6 +100,7 @@ namespace Ghul.Repl.Host is
             // What the cell's namespace is called, which decides what
             // the generated imports of every later cell name. Without
             // it the compiler would derive one from the file's path.
+            start_info.argument_list.add(COMPILER_DIAGNOSTICS.FLAG)
             start_info.argument_list.add("--submission")
             start_info.argument_list.add(request.name)
 
@@ -122,8 +123,6 @@ namespace Ghul.Repl.Host is
             // the cell rather than where the session happens to keep it.
             start_info.argument_list.add("{request.name}.ghul")
 
-            let diagnostics = LIST[CELL_DIAGNOSTIC]()
-
             if let process = Ghul.Project.PROCESS_START.start(start_info) then
                 // Both streams are read at once, as everything else here
                 // that redirects a child's output does: reading one to
@@ -138,13 +137,7 @@ namespace Ghul.Repl.Host is
                 let out = out_task.result
                 let err = err_task.result
 
-                for line in "{err}{out}".split(['\n']) do
-                    let trimmed = line.trim()
-
-                    if trimmed.length > 0 /\ !trimmed.starts_with("***") /\ !trimmed.starts_with("!!!") then
-                        diagnostics.add(CELL_DIAGNOSTIC.parse(trimmed))
-                    fi
-                od
+                let diagnostics = COMPILER_DIAGNOSTICS.read_all("{err}{out}")
 
                 if process.exit_code == 0 /\ File.exists(output_path) then
                     return COMPILE_RESULT(output_path, diagnostics)
@@ -153,9 +146,7 @@ namespace Ghul.Repl.Host is
                 return COMPILE_RESULT(null, diagnostics)
             fi
 
-            diagnostics.add(CELL_DIAGNOSTIC.parse("ghul: cannot start compiler"))
-
-            return COMPILE_RESULT(null, diagnostics)
+            return COMPILE_RESULT(null, LIST[CELL_DIAGNOSTIC]([CELL_DIAGNOSTIC.note("ghul: cannot start compiler")]))
         si
     si
 

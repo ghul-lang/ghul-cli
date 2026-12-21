@@ -189,7 +189,7 @@ namespace Ghul.Repl.Host is
         si
 
         // The text's diagnostics, as the user is shown them.
-        diagnostics(text: string) -> Collections.List[string]? is
+        diagnostics(text: string) -> Collections.List[CELL_DIAGNOSTIC]? is
             let request = _session.prepare(text)
             let frame = _edit(request)
 
@@ -197,11 +197,11 @@ namespace Ghul.Repl.Host is
                 return null
             fi
 
-            let result = LIST[string]()
+            let result = LIST[CELL_DIAGNOSTIC]()
 
             for diagnostic in ANALYSER_FRAMES.diagnostics(frame, INPUT_PATH) do
                 if let shown = _session.for_request(request, INPUT_PATH, diagnostic) then
-                    result.add(shown.render())
+                    result.add(shown)
                 fi
             od
 

@@ -1,6 +1,5 @@
 namespace Ghul.Repl is
     use Collections.LIST
-    use Text.Regex
 
     // A range in a file, as the compiler reports one: lines and columns
     // from 1, the end column one past the last character.
@@ -19,9 +18,8 @@ namespace Ghul.Repl is
     // message is worth showing.
     class CELL_RELATED(message: string, location: CELL_LOCATION?);
 
-    // One compiler diagnostic, taken apart. Where the compiler's line
-    // could not be read as one, the location is absent and the message
-    // is the whole line.
+    // One compiler diagnostic, or a message of the tool's own, which
+    // has no location.
     class CELL_DIAGNOSTIC(
         location: CELL_LOCATION?,
         severity: string,
@@ -53,62 +51,12 @@ namespace Ghul.Repl is
             return result.to_string()
         si
 
-        // One line of a batch compile's output. A trailing bracketed
-        // `message: path: L,C..L,C` is a related location; anything
-        // else in brackets is left in the message.
-        parse(line: string) -> CELL_DIAGNOSTIC static is
-            let head = Regex.match(
-                line,
-                "^(?<path>.*?): (?<sl>[0-9]+),(?<sc>[0-9]+)\\.\\.(?<el>[0-9]+),(?<ec>[0-9]+): (?<severity>[a-z]+): (?<rest>.*)$")
-
-            if !head.success then
-                return CELL_DIAGNOSTIC(null, "", null, line, LIST[CELL_RELATED]())
-            fi
-
-            let location =
-                CELL_LOCATION(
-                    head.groups["path"].value,
-                    int.parse(head.groups["sl"].value),
-                    int.parse(head.groups["sc"].value),
-                    int.parse(head.groups["el"].value),
-                    int.parse(head.groups["ec"].value))
-
-            let rest mut = head.groups["rest"].value
-            let related = LIST[CELL_RELATED]()
-
-            do
-                let tail = Regex.match(
-                    rest,
-                    " \\[(?<message>[^\\[\\]]*): (?<path>[^\\[\\]]+?): (?<sl>[0-9]+),(?<sc>[0-9]+)\\.\\.(?<el>[0-9]+),(?<ec>[0-9]+)\\]$")
-
-                if !tail.success then
-                    break
-                fi
-
-                related.insert(
-                    0,
-                    CELL_RELATED(
-                        tail.groups["message"].value,
-                        CELL_LOCATION(
-                            tail.groups["path"].value,
-                            int.parse(tail.groups["sl"].value),
-                            int.parse(tail.groups["sc"].value),
-                            int.parse(tail.groups["el"].value),
-                            int.parse(tail.groups["ec"].value))))
-
-                rest = rest.substring(0, tail.index)
-            od
-
-            let code: string? mut = null
-            let slug = Regex.match(rest, "^\\[(?<code>[a-z0-9-]+)\\] ")
-
-            if slug.success then
-                code = slug.groups["code"].value
-                rest = rest.substring(slug.length)
-            fi
-
-            return CELL_DIAGNOSTIC(location, head.groups["severity"].value, code, rest, related)
-        si
+        /// A message of the tool's own, with no place in a cell's text: a
+        /// compiler that could not be started, or one that wrote something
+        /// other than a diagnostic.
+        ///
+        /// - message: the whole message
+        note(message: string) -> CELL_DIAGNOSTIC static => CELL_DIAGNOSTIC(null, "", null, message, LIST[CELL_RELATED]())
     si
 
     // What a cell is called wherever the user is shown it. Its
