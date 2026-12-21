@@ -6,7 +6,9 @@ namespace Ghul.Repl is
     // are earlier definitions the cell declares again; what goes wrong
     // there is shown against `anchor_line` of the user's text, saying
     // which definition it was in.
-    class CELL_SPAN(index: int, prelude_lines: int) is
+    // Where a cell's lines come from: `label` is the number the user knows
+    // the cell by, which a cell run again keeps.
+    class CELL_SPAN(label: int, prelude_lines: int) is
         carried_lines: int
         carried_note: string
         anchor_line: int
@@ -162,7 +164,7 @@ namespace Ghul.Repl is
             let span = cells[name]
 
             if span.is_carried_line(location.start_line) then
-                return CELL_LOCATION(cell_label_for(span.index), span.anchor_line, 1, span.anchor_line, 1)
+                return CELL_LOCATION(cell_label_for(span.label), span.anchor_line, 1, span.anchor_line, 1)
             fi
 
             if location.start_line <= span.prelude_lines then
@@ -170,7 +172,7 @@ namespace Ghul.Repl is
             fi
 
             return CELL_LOCATION(
-                cell_label_for(span.index),
+                cell_label_for(span.label),
                 location.start_line - span.prelude_lines,
                 location.start_column,
                 location.end_line - span.prelude_lines,

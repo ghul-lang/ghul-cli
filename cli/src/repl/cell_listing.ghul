@@ -3,7 +3,7 @@ namespace Ghul.Cli.Repl is
     use Ghul.Repl.Host.CELL_RECORD
     use Ghul.Repl.Host.CellStatus
 
-    // What `:cells` shows: the cells submitted so far, or one of them.
+    // What `:cells` shows: the cells as they now stand, or one of them.
     class CELL_LISTING is
         init() is si
 
@@ -31,9 +31,9 @@ namespace Ghul.Cli.Repl is
                 let cell = cells[i]
                 let source_lines = _lines_of(cell.source)
                 let more = if source_lines.count > 1 then "  ({source_lines.count} lines)" else "" fi
-                let rerun = if let of = cell.rerun_of then "  (rerun of {of})" else "" fi
+                let edited = if cell.is_edited then "  (edited)" else "" fi
 
-                lines.add("{"{cell.number}".pad_left(width)}  {status_name(cell.status).pad_right(11)} {source_lines[0].trim_end()}{more}{rerun}")
+                lines.add("{"{cell.number}".pad_left(width)}  {status_name(cell.status).pad_right(11)} {source_lines[0].trim_end()}{more}{edited}")
             od
 
             return lines
@@ -53,7 +53,7 @@ namespace Ghul.Cli.Repl is
 
             for cell in cells do
                 if cell.number == wanted then
-                    lines.add("cell {cell.number}: {status_name(cell.status)}")
+                    lines.add("cell {cell.number}: {status_name(cell.status)}{if cell.is_edited then ", edited" else "" fi}")
                     lines.add_range(_lines_of(cell.source))
 
                     return lines
@@ -84,10 +84,9 @@ namespace Ghul.Cli.Repl is
         si
     si
 
-    // Which cells `:rerun N..` submits again, oldest first: cell N itself,
-    // however it ended, then every later cell that ran to the end. A cell
-    // that was itself a rerun is left out, since the cell it repeated is
-    // already in the list or before it.
+    // Which cells `:run N..` and `:replay N` run again, in order: cell N
+    // itself, however it ended, then every later cell whose latest run
+    // went to the end.
     class REPLAY is
         init() is si
 
@@ -97,7 +96,7 @@ namespace Ghul.Cli.Repl is
             for cell in cells do
                 if cell.number == first then
                     result.add(cell)
-                elif cell.number > first /\ cell.status == CellStatus.OK /\ !cell.rerun_of? then
+                elif cell.number > first /\ cell.status == CellStatus.OK then
                     result.add(cell)
                 fi
             od
@@ -108,5 +107,10 @@ namespace Ghul.Cli.Repl is
 
             return result
         si
+
+        // The cells numbered `first` to `last` whose latest run went to the
+        // end, in order.
+        between(cells: Collections.List[CELL_RECORD], first: int, last: int) -> LIST[CELL_RECORD] static =>
+            cells |> Ghul.Pipes.filter(c => c.number >= first /\ c.number <= last /\ c.status == CellStatus.OK) |> LIST()
     si
 si

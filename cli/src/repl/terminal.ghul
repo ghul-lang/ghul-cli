@@ -219,16 +219,16 @@ namespace Ghul.Cli.Repl is
                     when ":help" then
                         _write_help()
                     else
-                        if command.starts_with(":rerun ") then
-                            _rerun(session, command.substring(":rerun ".length).trim())
+                        if command.starts_with(":run ") then
+                            _run(session, command.substring(":run ".length).trim())
                         elif command.starts_with(":replay ") then
                             _replay(session, command.substring(":replay ".length).trim())
                         elif command.starts_with(":edit ") then
                             _edit(session, command.substring(":edit ".length).trim())
                         elif command =~ ":cells" then
-                            _write_lines(CELL_LISTING.summary(session.submissions, 20))
+                            _write_lines(CELL_LISTING.summary(session.cells, 20))
                         elif command.starts_with(":cells ") then
-                            _write_lines(CELL_LISTING.cell(session.submissions, command.substring(":cells ".length).trim()))
+                            _write_lines(CELL_LISTING.cell(session.cells, command.substring(":cells ".length).trim()))
                         elif command.starts_with(":complete ") then
                             _complete(session, command.substring(":complete ".length))
                         elif command.starts_with(":hover ") then
@@ -261,12 +261,17 @@ namespace Ghul.Cli.Repl is
                     continue
                 fi
 
-                let number = session.next_cell_number
-
                 let want_value = read.step == CellStep.SUBMIT
 
+                let editing = _editing
+                _editing = null
+
+                let number = editing ?? session.next_cell_number
+
                 let result =
-                    if want_value then
+                    if let target = editing, edited = session.edit(target, read.source, if want_value then _presenter(session) else null fi) then
+                        edited
+                    elif want_value then
                         session.submit(read.source, _presenter(session))
                     else
                         session.submit(read.source)
@@ -289,7 +294,9 @@ namespace Ghul.Cli.Repl is
         // with that status.
         _exit_status: int?
 
-        // An earlier cell's text, to be the cell edited at the next prompt.
+        // The cell the next one read replaces, after `:edit N`, and in a
+        // terminal its text, to be edited at the next prompt.
+        _editing: int?
         _pending_edit: string?
 
         _edit(session: CellSession, argument: string) is
@@ -301,40 +308,41 @@ namespace Ghul.Cli.Repl is
                 return
             fi
 
-            for cell in session.submissions do
-                if cell.number == number then
-                    if _editor? then
-                        _pending_edit = cell.source
-                    else
-                        Std.write_line(":edit: not a terminal")
-                    fi
+            if let cell = _cell_numbered(session, number) then
+                _editing = number
 
-                    return
+                if _editor? then
+                    _pending_edit = cell.source
                 fi
-            od
+
+                return
+            fi
 
             Std.write_line("no cell {number}")
         si
 
-        // `:rerun N` submits cell N again; `:rerun N..` submits N and every
-        // later cell that ran to the end, in order, stopping at the first
-        // that does not.
-        _rerun(session: CellSession, argument: string) is
+        _cell_numbered(session: CellSession, number: int) -> Ghul.Repl.Host.CELL_RECORD? =>
+            session.cells |> Ghul.Pipes.find(c => c.number == number)
+
+        // `:run N` runs cell N again on the session as it stands; `:run N..`
+        // runs N and every later cell that ran to the end, in order,
+        // stopping at the first that does not.
+        _run(session: CellSession, argument: string) is
             let is_from = argument.ends_with("..")
             let digits = if is_from then argument.substring(0, argument.length - 2).trim() else argument fi
             let number mut = 0
 
             if !int.try_parse(digits, number ref) then
-                Std.write_line("usage: :rerun N[..]")
+                Std.write_line("usage: :run N[..]")
 
                 return
             fi
 
             let cells =
                 if is_from then
-                    REPLAY.from(session.submissions, number)
+                    REPLAY.from(session.cells, number)
                 else
-                    session.submissions |> Ghul.Pipes.filter(c => c.number == number) |> LIST()
+                    session.cells |> Ghul.Pipes.filter(c => c.number == number) |> LIST()
                 fi
 
             if cells.count == 0 then
@@ -343,12 +351,14 @@ namespace Ghul.Cli.Repl is
                 return
             fi
 
-            _resubmit(session, cells, is_from, "rerun", null)
+            _rerun(session, cells, is_from, "run")
         si
 
         // `:replay N` brings the session back to how it was before cell N
-        // ran, where the host kept that state, then submits N and every later
-        // cell that ran to the end, as `:rerun N..` does.
+        // ran, as the cells before it now stand, then runs N and every later
+        // cell that ran to the end. Where that state wasn't kept, it goes
+        // back to the latest one kept before it and runs the cells between
+        // as well, saying which first, since what they do happens again.
         _replay(session: CellSession, argument: string) is
             let number mut = 0
 
@@ -358,20 +368,13 @@ namespace Ghul.Cli.Repl is
                 return
             fi
 
-            _replay_from(session, number, null)
-        si
-
-        // Brings the session back to before cell `number` and submits it and
-        // the later cells that ran to the end, with `edited` in place of cell
-        // `number`'s own text where it is given.
-        _replay_from(session: CellSession, number: int, edited: string?) is
             if !session.can_restore then
-                Std.write_line(":replay needs the native REPL; :rerun {number}.. submits the cells again on top of this session")
+                Std.write_line(":replay needs the native REPL; :run {number}.. runs the cells again on top of this session")
 
                 return
             fi
 
-            let cells = REPLAY.from(session.submissions, number)
+            let cells = REPLAY.from(session.cells, number)
 
             if cells.count == 0 then
                 Std.write_line("no cell {number}")
@@ -379,56 +382,67 @@ namespace Ghul.Cli.Repl is
                 return
             fi
 
-            if session.restore_before(number)? then
-                Std.write_line("ghul: the session is back to how it was before cell {number}")
-            else
+            let restored = session.restore_before(number)
+
+            if !restored? then
                 Std.write_line("ghul: the state from before cell {number} wasn't kept, so the cells run on top of this session")
+
+                _rerun(session, cells, true, "replay")
+
+                return
             fi
 
-            _resubmit(session, cells, true, "replay", edited)
+            let between = REPLAY.between(session.cells, restored! + 1, number - 1)
+
+            if restored! == number - 1 then
+                Std.write_line("ghul: the session is back to how it was before cell {number}")
+            elif between.count == 0 then
+                Std.write_line("ghul: the session is back to how it was {_after(restored!)}")
+            else
+                let names = between |> Ghul.Pipes.map(c => "{c.number}") |> Ghul.Pipes.join(", ")
+                let which = if between.count == 1 then "cell {names} runs" else "cells {names} run" fi
+
+                Std.write_line("ghul: the state from before cell {number} wasn't kept; the session is back to how it was {_after(restored!)}, and {which} again first")
+            fi
+
+            between.add_range(cells)
+
+            _rerun(session, between, true, "replay")
         si
 
-        // Submits earlier cells again, in order, each under a new number,
-        // with `first` in place of the first cell's text where it is given.
-        // With `is_stopping`, the first that doesn't run to the end stops it.
-        _resubmit(session: CellSession, cells: Collections.List[Ghul.Repl.Host.CELL_RECORD], is_stopping: bool, verb: string, first: string?) is
-            let replacement mut = first
+        _after(prefix: int) -> string => if prefix == 0 then "when it started" else "after cell {prefix}" fi
 
+        // Runs earlier cells again, in order, each as itself, shown under its
+        // own number. With `is_stopping`, the first that doesn't run to the
+        // end stops it.
+        _rerun(session: CellSession, cells: Collections.List[Ghul.Repl.Host.CELL_RECORD], is_stopping: bool, verb: string) is
             for cell in cells do
-                let new_number = session.next_cell_number
-                let source = replacement ?? cell.source
+                let source = cell.source
 
-                _show_replayed(new_number, source)
+                _show_replayed(cell.number, source)
 
-                let result =
-                    if let text = replacement then
-                        session.submit(text, _presenter(session))
-                    else
-                        session.rerun(cell.number, _presenter(session))
-                    fi
-
-                replacement = null
+                let result = session.run(cell.number, _presenter(session))
 
                 if !result? then
                     return
                 fi
 
-                _report(session, result, true, new_number, source)
+                _report(session, result, true, cell.number, source)
 
                 if _exit_status? then
                     return
                 fi
 
                 if is_stopping /\ (!result.is_accepted \/ result.was_interrupted \/ result.run_error?) then
-                    Std.write_line("ghul: {verb} stopped at cell {new_number} (cell {cell.number})")
+                    Std.write_line("ghul: {verb} stopped at cell {cell.number}")
 
                     return
                 fi
             od
         si
 
-        // A rerun cell's text, written as though it had been typed at its
-        // own prompt.
+        // The text of a cell run again, written as though it had been typed
+        // at its own prompt.
         _show_replayed(number: int, source: string) is
             let prompt = "{number}> "
             let continuation = "{string(' ', prompt.length - 2)}| "
@@ -451,7 +465,7 @@ namespace Ghul.Cli.Repl is
                 let text = _pending_edit
                 _pending_edit = null
 
-                return editor.read_cell(_current?.next_cell_number ?? 1, text)
+                return editor.read_cell(_editing ?? _current?.next_cell_number ?? 1, text)
             fi
 
             do
@@ -691,7 +705,7 @@ namespace Ghul.Cli.Repl is
             fi
         si
 
-        // The cells that ran to the end, written to a file `:load` reads.
+        // Every cell as it now stands, written to a file `:load` reads.
         _save(session: CellSession, path: string) is
             if path.length == 0 then
                 Std.write_line("usage: :save FILE")
@@ -699,7 +713,7 @@ namespace Ghul.Cli.Repl is
                 return
             fi
 
-            let text = SCRIPT_FILE.text(session.submissions)
+            let text = SCRIPT_FILE.text(session.cells)
 
             try
                 IO.File.write_all_text(path, text)
@@ -768,17 +782,17 @@ namespace Ghul.Cli.Repl is
             Std.write_line(":reset           new session")
             Std.write_line(":cells           list cells")
             Std.write_line(":cells N         show cell N")
-            Std.write_line(":rerun N         resubmit cell N")
-            Std.write_line(":rerun N..       resubmit cell N and later completed cells; stop on failure")
-            Std.write_line(":replay N        go back to before cell N, then resubmit it and later completed cells (native)")
-            Std.write_line(":edit N          edit cell N as the next cell")
+            Std.write_line(":run N           run cell N again, as it now stands")
+            Std.write_line(":run N..         run cell N and the later cells that completed; stop on failure")
+            Std.write_line(":replay N        go back to before cell N, then run it and the later cells that completed (native)")
+            Std.write_line(":edit N          replace cell N's text, then run it")
             Std.write_line(":complete TEXT   completions after TEXT")
             Std.write_line(":hover TEXT      hover at end of TEXT")
             Std.write_line(":type EXPR       type of EXPR, not run")
             Std.write_line(":types on|off    show value types (default on)")
             Std.write_line(":ref FILE        reference an assembly")
             Std.write_line(":nuget PKG [V]   reference a NuGet package")
-            Std.write_line(":save FILE       write completed cells to FILE")
+            Std.write_line(":save FILE       write every cell to FILE")
             Std.write_line(":load FILE       submit cells from FILE")
             Std.write_line(":quit            exit")
             Std.write_line("")

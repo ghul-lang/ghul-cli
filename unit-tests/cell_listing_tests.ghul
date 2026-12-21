@@ -15,10 +15,10 @@ namespace Ghul.Cli.Tests is
 
         _cells() -> LIST[CELL_RECORD] =>
             LIST[CELL_RECORD]([
-                CELL_RECORD(1, "let x = 1\n", CellStatus.OK, null),
-                CELL_RECORD(2, "let y = \n", CellStatus.FAILED, null),
-                CELL_RECORD(3, "for i in 0..3 do\n    write_line(i)\nod\n", CellStatus.OK, null),
-                CELL_RECORD(4, "while true do od\n", CellStatus.INTERRUPTED, null)
+                CELL_RECORD(1, "let x = 1\n", CellStatus.OK, false),
+                CELL_RECORD(2, "let y = \n", CellStatus.FAILED, false),
+                CELL_RECORD(3, "for i in 0..3 do\n    write_line(i)\nod\n", CellStatus.OK, false),
+                CELL_RECORD(4, "while true do od\n", CellStatus.INTERRUPTED, false)
             ])
 
         @Test()
@@ -62,27 +62,36 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        summary__says_which_cell_a_rerun_repeated() is
+        summary_and_cell__say_when_a_cell_has_been_edited() is
             let cells = _cells()
 
-            cells.add(CELL_RECORD(5, "let x = 1\n", CellStatus.OK, 1))
+            cells.add(CELL_RECORD(5, "let x = 2\n", CellStatus.OK, true))
 
-            assert CELL_LISTING.summary(cells, 20)[4] =~ "5  ok          let x = 1  (rerun of 1)";
+            assert CELL_LISTING.summary(cells, 20)[4] =~ "5  ok          let x = 2  (edited)";
+            assert CELL_LISTING.cell(cells, "5")[0] =~ "cell 5: ok, edited";
         si
 
         // N itself however it ended, then the later cells that ran to the
-        // end, leaving out failures, interruptions and earlier reruns.
+        // end, leaving out failures and interruptions.
         @Test()
         replay__takes_the_cell_and_every_later_one_that_ran_to_the_end() is
             let cells = _cells()
 
-            cells.add(CELL_RECORD(5, "let x = 1\n", CellStatus.OK, 1))
-            cells.add(CELL_RECORD(6, "x + 1\n", CellStatus.OK, null))
+            cells.add(CELL_RECORD(5, "x + 1\n", CellStatus.OK, true))
 
             let numbers = REPLAY.from(cells, 2) |> Ghul.Pipes.map(c => c.number) |> LIST()
 
             assert numbers.count == 3;
-            assert numbers[0] == 2 /\ numbers[1] == 3 /\ numbers[2] == 6;
+            assert numbers[0] == 2 /\ numbers[1] == 3 /\ numbers[2] == 5;
+        si
+
+        @Test()
+        between__takes_the_cells_in_the_range_that_ran_to_the_end() is
+            let numbers = REPLAY.between(_cells(), 1, 4) |> Ghul.Pipes.map(c => c.number) |> LIST()
+
+            assert numbers.count == 2;
+            assert numbers[0] == 1 /\ numbers[1] == 3;
+            assert REPLAY.between(_cells(), 2, 1).count == 0;
         si
 
         @Test()

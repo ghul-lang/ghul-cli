@@ -36,7 +36,7 @@ namespace Ghul.Repl.Host is
 
         _session: SESSION
         _directory: string
-        _submissions: Collections.LIST[CELL_RECORD]
+        _notebook: NOTEBOOK
 
         // The files of the cells the session holds, in the order they ran.
         _cell_files: Collections.LIST[string]
@@ -75,11 +75,17 @@ namespace Ghul.Repl.Host is
 
         // The checkpoints the host keeps, oldest first; the checkpoint the
         // session stands at now, or null where a cell has run since the
-        // latest one; and for each cell that ran, the checkpoint the session
-        // stood at before it.
+        // latest one; and the number the next checkpoint takes.
         _checkpoints: Collections.LIST[NATIVE_CHECKPOINT]
         _current: int?
-        _before: Collections.MAP[int, int]
+        _next_checkpoint: int
+
+        // The cells the session's state comes from: null, or `p` where the
+        // state is what running cells 1 to `p` in order, as they now stand,
+        // left. Where the cell about to run is cell `p + 1`, it stays in
+        // order and `_next_prefix` is what `_prefix` becomes after it.
+        _prefix: int?
+        _next_prefix: int?
 
         // What the host has written to standard error, a line at a time,
         // since the cell now running started.
@@ -96,10 +102,10 @@ namespace Ghul.Repl.Host is
             // functions, and each name is then imported from one cell.
             _session.records_steps = true
             _directory = HOST_SESSIONS.new_session_directory()
-            _submissions = Collections.LIST[CELL_RECORD]()
+            _notebook = NOTEBOOK()
             _cell_files = Collections.LIST[string]()
             _checkpoints = Collections.LIST[NATIVE_CHECKPOINT]()
-            _before = Collections.MAP[int, int]()
+            _prefix = 0
             _host_errors = System.Collections.Concurrent.ConcurrentQueue[string]()
             _interrupted_note = "interrupted; earlier definitions kept"
             _is_timed = System.Environment.get_environment_variable("GHUL_REPL_TIMING")?
@@ -251,9 +257,9 @@ namespace Ghul.Repl.Host is
             fi
         si
 
-        submissions: Collections.List[CELL_RECORD] => _submissions
+        cells: Collections.List[CELL_RECORD] => _notebook.cells
 
-        next_cell_number: int => _session.next_index
+        next_cell_number: int => _notebook.next_number
 
         references: Collections.List[string] => Collections.LIST[string]()
 
@@ -263,38 +269,36 @@ namespace Ghul.Repl.Host is
 
         is_analysis_available: bool => _analysis.is_available
 
-        submit(source: string) -> SUBMIT_RESULT => _submit_recorded(source, null)
+        submit(source: string) -> SUBMIT_RESULT => _run_as(_notebook.next_number, source)
 
-        submit(source: string, present: (object?) -> object?) -> SUBMIT_RESULT => _submit_recorded(source, null)
+        submit(source: string, present: (object?) -> object?) -> SUBMIT_RESULT => _run_as(_notebook.next_number, source)
 
-        rerun(number: int, present: ((object?) -> object?)?) -> SUBMIT_RESULT? is
-            for record in _submissions do
-                if record.number == number then
-                    return _submit_recorded(record.source, number)
-                fi
-            od
+        run(number: int, present: ((object?) -> object?)?) -> SUBMIT_RESULT? =>
+            if let cell = _notebook.cell(number) then _run_as(number, cell.source) else null fi
 
-            return null
-        si
+        edit(number: int, source: string, present: ((object?) -> object?)?) -> SUBMIT_RESULT? =>
+            if _notebook.cell(number)? then _run_as(number, source) else null fi
 
         can_restore: bool => can_checkpoint
 
         restore_before(number: int) -> int? is
-            if !_before.contains_key(number) then
+            if !_host? then
                 return null
             fi
 
-            let id = _before[number]
+            let best: NATIVE_CHECKPOINT? mut = null
 
-            if !_find_checkpoint(id)? \/ !_host? then
-                return null
+            for checkpoint in _checkpoints do
+                if let p = checkpoint.prefix /\ p < number /\ (!best? \/ p > best!.prefix!) then
+                    best = checkpoint
+                fi
+            od
+
+            if let chosen = best /\ _resume(chosen.id) then
+                return chosen.prefix
             fi
 
-            if !_resume(id) then
-                return null
-            fi
-
-            return id
+            return null
         si
 
         // Ends the cell running in the host, which takes SIGINT as the end of
@@ -430,23 +434,28 @@ namespace Ghul.Repl.Host is
             _commands = null
         si
 
-        _submit_recorded(source: string, rerun_of: int?) -> SUBMIT_RESULT is
+        // Compiles and runs `source` on the session as it stands, as cell
+        // `number`, and records it in the notebook. A cell whose text
+        // changes leaves every kept state that holds its old text out of
+        // reach of `restore_before`.
+        _run_as(number: int, source: string) -> SUBMIT_RESULT is
             _is_running = true
 
             try
-                let request = _session.prepare(source)
+                if let earlier = _notebook.cell(number) /\ !(earlier.source =~ source) then
+                    for checkpoint in _checkpoints do
+                        if let p = checkpoint.prefix /\ p >= number then
+                            checkpoint.prefix = null
+                        fi
+                    od
+                fi
+
+                _next_prefix = if let p = _prefix /\ number == p + 1 then number else null fi
+
+                let request = _session.prepare(source, number)
                 let result = _submit(source, request)
 
-                let status =
-                    if !result.is_accepted then
-                        CellStatus.FAILED
-                    elif result.run_error? then
-                        CellStatus.THREW
-                    else
-                        CellStatus.OK
-                    fi
-
-                _submissions.add(CELL_RECORD(request.index, source, status, rerun_of))
+                _notebook.record(number, source, NOTEBOOK.status_of(result))
 
                 return result
             finally
@@ -488,7 +497,7 @@ namespace Ghul.Repl.Host is
 
             _cell_files.add(_source_path(request.name))
 
-            let run = _run(compiled.shared_object!, request.index)
+            let run = _run(compiled.shared_object!)
 
             // A cell that did not load defines nothing a later cell can use,
             // so neither the session nor the compiler may read that it does.
@@ -514,14 +523,16 @@ namespace Ghul.Repl.Host is
             let is_definitions_lost mut = run.is_host_lost
 
             if let loss = run.loss then
-                lost = _loss_text(loss)
+                let back = if loss.restored >= 0 then _find_checkpoint(loss.restored) else null fi
+
+                lost = _loss_text(loss, back)
                 error = lost
 
                 if loss.kind =~ "exit" /\ !loss.is_failed_lookup then
                     exit_status = loss.number
                 fi
 
-                if loss.restored >= 0 /\ _restore(loss.restored) then
+                if back? /\ _restore(loss.restored) then
                     is_definitions_lost = true
                 else
                     _stop_host()
@@ -542,7 +553,8 @@ namespace Ghul.Repl.Host is
                         fi
                 fi
             elif run.status >= 0 then
-                _take_checkpoint(request.index, _cell_files.count)
+                _prefix = _next_prefix
+                _take_checkpoint(_session.label_of(request.index), false, _cell_files.count)
             fi
 
             if _is_timed then
@@ -600,13 +612,13 @@ namespace Ghul.Repl.Host is
             _session.forget_cells()
 
             _checkpoints.clear()
-            _before.clear()
             _current = null
+            _prefix = 0
         si
 
         // What a front end tells the user about a cell that ended the
         // process running it, and where the session is now.
-        _loss_text(loss: NATIVE_LOSS) -> string is
+        _loss_text(loss: NATIVE_LOSS, back_at: NATIVE_CHECKPOINT?) -> string is
             let what =
                 if loss.is_thread_start then
                     "ghul: a cell can't start a thread in the native REPL yet"
@@ -619,9 +631,9 @@ namespace Ghul.Repl.Host is
                 fi
 
             let back =
-                if loss.restored > 0 then
-                    "the session is back to how it was after cell {loss.restored}"
-                elif loss.restored == 0 then
+                if let checkpoint = back_at /\ checkpoint.after > 0 then
+                    "the session is back to how it was after cell {checkpoint.after}"
+                elif back_at? then
                     "the session is back to how it was when it started"
                 else
                     "the session has restarted, and the definitions and values from earlier cells are gone"
@@ -643,21 +655,29 @@ namespace Ghul.Repl.Host is
         // Asks the host to keep a copy of the session as it stands now,
         // holding the first `files` cell files, and drops the oldest copy
         // past the most kept.
-        _take_checkpoint(id: int, files: int) is
+        _take_checkpoint(after: int, is_start: bool, files: int) is
             if !can_checkpoint \/ !_host? then
                 return
             fi
 
+            let id = _next_checkpoint
+
+            _next_checkpoint = id + 1
+
             let answer = _host_command("checkpoint {id}", "checkpoint-done {id} ")
 
             if answer =~ "0" then
-                _checkpoints.add(NATIVE_CHECKPOINT(id, _session.snapshot(), _cell_files.get_range(0, files)))
+                let checkpoint = NATIVE_CHECKPOINT(id, after, is_start, _session.snapshot(), _cell_files.get_range(0, files))
+
+                checkpoint.prefix = _prefix
+
+                _checkpoints.add(checkpoint)
                 _current = id
             else
                 _current = null
             fi
 
-            let kept = (c: NATIVE_CHECKPOINT) -> bool => c.id != 0
+            let kept = (c: NATIVE_CHECKPOINT) -> bool => !c.is_start
 
             while _checkpoints |> Ghul.Pipes.count(kept) > MOST_CHECKPOINTS do
                 let oldest = (_checkpoints |> Ghul.Pipes.find(kept))!
@@ -682,6 +702,7 @@ namespace Ghul.Repl.Host is
                 _cell_files.clear()
                 _cell_files.add_range(checkpoint.cell_files)
                 _current = id
+                _prefix = checkpoint.prefix
 
                 return true
             fi
@@ -1090,7 +1111,7 @@ namespace Ghul.Repl.Host is
         // Loads and runs one cell in the host, relaying what it prints as it
         // comes, and reads back the value it ended on. A host started for it
         // loads the starting cell first.
-        _run(shared_object: string, index: int) -> NATIVE_RUN is
+        _run(shared_object: string) -> NATIVE_RUN is
             let is_new = !_host?
 
             if let (problem): ERROR = _start_host() then
@@ -1108,11 +1129,7 @@ namespace Ghul.Repl.Host is
             // The cell being run is the last file; the starting state holds
             // the ones before it.
             if is_new then
-                _take_checkpoint(0, _cell_files.count - 1)
-            fi
-
-            if let current = _current then
-                _before[index] = current
+                _take_checkpoint(0, true, _cell_files.count - 1)
             fi
 
             return _run_in_host(shared_object)
@@ -1233,7 +1250,13 @@ namespace Ghul.Repl.Host is
 
     // A copy of the session the host keeps, with what the session held and
     // the cell files the host had loaded when it was taken.
-    class NATIVE_CHECKPOINT(id: int, state: SESSION_STATE, cell_files: Collections.List[string]);
+    // A state the host keeps: the host's id for it, the cell that had just
+    // run (0 for none), and whether it is the state the host started in.
+    // `prefix` is `p` while it is the state cells 1 to `p` left, run in
+    // order as they now stand, and null once one of them has changed.
+    class NATIVE_CHECKPOINT(id: int, after: int, is_start: bool, state: SESSION_STATE, cell_files: Collections.List[string]) is
+        prefix: int? public
+    si
 
     // A cell that took down the process running it: how (`signal` or
     // `exit`), the signal or status, and the checkpoint the host carried on

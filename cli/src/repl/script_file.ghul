@@ -5,8 +5,8 @@ namespace Ghul.Cli.Repl is
     use Ghul.Repl.Host.CELL_RECORD
     use Ghul.Repl.Host.CellStatus
 
-    // What `:save` writes and `:load` reads: the cells that ran to the
-    // end, in order, each after a `// cell N` line. `:load` submits each
+    // What `:save` writes and `:load` reads: every cell as it now stands,
+    // in order, each after a `// cell N` line. `:load` submits each
     // marked part as a cell of its own, since a cell can redefine a name
     // an earlier one declared and one file compiled whole cannot.
     class SCRIPT_FILE is
@@ -16,15 +16,13 @@ namespace Ghul.Cli.Repl is
             let result = Text.StringBuilder()
 
             for record in records do
-                if record.status == CellStatus.OK then
-                    if result.length > 0 then
-                        result.append('\n')
-                    fi
-
-                    result.append("// cell {record.number}\n")
-                    result.append(record.source.trim_end())
+                if result.length > 0 then
                     result.append('\n')
                 fi
+
+                result.append("// cell {record.number}\n")
+                result.append(record.source.trim_end())
+                result.append('\n')
             od
 
             return result.to_string()

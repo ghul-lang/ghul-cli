@@ -14,15 +14,14 @@ namespace Ghul.Cli.Tests is
         init() is si
 
         @Test()
-        text__writes_the_cells_that_ran_to_the_end_each_after_a_marker() is
+        text__writes_every_cell_each_after_a_marker_however_it_ended() is
             let records = LIST[CELL_RECORD]()
 
-            records.add(CELL_RECORD(1, "let x = 1\n", CellStatus.OK, null))
-            records.add(CELL_RECORD(2, "nope\n", CellStatus.FAILED, null))
-            records.add(CELL_RECORD(3, "throw Ghul.Exception(\"x\")\n", CellStatus.THREW, null))
-            records.add(CELL_RECORD(4, "let x = x + 1\n", CellStatus.OK, null))
+            records.add(CELL_RECORD(1, "let x = 1\n", CellStatus.OK, false))
+            records.add(CELL_RECORD(2, "nope\n", CellStatus.FAILED, false))
+            records.add(CELL_RECORD(3, "let x = x + 1\n", CellStatus.OK, true))
 
-            assert SCRIPT_FILE.text(records) =~ "// cell 1\nlet x = 1\n\n// cell 4\nlet x = x + 1\n";
+            assert SCRIPT_FILE.text(records) =~ "// cell 1\nlet x = 1\n\n// cell 2\nnope\n\n// cell 3\nlet x = x + 1\n";
         si
 
         @Test()
@@ -46,8 +45,8 @@ namespace Ghul.Cli.Tests is
         cells__reads_back_what_text_writes() is
             let records = LIST[CELL_RECORD]()
 
-            records.add(CELL_RECORD(2, "let a = 1\n", CellStatus.OK, null))
-            records.add(CELL_RECORD(5, "a\n", CellStatus.OK, 2))
+            records.add(CELL_RECORD(1, "let a = 1\n", CellStatus.OK, false))
+            records.add(CELL_RECORD(2, "a\n", CellStatus.OK, true))
 
             let cells = SCRIPT_FILE.cells(SCRIPT_FILE.text(records))
 

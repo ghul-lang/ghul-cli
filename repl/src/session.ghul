@@ -44,7 +44,8 @@ namespace Ghul.Repl is
         earlier_functions: Collections.MAP[string, LIST[string]],
         function_imports: Collections.SET[string],
         wildcards: LIST[string],
-        type_sources: Collections.MAP[string, LIST[string]]
+        type_sources: Collections.MAP[string, LIST[string]],
+        units: Collections.MAP[int, int]
     );
 
     // What the host got back. The diagnostics still carry the paths and
@@ -142,6 +143,8 @@ namespace Ghul.Repl is
             _function_imports = Collections.SET[string]()
             _wildcards = LIST[string]()
             _type_sources = Collections.MAP[string, LIST[string]]()
+            _labels = Collections.MAP[int, int]()
+            _units = Collections.MAP[int, int]()
         si
 
         cells: Collections.List[CELL] => _cells
@@ -159,7 +162,7 @@ namespace Ghul.Repl is
         /// from. Cell numbers are not part of it, so a cell submitted after
         /// a restore still takes a new number.
         snapshot() -> SESSION_STATE =>
-            _copy_of(SESSION_STATE(_cells, _spans, _bindings, _earlier_functions, _function_imports, _wildcards, _type_sources))
+            _copy_of(SESSION_STATE(_cells, _spans, _bindings, _earlier_functions, _function_imports, _wildcards, _type_sources, _units))
 
         /// Brings the session back to what `snapshot` held, for a host that
         /// has gone back to the state it was in when the snapshot was taken.
@@ -175,6 +178,7 @@ namespace Ghul.Repl is
             _function_imports = copy.function_imports
             _wildcards = copy.wildcards
             _type_sources = copy.type_sources
+            _units = copy.units
         si
 
         // A state of its own, so a snapshot restored twice comes back the
@@ -199,7 +203,8 @@ namespace Ghul.Repl is
                 earlier,
                 Collections.SET[string](state.function_imports),
                 LIST[string](state.wildcards),
-                type_sources)
+                type_sources,
+                Collections.MAP[int, int](state.units))
         si
 
         // An import every cell gets until a cell defines the name itself,
@@ -299,6 +304,35 @@ namespace Ghul.Repl is
         // text, with every block added to it since, is declared again in
         // this cell ahead of what the user wrote, and the block adds to
         // that. Later cells then see this cell's type.
+        /// The number a front end shows for the cell compiled as submission
+        /// `index`: the label `prepare` was given for it, or the index itself.
+        ///
+        /// - index: the submission's index, as in its name `cell<index>`
+        label_of(index: int) -> int => if _labels.contains_key(index) then _labels[index] else index fi
+
+        _labels: Collections.MAP[int, int]
+
+        /// The index of the latest submission shown as cell `label` that
+        /// compiled and loaded, or null where none has.
+        ///
+        /// - label: the number the user knows the cell by
+        unit_of(label: int) -> int? => if _units.contains_key(label) then _units[label] else null fi
+
+        _units: Collections.MAP[int, int]
+
+        /// A request for the next submission, shown to the user as cell
+        /// `label`. A front end that runs a cell again, or runs an edited
+        /// cell in place, gives the cell's own number: every submission has
+        /// a name of its own, and its diagnostics show the label.
+        ///
+        /// - source: the text of the cell
+        /// - label: the number the user knows the cell by
+        prepare(source: string, label: int) -> CELL_REQUEST is
+            _labels[_next_index] = label
+
+            return prepare(source)
+        si
+
         prepare(source: string) -> CELL_REQUEST is
             let index = _next_index
             let carried_names = carried_by(source)
@@ -388,6 +422,7 @@ namespace Ghul.Repl is
 
                 _cells.add(cell)
                 _spans[cell.name] = span
+                _units[label_of(request.index)] = request.index
 
                 _carry_imports(_user_text(request))
                 _record_type_sources(_user_text(request), loaded.exports)
@@ -434,7 +469,7 @@ namespace Ghul.Repl is
         // shown against the first block in the cell that adds to them.
         _span_for(request: CELL_REQUEST) -> CELL_SPAN is
             if request.carried_line_count == 0 then
-                return CELL_SPAN(request.index, request.prelude_line_count)
+                return CELL_SPAN(label_of(request.index), request.prelude_line_count)
             fi
 
             let user = _user_text(request)
@@ -448,7 +483,7 @@ namespace Ghul.Repl is
             od
 
             return CELL_SPAN(
-                request.index,
+                label_of(request.index),
                 request.prelude_line_count,
                 request.carried_line_count,
                 "the earlier definition of {request.carried_names |> Ghul.Pipes.join(" and ")}",
@@ -573,7 +608,7 @@ namespace Ghul.Repl is
 
             let spans = Collections.MAP[string, CELL_SPAN](_spans)
 
-            spans[file] = CELL_SPAN(request.index, request.prelude_line_count)
+            spans[file] = CELL_SPAN(label_of(request.index), request.prelude_line_count)
 
             return DIAGNOSTIC_LINES.for_display(diagnostic, spans)
         si
