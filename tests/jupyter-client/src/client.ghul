@@ -1,5 +1,6 @@
 namespace Ghul.Jupyter.Tests is
     use Collections.LIST
+    use Ghul.Pipes.any
     use Ghul.Jupyter.CHANNEL
     use Ghul.Jupyter.CONNECTION
     use Ghul.Jupyter.JSON
@@ -108,11 +109,15 @@ namespace Ghul.Jupyter.Tests is
         // A reply answers the request its parent header names. Any other
         // message on the channel is the late answer to a request nothing
         // waits for any longer, and is dropped.
-        _reply_on(channel: CHANNEL, msg_id: string, budget: Time.TimeSpan) -> MESSAGE? is
+        _reply_on(channel: CHANNEL, msg_id: string, budget: Time.TimeSpan) -> MESSAGE? => _reply_to_any(channel, [msg_id], budget)
+
+        // The first reply to any of `msg_ids`; replies to anything else are
+        // skipped.
+        _reply_to_any(channel: CHANNEL, msg_ids: string[], budget: Time.TimeSpan) -> MESSAGE? is
             let deadline = Time.DateTime.utc_now.add(budget)
 
             while Time.DateTime.utc_now < deadline do
-                if let message = channel.try_receive(Time.TimeSpan.from_milliseconds(200L)) /\ JSON.string_member(message.parent_header, "msg_id") =~ msg_id then
+                if let message = channel.try_receive(Time.TimeSpan.from_milliseconds(200L)), parent = JSON.string_member(message.parent_header, "msg_id") /\ msg_ids |> any(id => id =~ parent) then
                     return message
                 fi
             od
@@ -193,18 +198,25 @@ namespace Ghul.Jupyter.Tests is
         wait_until_subscribed() -> MESSAGE? is
             let deadline = Time.DateTime.utc_now.add_seconds(60.0)
 
+            let sent = LIST[string]()
             let reply: MESSAGE? mut = null
+            let saw_status mut = false
 
+            // A status can come before any reply: the kernel publishes one
+            // as it starts. So this asks again until it has both, taking a
+            // reply to any request it has sent.
             while Time.DateTime.utc_now < deadline do
-                let sent = send("kernel_info_request", JSON.EMPTY_OBJECT)
+                sent.add(send("kernel_info_request", JSON.EMPTY_OBJECT))
 
-                let answer = reply_within(sent, Time.TimeSpan.from_seconds(2.0))
-
-                if answer? /\ !reply? then
-                    reply = answer
+                if !reply? then
+                    reply = _reply_to_any(_shell, sent, Time.TimeSpan.from_seconds(2.0))
                 fi
 
-                if _saw_status(Time.TimeSpan.from_seconds(1.0)) then
+                if !saw_status then
+                    saw_status = _saw_status(Time.TimeSpan.from_seconds(1.0))
+                fi
+
+                if reply? /\ saw_status then
                     return reply
                 fi
             od
