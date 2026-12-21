@@ -1248,7 +1248,7 @@ PROTOCOL
         cat "$scratch/protocol.out" "$scratch/protocol.err" >&2
         exit 1
     }
-    printed="$(grep -o '"output":"t*"' "$scratch/protocol.out" | tr -cd t | wc -c)"
+    printed="$(grep -o '"output":"t*"' "$scratch/protocol.out" | sed 's/^"output":"//' | tr -cd t | wc -c)"
     if ! grep -q '^{"id":1,"cell":1,"status":"ok","type":"string","text":"v",' "$scratch/protocol.out" || [ "$printed" -ne 2000 ]; then
         echo "smoke: a thread's output ran into a cell's value, or went missing ($printed of 2000 printed):" >&2
         cat "$scratch/protocol.out" "$scratch/protocol.err" >&2
