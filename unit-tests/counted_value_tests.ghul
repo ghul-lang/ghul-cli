@@ -1,0 +1,51 @@
+namespace Ghul.Cli.Tests is
+    use Ghul.Repl.Host.COUNTED_VALUE
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    // A native cell's value as a newer compiler writes it: its length, ':',
+    // the value and a newline.
+    @TestClass()
+    class COUNTED_VALUE_TESTS is
+        init() is si
+
+        @Test()
+        reads_a_value_that_spans_lines_and_leaves_what_follows() is
+            let output = IO.StringReader("9:two\nlines\nthreads\n\u0001cell-done 0\n")
+
+            assert COUNTED_VALUE.read(output) =~ "two\nlines"
+            assert output.read_to_end() =~ "threads\n\u0001cell-done 0\n"
+        si
+
+        @Test()
+        reads_a_value_that_holds_marks_and_ends_with_a_newline() is
+            let output = IO.StringReader("4:\u0001\u0002a\n\nafter")
+
+            assert COUNTED_VALUE.read(output) =~ "\u0001\u0002a\n"
+            assert output.read_to_end() =~ "after"
+        si
+
+        @Test()
+        reads_an_empty_value() is
+            let output = IO.StringReader("0:\n\u0001cell-done 0\n")
+
+            assert COUNTED_VALUE.read(output) =~ ""
+            assert output.read_to_end() =~ "\u0001cell-done 0\n"
+        si
+
+        @Test()
+        counts_a_surrogate_pair_as_two_units() is
+            let output = IO.StringReader("3:a\uD83D\uDE00\n")
+
+            assert COUNTED_VALUE.read(output) =~ "a\uD83D\uDE00"
+        si
+
+        @Test()
+        returns_what_there_is_when_the_output_ends_early() is
+            let output = IO.StringReader("10:cut")
+
+            assert COUNTED_VALUE.read(output) =~ "cut"
+        si
+    si
+si

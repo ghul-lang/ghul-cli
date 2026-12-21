@@ -1,0 +1,36 @@
+namespace Ghul.Repl.Host is
+    /// Reads a cell's value as a newer compiler's native cell entry writes
+    /// it after its mark: the value's length in UTF-16 units, `:`, the value
+    /// and a newline.
+    class COUNTED_VALUE is
+        /// Reads one value from `output`, which is just past the mark. If
+        /// `output` ends early, returns what it held.
+        read(output: IO.TextReader) -> string static is
+            let length mut = 0
+            let c mut = output.read()
+
+            while c >= cast int('0') /\ c <= cast int('9') do
+                length = length * 10 + c - cast int('0')
+                c = output.read()
+            od
+
+            let value = Text.StringBuilder(length)
+
+            while value.length < length do
+                c = output.read()
+
+                if c < 0 then
+                    return value.to_string()
+                fi
+
+                value.append(cast char(c))
+            od
+
+            if output.peek() == cast int('\n') then
+                output.read()
+            fi
+
+            return value.to_string()
+        si
+    si
+si
