@@ -427,12 +427,14 @@ namespace Ghul.Jupyter.Tests is
 
         // What a front end's restart sends: shutdown on control, here
         // while the kernel is stuck showing a cell's value, which is when
-        // a restart is wanted. The kernel has to answer, and then go.
+        // a restart is wanted. The kernel has to answer, and then go. The
+        // cell declares its own type: a native session goes back to how it
+        // was before an interrupted cell, so the one above is gone there.
         let running = client.send(
             "execute_request",
             JSON.object(
                 LIST[(name: string, value: string)]([
-                    (name = "code", value = JSON.quote("IO.Std.write_line(\"showing it\")\nENDLESS()\n")),
+                    (name = "code", value = JSON.quote("class STUCK is\n    init() is si\n\n    to_string() -> string is\n        while true do\n        od\n\n        return \"\"\n    si\nsi\n\nIO.Std.write_line(\"showing it\")\nSTUCK()\n")),
                     (name = "silent", value = "false"),
                     (name = "store_history", value = "true"),
                     (name = "allow_stdin", value = "false"),
@@ -443,9 +445,9 @@ namespace Ghul.Jupyter.Tests is
             client.published_within(running, Time.TimeSpan.from_seconds(60.0), m => m.msg_type =~ "stream"),
             "a cell is showing its value when shutdown arrives")
 
-        let _ = client.send_control("shutdown_request", "{{\"restart\": true}}")
+        let shutdown_sent = client.send_control("shutdown_request", "{{\"restart\": true}}")
 
-        let shutdown = client.control_reply_within(Time.TimeSpan.from_seconds(10.0))
+        let shutdown = client.control_reply_within(shutdown_sent, Time.TimeSpan.from_seconds(10.0))
 
         client.check(shutdown? /\ shutdown.msg_type =~ "shutdown_reply", "the kernel answers shutdown_request on control")
 
@@ -490,7 +492,7 @@ namespace Ghul.Jupyter.Tests is
         let sent = client.send("execute_request", content)
 
         let published = client.published_until_idle(sent)
-        let reply = client.reply()
+        let reply = client.reply(sent)
 
         return EXECUTION(published, if let answer = reply then answer.content else JSON.EMPTY_OBJECT fi)
     si
@@ -510,17 +512,17 @@ namespace Ghul.Jupyter.Tests is
                 (name = "stop_on_error", value = "false")
             ]))
 
-        let _ = client.send("execute_request", content)
+        let sent = client.send("execute_request", content)
 
         let deadline = Time.DateTime.utc_now.add_seconds(90.0)
         let reply: MESSAGE? mut = null
 
         while Time.DateTime.utc_now < deadline /\ !reply? do
-            let _ = client.send_control("interrupt_request", JSON.EMPTY_OBJECT)
+            let interrupt = client.send_control("interrupt_request", JSON.EMPTY_OBJECT)
 
-            let _ = client.control_reply_within(Time.TimeSpan.from_seconds(2.0))
+            let _ = client.control_reply_within(interrupt, Time.TimeSpan.from_seconds(2.0))
 
-            reply = client.reply_within(Time.TimeSpan.from_seconds(2.0))
+            reply = client.reply_within(sent, Time.TimeSpan.from_seconds(2.0))
         od
 
         if !reply? then
@@ -567,15 +569,15 @@ namespace Ghul.Jupyter.Tests is
             System.Threading.Thread.sleep(10_000)
         fi
 
-        let _ = client.send_control("interrupt_request", JSON.EMPTY_OBJECT)
+        let interrupt = client.send_control("interrupt_request", JSON.EMPTY_OBJECT)
 
-        let control = client.control_reply_within(Time.TimeSpan.from_seconds(10.0))
+        let control = client.control_reply_within(interrupt, Time.TimeSpan.from_seconds(10.0))
 
         client.check(
             control? /\ control.msg_type =~ "interrupt_reply",
             "{label}: the kernel answers the one interrupt_request")
 
-        let reply = client.reply_within(Time.TimeSpan.from_seconds(5.0))
+        let reply = client.reply_within(sent, Time.TimeSpan.from_seconds(5.0))
 
         if !reply? then
             client.check(false, "{label}: one interrupt_request stops the cell within 5 seconds")
@@ -608,7 +610,7 @@ namespace Ghul.Jupyter.Tests is
             "is_complete_request",
             JSON.object(LIST[(name: string, value: string)]([(name = "code", value = JSON.quote(code))])))
 
-        let reply = client.reply()
+        let reply = client.reply(sent)
 
         client.check(
             reply? /\ JSON.string_member(reply.content, "status") =~ want,
@@ -625,7 +627,7 @@ namespace Ghul.Jupyter.Tests is
                         (name = "cursor_pos", value = "{cursor_pos}")
                     ])))
 
-        let reply = client.reply()
+        let reply = client.reply(sent)
 
         return if let answer = reply then answer.content else JSON.EMPTY_OBJECT fi
     si
@@ -641,7 +643,7 @@ namespace Ghul.Jupyter.Tests is
                         (name = "detail_level", value = "0")
                     ])))
 
-        let reply = client.reply()
+        let reply = client.reply(sent)
 
         return if let answer = reply then answer.content else JSON.EMPTY_OBJECT fi
     si

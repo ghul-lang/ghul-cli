@@ -95,27 +95,24 @@ namespace Ghul.Jupyter.Tests is
             return message.msg_id
         si
 
-        control_reply_within(budget: Time.TimeSpan) -> MESSAGE? is
+        // The reply on control to the request `msg_id`, or nothing within
+        // the budget.
+        control_reply_within(msg_id: string, budget: Time.TimeSpan) -> MESSAGE? => _reply_on(_control, msg_id, budget)
+
+        // The reply on shell to the request `msg_id`, or nothing if the
+        // kernel says nothing for long enough that it is not going to.
+        reply(msg_id: string) -> MESSAGE? => reply_within(msg_id, Time.TimeSpan.from_seconds(60.0))
+
+        reply_within(msg_id: string, budget: Time.TimeSpan) -> MESSAGE? => _reply_on(_shell, msg_id, budget)
+
+        // A reply answers the request its parent header names. Any other
+        // message on the channel is the late answer to a request nothing
+        // waits for any longer, and is dropped.
+        _reply_on(channel: CHANNEL, msg_id: string, budget: Time.TimeSpan) -> MESSAGE? is
             let deadline = Time.DateTime.utc_now.add(budget)
 
             while Time.DateTime.utc_now < deadline do
-                if let message = _control.try_receive(Time.TimeSpan.from_milliseconds(200L)) then
-                    return message
-                fi
-            od
-
-            return null
-        si
-
-        // The next reply on shell, or nothing if the kernel says nothing
-        // for long enough that it is not going to.
-        reply() -> MESSAGE? => reply_within(Time.TimeSpan.from_seconds(60.0))
-
-        reply_within(budget: Time.TimeSpan) -> MESSAGE? is
-            let deadline = Time.DateTime.utc_now.add(budget)
-
-            while Time.DateTime.utc_now < deadline do
-                if let message = _shell.try_receive(Time.TimeSpan.from_milliseconds(200L)) then
+                if let message = channel.try_receive(Time.TimeSpan.from_milliseconds(200L)) /\ JSON.string_member(message.parent_header, "msg_id") =~ msg_id then
                     return message
                 fi
             od
@@ -201,7 +198,7 @@ namespace Ghul.Jupyter.Tests is
             while Time.DateTime.utc_now < deadline do
                 let sent = send("kernel_info_request", JSON.EMPTY_OBJECT)
 
-                let answer = reply_within(Time.TimeSpan.from_seconds(2.0))
+                let answer = reply_within(sent, Time.TimeSpan.from_seconds(2.0))
 
                 if answer? /\ !reply? then
                     reply = answer
