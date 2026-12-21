@@ -333,8 +333,11 @@ namespace Ghul.Jupyter is
             fi
             let store_history = JSON.bool_member(request.content, "store_history", true)
 
+            // The count is the number of the session's cell this one becomes,
+            // so In[N] and Out[N] name the same cell that `N does. A silent
+            // execute still takes a cell, so the count then skips one.
             if !silent /\ store_history then
-                _execution_count = _execution_count + 1
+                _execution_count = _session.next_cell_number
             fi
 
             if !silent then

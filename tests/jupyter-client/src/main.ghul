@@ -280,6 +280,10 @@ namespace Ghul.Jupyter.Tests is
 
         _check_images(client)
 
+        Std.write_line("execution counts:")
+
+        _check_numbering(client)
+
         return _drive_rest(client, is_native)
     si
 
@@ -328,6 +332,31 @@ namespace Ghul.Jupyter.Tests is
         finally
             IO.File.delete(path)
         yrt
+    si
+
+    // The count is the session's cell number, so a silent execute, which
+    // still takes a cell, makes the next count skip one.
+    _check_numbering(client: CLIENT) is
+        let first = _execution_count(_execute_raw(client, "1\n").reply_content)
+
+        let _ = _execute_raw(client, "2\n", true)
+
+        let after = _execution_count(_execute_raw(client, "3\n").reply_content)
+
+        client.check(
+            first > 0 /\ after == first + 2,
+            "a silent execute takes a cell number, so the count goes from {first} to {after}")
+    si
+
+    _execution_count(content: string) -> int is
+        let document = System.Text.Json.JsonDocument.parse(content, _)
+        let count: System.Text.Json.JsonElement mut
+
+        if document.root_element.try_get_property("execution_count", count ref) then
+            return count.get_int32()
+        fi
+
+        return -1
     si
 
     // Whether a message of `msg_type` carries the PNG the image checks give.
@@ -510,11 +539,13 @@ namespace Ghul.Jupyter.Tests is
         fi
     si
 
-    _execute_raw(client: CLIENT, code: string) -> EXECUTION is
+    _execute_raw(client: CLIENT, code: string) -> EXECUTION => _execute_raw(client, code, false)
+
+    _execute_raw(client: CLIENT, code: string, silent: bool) -> EXECUTION is
         let content = JSON.object(
             LIST[(name: string, value: string)]([
                 (name = "code", value = JSON.quote(code)),
-                (name = "silent", value = "false"),
+                (name = "silent", value = if silent then "true" else "false" fi),
                 (name = "store_history", value = "true"),
                 (name = "allow_stdin", value = "false"),
                 (name = "stop_on_error", value = "false")
