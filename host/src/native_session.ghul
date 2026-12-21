@@ -8,6 +8,7 @@ namespace Ghul.Repl.Host is
     use Ghul.Repl.CELL_REQUEST
     use Ghul.Repl.LOADED_CELL
     use Ghul.Repl.SESSION
+    use Ghul.Repl.STRAGGLERS
     use Ghul.Repl.SESSION_STATE
     use Ghul.Reflection.Assembly
 
@@ -552,6 +553,18 @@ namespace Ghul.Repl.Host is
                 return SUBMIT_RESULT(false, outcome.records, null, null, null, false)
             fi
 
+            // A cell that declares a type again to add to it leaves what
+            // earlier cells defined using the type as it was.
+            let records = Collections.LIST[CELL_DIAGNOSTIC](outcome.records)
+
+            for name in request.carried_names do
+                if compiled.report.replaced.contains_key(name) then
+                    if let note = STRAGGLERS.line(name, compiled.report.replaced[name]) then
+                        records.add(CELL_DIAGNOSTIC.note(note))
+                    fi
+                fi
+            od
+
             let interrupted = run.error =~ "interrupted"
             let error mut = if interrupted then null else run.error fi
             let lost: string? mut = null
@@ -610,7 +623,7 @@ namespace Ghul.Repl.Host is
 
             _check_time = 0L
 
-            let result = SUBMIT_RESULT(true, outcome.records, run.value, compiled.report.value_type, error, interrupted)
+            let result = SUBMIT_RESULT(true, records, run.value, compiled.report.value_type, error, interrupted)
 
             result.are_definitions_lost = is_definitions_lost
             result.lost = lost
@@ -964,11 +977,11 @@ namespace Ghul.Repl.Host is
 
                 refused.add(CELL_DIAGNOSTIC.note("ghul: {COMPILER_REFUSAL.message(unknown)}"))
 
-                return NATIVE_COMPILE(null, CELL_REPORT([], [], null), refused)
+                return NATIVE_COMPILE(null, CELL_REPORT.empty, refused)
             fi
 
             if !compiled \/ !IO.File.exists(module) then
-                return NATIVE_COMPILE(null, CELL_REPORT([], [], null), diagnostics)
+                return NATIVE_COMPILE(null, CELL_REPORT.empty, diagnostics)
             fi
 
             let emit_arguments = Collections.LIST[string](["--emit=cell", "-O0", module, "-o", shared_object])
@@ -979,7 +992,7 @@ namespace Ghul.Repl.Host is
             _link_time = _link_time + started.elapsed_milliseconds
 
             if !emitted \/ !IO.File.exists(shared_object) then
-                return NATIVE_COMPILE(null, CELL_REPORT([], [], null), diagnostics)
+                return NATIVE_COMPILE(null, CELL_REPORT.empty, diagnostics)
             fi
 
             return NATIVE_COMPILE(shared_object, _report_of(name), diagnostics)
@@ -1017,7 +1030,7 @@ namespace Ghul.Repl.Host is
         _report_of(name: string) -> CELL_REPORT is
             let path = IO.Path.join([_directory, "{name}.cells.json"])
 
-            return if IO.File.exists(path) then CELL_REPORT.read(IO.File.read_all_text(path), name) else CELL_REPORT([], [], null) fi
+            return if IO.File.exists(path) then CELL_REPORT.read(IO.File.read_all_text(path), name) else CELL_REPORT.empty fi
         si
 
         // The option the compiler last said it does not know, which a cell is

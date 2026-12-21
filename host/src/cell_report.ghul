@@ -1,16 +1,28 @@
 namespace Ghul.Repl.Host is
     // What the compiler's `.cells.json` report says of one cell: the names a
-    // later cell can import, those of them that name functions, and the type
-    // of the value the cell ends on. The functions are empty, and the type
+    // later cell can import, those of them that name functions, the type
+    // of the value the cell ends on, and for each type the cell declares
+    // again, the names earlier cells define that still use the earlier
+    // type. The functions and the replaced types are empty, and the type
     // null, where the compiler is too old to report them; the type is null
     // too where the cell gives no value.
-    class CELL_REPORT(exports: Collections.List[string], functions: Collections.List[string], value_type: string?) is
+    class CELL_REPORT(
+        exports: Collections.List[string],
+        functions: Collections.List[string],
+        value_type: string?,
+        replaced: Collections.Map[string, Collections.List[string]]
+    ) is
+        // A report of nothing, for a cell the compiler wrote no report for.
+        empty: CELL_REPORT static =>
+            CELL_REPORT(Collections.LIST[string](), Collections.LIST[string](), null, Collections.MAP[string, Collections.List[string]]())
+
         // - report: the text of the report
         // - name: the cell to read it for
         read(report: string, name: string) -> CELL_REPORT static is
             let exports = Collections.LIST[string]()
             let functions = Collections.LIST[string]()
             let value_type: string? mut = null
+            let replaced = Collections.MAP[string, Collections.List[string]]()
 
             let document = System.Text.Json.JsonDocument.parse(report, _)
 
@@ -37,10 +49,28 @@ namespace Ghul.Repl.Host is
                     if cell.try_get_property("type", type ref) then
                         value_type = type.get_string()
                     fi
+
+                    let replacements: System.Text.Json.JsonElement mut
+
+                    if cell.try_get_property("replaced", replacements ref) then
+                        for replacement in replacements.enumerate_array() do
+                            let users = Collections.LIST[string]()
+
+                            for user in replacement.get_property("users").enumerate_array() do
+                                if let used = user.get_string() then
+                                    users.add(used)
+                                fi
+                            od
+
+                            if let replaced_name = replacement.get_property("name").get_string() then
+                                replaced[replaced_name] = users
+                            fi
+                        od
+                    fi
                 fi
             od
 
-            return CELL_REPORT(exports, functions, value_type)
+            return CELL_REPORT(exports, functions, value_type, replaced)
         si
     si
 si

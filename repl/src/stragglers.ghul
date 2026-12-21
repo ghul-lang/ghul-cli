@@ -32,6 +32,15 @@ namespace Ghul.Repl is
 
             users.remove(name)
 
+            return line(name, users)
+        si
+
+        /// The line naming `users`, what earlier cells defined that still
+        /// uses the earlier `name`, or null when there are none.
+        ///
+        /// - name: the type a cell declared again
+        /// - users: the names that still use the earlier declaration
+        line(name: string, users: Collections.List[string]) -> string? static is
             if users.count == 0 then
                 return null
             fi

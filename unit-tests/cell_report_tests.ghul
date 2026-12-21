@@ -38,6 +38,21 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        read__gives_the_users_of_each_type_the_cell_declares_again() is
+            let report = CELL_REPORT.read(
+                "{{\"cells\":[{{\"cell\":\"cell3\",\"exports\":[\"Shape\"],\"replaced\":[{{\"name\":\"Plain\",\"users\":[]}},{{\"name\":\"Shape\",\"users\":[\"area\",\"shapes\"]}}]}}]}}",
+                "cell3")
+
+            assert report.replaced["Shape"] |> Ghul.Pipes.join(" ") =~ "area shapes"
+            assert report.replaced["Plain"].count == 0
+        si
+
+        @Test()
+        read__gives_no_replaced_types_where_the_report_lists_none() is
+            assert CELL_REPORT.read(_REPORT, "cell1").replaced.count == 0
+        si
+
+        @Test()
         read__gives_nothing_for_a_cell_the_report_leaves_out() is
             let report = CELL_REPORT.read(_REPORT, "cell3")
 
