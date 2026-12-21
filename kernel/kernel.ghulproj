@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <UpdateCompilerTool>true</UpdateCompilerTool>
+    <TargetFramework>net10.0</TargetFramework>
+    <GhulCompiler>dotnet ghul-compiler</GhulCompiler>
+
+    <!-- The Jupyter kernel itself, shared by the ghul-jupyter tool and by
+         ghul, which runs it without .NET through its native session. Each
+         tool package carries it, so it is not published on its own. -->
+    <AssemblyName>ghul.jupyter.kernel</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NetMQ" />
+
+    <ProjectReference Include="../repl/repl.ghulproj" />
+    <ProjectReference Include="../host/host.ghulproj" />
+
+    <GhulSources Include="src/**/*.ghul" />
+  </ItemGroup>
+</Project>

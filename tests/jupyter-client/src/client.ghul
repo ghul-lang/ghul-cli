@@ -48,6 +48,12 @@ namespace Ghul.Jupyter.Tests is
             fi
         si
 
+        // A check this run can't make, said so it isn't mistaken for one
+        // that passed.
+        skip(what: string) is
+            Std.write_line("  skipped: {what}")
+        si
+
         // A request with no parent: the client is where these start.
         request(msg_type: string, content: string) -> MESSAGE is
             let members = LIST[(name: string, value: string)]()

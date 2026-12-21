@@ -1,5 +1,7 @@
 namespace Ghul.Jupyter.Tests is
     use Collections.LIST
+    use Ghul.Pipes.any
+    use Ghul.Pipes.skip
     use Ghul.Jupyter.CONNECTION
     use Ghul.Jupyter.JSON
     use Ghul.Jupyter.MESSAGE
@@ -11,7 +13,7 @@ namespace Ghul.Jupyter.Tests is
     // anything it checked did not hold.
     entry(args: ARRAY[string]) -> int is
         if args.count < 2 then
-            Std.error.write_line("usage: jupyter-client <kernel.dll | kernel.json> <directory> [--abandon]")
+            Std.error.write_line("usage: jupyter-client <kernel.dll | kernel.json> <directory> [--abandon] [--native]")
 
             return 1
         fi
@@ -19,7 +21,11 @@ namespace Ghul.Jupyter.Tests is
         // Leaves the kernel to notice for itself that its front end has
         // gone, which is what happens to a user when the front end
         // crashes.
-        let want_abandon = args.count > 2 /\ args[2] =~ "--abandon"
+        let want_abandon = args |> skip(2) |> any(a => a =~ "--abandon")
+
+        // The kernel runs its cells in the native session, which can't
+        // call .NET and doesn't have display yet.
+        let is_native = args |> skip(2) |> any(a => a =~ "--native")
 
         let kernel_assembly = args[0]
         let directory = args[1]
@@ -63,7 +69,7 @@ namespace Ghul.Jupyter.Tests is
                 return _abandon(client)
             fi
 
-            let outcome = _drive(client, since_start)
+            let outcome = _drive(client, since_start, is_native)
 
             // A kernel told to shut down has to go on its own, and take
             // its compile server with it.
@@ -106,8 +112,8 @@ namespace Ghul.Jupyter.Tests is
 
     // Starts the kernel from its kernelspec the way a front end launched
     // from a desktop does: with none of the shell's environment beyond
-    // HOME, and the kernelspec's own `env` laid over that, `${{VAR}}`
-    // expanded against it.
+    // HOME and the system's own PATH, and the kernelspec's own `env` laid
+    // over that, `${{VAR}}` expanded against it.
     _from_kernelspec(spec: string, connection_file: string) -> System.Diagnostics.ProcessStartInfo is
         let root = System.Text.Json.JsonDocument.parse(IO.File.read_all_text(spec), _).root_element
         let argv = LIST[string]()
@@ -129,6 +135,7 @@ namespace Ghul.Jupyter.Tests is
 
         start_info.environment.clear()
         start_info.environment["HOME"] = home
+        start_info.environment["PATH"] = "/usr/local/bin:/usr/bin:/bin"
 
         for member in root.enumerate_object() do
             if member.name =~ "env" then
@@ -199,7 +206,7 @@ namespace Ghul.Jupyter.Tests is
     // kernel that has become unusable.
     _TIMING_CEILING_MS: long static => 60000L
 
-    _drive(client: CLIENT, since_start: Time.Stopwatch) -> int is
+    _drive(client: CLIENT, since_start: Time.Stopwatch, is_native: bool) -> int is
         Std.write_line("kernel_info:")
 
         // Asks until the subscription is live, which is also what proves
@@ -241,9 +248,13 @@ namespace Ghul.Jupyter.Tests is
             _result_text(table.published) =~ "[(1, \"one\"), (2, \"two\")]",
             "its execute_result carries the line the terminal shows as text/plain")
 
-        client.check(
-            _result_html(table.published).contains("<th>`0</th><th>`1</th>"),
-            "and a table beside it as text/html")
+        if is_native then
+            client.skip("and a table beside it as text/html")
+        else
+            client.check(
+                _result_html(table.published).contains("<th>`0</th><th>`1</th>"),
+                "and a table beside it as text/html")
+        fi
 
         Std.write_line("a cell ending on a sequence of scalars, and on one with no end:")
 
@@ -263,6 +274,16 @@ namespace Ghul.Jupyter.Tests is
 
         Std.write_line("a cell that calls display:")
 
+        if is_native then
+            client.skip("display publishes display_data and update_display_data")
+        else
+            _check_display(client)
+        fi
+
+        return _drive_rest(client, is_native)
+    si
+
+    _check_display(client: CLIENT) is
         let shown = _execute_raw(client, "display(41)\ndisplay(\"first\", \"progress\")\nupdate_display(\"second\", \"progress\")\n")
 
         client.check(
@@ -276,7 +297,9 @@ namespace Ghul.Jupyter.Tests is
         client.check(
             _display_ids(shown.published) =~ "progress|progress",
             "under the display id it was given")
+    si
 
+    _drive_rest(client: CLIENT, is_native: bool) -> int is
         Std.write_line("a cell that does not compile:")
 
         let broken = _execute_raw(client, "let y: int = \"not an int\"\n")
@@ -343,17 +366,29 @@ namespace Ghul.Jupyter.Tests is
 
         _single_interrupt_case(client, "a silent loop", "while true do\nod\n", null)
 
-        _single_interrupt_case(
-            client,
-            "a loop writing a line each time round",
-            "let i mut = 0\nwhile true do\n    IO.Std.write_line(\"line {{i}}\")\n    i = i + 1\n    System.Threading.Thread.sleep(20)\nod\n",
-            m => m.msg_type =~ "stream")
+        // A native cell can't call .NET's sleep, so it waits on a clock.
+        let pause =
+            if is_native then
+                "    let until = clock.elapsed_milliseconds + 20L\n    while clock.elapsed_milliseconds < until do\n    od\n"
+            else
+                "    System.Threading.Thread.sleep(20)\n"
+            fi
 
         _single_interrupt_case(
             client,
-            "a loop updating a display",
-            "display(0, \"counter\")\nlet i mut = 0\nwhile true do\n    update_display(i, \"counter\")\n    i = i + 1\n    System.Threading.Thread.sleep(20)\nod\n",
-            m => m.msg_type =~ "display_data")
+            "a loop writing a line each time round",
+            "let clock = Time.Stopwatch.start_new()\nlet i mut = 0\nwhile true do\n    IO.Std.write_line(\"line {{i}}\")\n    i = i + 1\n{pause}od\n",
+            m => m.msg_type =~ "stream")
+
+        if is_native then
+            client.skip("a loop updating a display")
+        else
+            _single_interrupt_case(
+                client,
+                "a loop updating a display",
+                "display(0, \"counter\")\nlet i mut = 0\nwhile true do\n    update_display(i, \"counter\")\n    i = i + 1\n    System.Threading.Thread.sleep(20)\nod\n",
+                m => m.msg_type =~ "display_data")
+        fi
 
         _single_interrupt_case(
             client,
@@ -378,7 +413,13 @@ namespace Ghul.Jupyter.Tests is
         // holds the cell open for what follows, unfinished text waits, and
         // a blank line submits whatever is above it.
         _is_complete(client, "41", "complete")
-        _is_complete(client, "let x = 1", "incomplete")
+        // The native session can't yet say what kind of statement ends
+        // the text, so it doesn't hold a cell open after a let.
+        if is_native then
+            client.skip("let x = 1 is incomplete")
+        else
+            _is_complete(client, "let x = 1", "incomplete")
+        fi
         _is_complete(client, "let x = 1\n", "complete")
         _is_complete(client, "if true then", "incomplete")
 

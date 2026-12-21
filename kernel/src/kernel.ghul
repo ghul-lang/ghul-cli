@@ -5,6 +5,7 @@ namespace Ghul.Jupyter is
     use Ghul.Repl.CELL_BUNDLE
     use Ghul.Repl.Host.Completeness
     use Ghul.Repl.Host.COMPLETENESS_CHECK
+    use Ghul.Repl.Host.CellSession
     use Ghul.Repl.Host.HOSTED_SESSION
 
     // The kernel: five sockets, one session, and a loop answering what
@@ -14,8 +15,8 @@ namespace Ghul.Jupyter is
     // still looks alive.
     class KERNEL(
         _connection: CONNECTION,
-        _session: HOSTED_SESSION,
-        _completeness: COMPLETENESS_CHECK,
+        _session: CellSession,
+        _completeness: COMPLETENESS_CHECK?,
         _version: string,
         _compiler_complaint: string?
     ) is
@@ -44,8 +45,8 @@ namespace Ghul.Jupyter is
             _messages = MESSAGES("{System.Guid.new_guid()}")
             _bundle = CELL_BUNDLE()
 
-            if !_session.completeness_fallback? then
-                _session.completeness_fallback = _completeness
+            if let hosted = cast HOSTED_SESSION?(_session) /\ !hosted.completeness_fallback? then
+                hosted.completeness_fallback = _completeness
             fi
 
             _cell_end = CELL_END(text => _session.check_ending(text))
@@ -346,10 +347,14 @@ namespace Ghul.Jupyter is
                 return
             fi
 
-            // The value was presented on the cell's own thread, where an
-            // interrupt reaches a presentation that never finishes.
+            // The .NET session presented the value on the cell's own
+            // thread, where an interrupt reaches a presentation that never
+            // finishes. The native session gives it as the text its host
+            // wrote.
             if let bundle = cast LIST[(mime: string, payload: string)]?(result.value) /\ !silent then
                 _publish(request, "execute_result", CONTENT.execute_result(bundle, _execution_count))
+            elif let text = cast string?(result.value) /\ !silent then
+                _publish(request, "execute_result", CONTENT.execute_result(LIST[(mime: string, payload: string)]([(mime = "text/plain", payload = text)]), _execution_count))
             fi
 
             channel.send(

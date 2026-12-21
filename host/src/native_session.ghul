@@ -68,7 +68,7 @@ namespace Ghul.Repl.Host is
             _submissions = Collections.LIST[CELL_RECORD]()
             _cell_files = Collections.LIST[string]()
             _is_timed = System.Environment.get_environment_variable("GHUL_REPL_TIMING")?
-            _fallback = COMPLETENESS_CHECK(_compiler, IO.Path.join([_directory, "check"]))
+            _fallback = COMPLETENESS_CHECK(_compiler, IO.Path.join([_directory, "check"]), "llvm")
 
             IO.Directory.create_directory(_directory)
 

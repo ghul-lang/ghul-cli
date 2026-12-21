@@ -1,0 +1,143 @@
+namespace Ghul.Cli is
+    use Collections.LIST
+    use Host = Ghul.Repl.Host
+    use IO.Std
+    use Result.*
+
+    // `ghul jupyter [--target dotnet|llvm] kernel|install|uninstall|version`:
+    // the Jupyter kernel, running cells in the session `ghul repl` would.
+    // Where this machine can't host .NET cells - the Native AOT build, or a
+    // machine without .NET - that is the native session, so the kernel needs
+    // no .NET. `install` writes the target it was given into the kernelspec,
+    // so the kernel a front end starts uses the same one.
+    cmd_jupyter(args: Collections.List[string]) -> int is
+        let rest = LIST[string]()
+        let target: string? mut = null
+        let i mut = 0
+
+        while i < args.count do
+            if args[i] =~ "--target" then
+                if i + 1 >= args.count \/ !(args[i + 1] =~ "llvm" \/ args[i + 1] =~ "dotnet") then
+                    Std.error.write_line("usage: ghul jupyter [--target dotnet|llvm] kernel|install|uninstall|version")
+
+                    return 1
+                fi
+
+                target = args[i + 1]
+                i = i + 2
+            else
+                rest.add(args[i])
+                i = i + 1
+            fi
+        od
+
+        let launch = LIST[string]()
+
+        launch.add(System.Environment.process_path ?? "ghul")
+
+        // A .NET tool runs as `dotnet ghul-cli.dll` when it isn't started
+        // from its shim.
+        if let process = System.Environment.process_path /\ (IO.Path.get_file_name_without_extension(process) ?? "") =~ "dotnet" then
+            launch.add(System.Environment.get_command_line_args()[0])
+        fi
+
+        launch.add("jupyter")
+
+        if let named = target then
+            launch.add("--target")
+            launch.add(named)
+        fi
+
+        // The same choice `ghul repl` makes: the .NET session needs .NET in
+        // this process, so a build or machine without it uses the native one.
+        let cannot_host_dotnet = SELF_UPDATE.is_native() \/ !Host.HOST.has_dotnet()
+
+        let want_llvm =
+            if let named = target then
+                named =~ "llvm"
+            else
+                cannot_host_dotnet /\ LLVM_TOOLCHAIN.triple()?
+            fi
+
+        // Nothing can run a cell here: neither installing a kernel nor
+        // starting one is any use, though removing one still is.
+        let unavailable =
+            if want_llvm /\ !LLVM_TOOLCHAIN.triple()? then
+                "no Jupyter kernel: the native kernel is Linux x64 and arm64 only"
+            elif !want_llvm /\ cannot_host_dotnet then
+                if LLVM_TOOLCHAIN.triple()? then
+                    ".NET Jupyter kernel: .NET SDK not found"
+                else
+                    "no Jupyter kernel: .NET SDK not found, and the native kernel is Linux x64 and arm64 only"
+                fi
+            else
+                null
+            fi
+
+        if let reason = unavailable /\ rest.count > 0 /\ (rest[0] =~ "install" \/ rest[0] =~ "kernel") then
+            LOG.say(reason)
+
+            return 1
+        fi
+
+        let command =
+            Ghul.Jupyter.KERNEL_COMMAND(
+                "ghul jupyter",
+                launch,
+                _jupyter_environment(),
+                cli_version(),
+                () -> Ghul.Jupyter.KERNEL_SESSION? => if want_llvm then _native_kernel_session() else _dotnet_kernel_session() fi)
+
+        return command.run(rest.to_array())
+    si
+
+    // A front end started from a desktop launcher doesn't have the shell's
+    // environment. The Native AOT build needs nothing from it beyond the
+    // system's own commands; on .NET, ghul needs .NET found as the
+    // ghul-jupyter tool finds it, and so does a managed compiler.
+    _jupyter_environment() -> LIST[(name: string, value: string)] =>
+        if SELF_UPDATE.is_native() then
+            LIST[(name: string, value: string)]()
+        else
+            Ghul.Jupyter.LAUNCH.environment(Ghul.Jupyter.LAUNCH.current_dotnet_root(), null)
+        fi
+
+    _native_kernel_session() -> Ghul.Jupyter.KERNEL_SESSION? is
+        let make_session = native_session_maker(true)
+
+        if !make_session? then
+            return null
+        fi
+
+        return Ghul.Jupyter.KERNEL_SESSION(make_session!(), null, null)
+    si
+
+    // Cells compiled by the managed compiler and run in this process, as
+    // the ghul-jupyter tool runs them.
+    _dotnet_kernel_session() -> Ghul.Jupyter.KERNEL_SESSION? is
+        let store = COMPILER_PLAN.store(CompilerKind.MANAGED)
+
+        let ensured = ensure_compiler_installed(store, null, true, false)
+
+        if let (error): ERROR = ensured then
+            LOG.say("{error}")
+
+            return null
+        fi
+
+        let compiler = store.command(ensured!)
+
+        let session =
+            Host.HOST_SESSIONS.start(
+                compiler,
+                store.runtime_assembly(ensured!),
+                true,
+                true,
+                line => LOG.say(line))
+
+        return Ghul.Jupyter.KERNEL_SESSION(
+            session,
+            Host.COMPLETENESS_CHECK(compiler, Host.HOST_SESSIONS.new_session_directory()),
+            null)
+    si
+si
