@@ -499,7 +499,7 @@ deep(n: int) -> int => deep(n + 1) + 1
 let y = [1, 2, 3] |> LIST()
 deep(0)
 y.count + x
-Concurrency.run(Concurrency.start(() -> int => 41)) + 1
+Concurrency.start(() -> int => 41).join() + 1
 x
 REPL
 cat > "$scratch/repl-native-expected.txt" <<'REPL'
@@ -538,7 +538,7 @@ dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out
 # can't go back past that cell.
 if ! grep -q "string: net: over the loopback" "$scratch/repl-native.out" \
     || ! grep -q "string: process: 3" "$scratch/repl-native.out" \
-    || ! grep -q "a thread is still running after cell 2" "$scratch/repl-native.err"; then
+    || ! grep -q "a thread is still running after cell 3" "$scratch/repl-native.err"; then
     echo "smoke: ghul repl --target llvm didn't run cells that use Net and Process:" >&2
     cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
     exit 1
