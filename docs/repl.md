@@ -156,10 +156,12 @@ running that cell again writes the file afresh.
 
 The session can't keep its state while a thread that a cell started is still
 running. After a cell that leaves a thread running, the session tells you so.
-Until the thread ends, if a cell crashes, you press Ctrl-C or you use `:replay`,
-the session can only go back to how it was before that cell. `Net` and `Process` start a thread the first time
-a cell uses them, and that thread doesn't end, so the session can't go back past
-that cell.
+Until the thread ends, the session can only go back to how it was before that
+cell. This applies if a cell crashes, or if you press Ctrl-C or use `:replay`.
+`Net` and `Process` start a thread the first time a cell uses them, and that
+thread doesn't end, so the session can't go back past that cell. With a compiler older
+than 97.4.0, a native cell can't start a thread: `Concurrency.start` throws an
+exception, and so does the first use of `Net` or `Process`.
 
 ## an earlier cell's value
 
@@ -314,10 +316,7 @@ status it gave, as it would end a program.
 
 A cell that crashes takes down the process that runs your cells. The session
 tells you, goes back to how it was before that cell, and carries on at the
-next prompt with everything the earlier cells defined. A cell can't start a
-thread in the native session yet: `Concurrency.start` throws an exception. The
-first use of `Net` or `Process` also throws one, because each of them starts a
-thread of its own.
+next prompt with everything the earlier cells defined.
 With ghul-llvm older than 1.21.0, the session restarts instead, and the
 definitions and values from that cell and earlier ones are gone.
 
