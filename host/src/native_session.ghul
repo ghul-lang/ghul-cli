@@ -112,7 +112,26 @@ namespace Ghul.Repl.Host is
             _analysis = ANALYSIS_SESSION(() => _start_analyser(analysis_directory), _session, (line: string) => Std.error.write_line(line))
             _analysis.companions = () => _cell_sources()
 
+            _offer_display()
+
             IO.File.write_all_text(_libraries_file(), _response_text(_library_arguments))
+        si
+
+        // display and update_display, in every cell, where the runtime the
+        // cells are compiled against has them on every target: imported
+        // until a cell defines a display of its own. A runtime before
+        // 63.16.0 declares them for .NET only.
+        _offer_display() is
+            for argument in _library_arguments do
+                if (IO.Path.get_file_name(argument) ?? "") =~ "display-sink.ghul" /\ IO.File.exists(argument) then
+                    if !IO.File.read_all_text(argument).contains("@@IF.dotnet") then
+                        _session.bind("display", "use Ghul.display")
+                        _session.bind("update_display", "use Ghul.update_display")
+                    fi
+
+                    return
+                fi
+            od
         si
 
         // The analyser sees the libraries the cells are compiled against, and
