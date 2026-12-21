@@ -353,6 +353,40 @@ for expected in "cell1: x is 41" "now a string 101 7 2"; do
     fi
 done
 
+echo "smoke: 'ghul repl' finishes in a later cell what an earlier cell started, on both hosts..." >&2
+# Each future starts inside Concurrency.run, so it resumes on the event loop
+# of the thread that ran its cell, and completes only if a later cell runs on
+# that thread too.
+later_cells='later(n: int) -> Concurrency.Future[int] is await Concurrency.sleep(100); return n si
+fill(c: Concurrency.Completer[int]) -> Concurrency.Future is await Concurrency.sleep(100); c.try_set_result(9) si
+start_fill(c: Concurrency.Completer[int]) -> Concurrency.Future is Concurrency.detach(fill(c)) si
+let timer = Concurrency.run(() => Concurrency.Future.from_result(later(7)))
+let filled = Concurrency.Completer[int]()
+Concurrency.run(() => start_fill(filled))'
+later_check='Concurrency.run(() => (await Concurrency.sleep(1000); "timer {timer.is_completed}, detached {filled.task.is_completed}"))'
+# A native cell can't start the thread Process needs yet, so only .NET
+# waits for a child started in an earlier cell.
+later_child='let child = Concurrency.run(() => Process.start(Process.Command("sleep", ["0.3"])))!'
+for target in dotnet llvm; do
+    {
+        echo "$later_cells"
+        if [ "$target" = dotnet ]; then echo "$later_child"; fi
+        echo "$later_check"
+        if [ "$target" = dotnet ]; then echo 'Concurrency.run(() => child.wait(2000))'; fi
+    } > "$scratch/repl-later.txt"
+    dotnet "$cli" repl --target "$target" < "$scratch/repl-later.txt" > "$scratch/repl-later.out" 2> "$scratch/repl-later.err" || {
+        echo "smoke: ghul repl --target $target exited non-zero:" >&2
+        cat "$scratch/repl-later.out" "$scratch/repl-later.err" >&2
+        exit 1
+    }
+    if ! grep -q "string: timer true, detached true" "$scratch/repl-later.out" \
+        || { [ "$target" = dotnet ] && ! grep -q "int?: 0" "$scratch/repl-later.out"; }; then
+        echo "smoke: ghul repl --target $target didn't finish what an earlier cell started:" >&2
+        cat "$scratch/repl-later.out" "$scratch/repl-later.err" >&2
+        exit 1
+    fi
+done
+
 echo "smoke: 'ghul repl' shows the value a submission ends on..." >&2
 repl_values_in="$scratch/repl-values-in.txt"
 cat > "$repl_values_in" <<'REPL'

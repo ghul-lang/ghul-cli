@@ -439,6 +439,10 @@ namespace Ghul.Jupyter is
                 _publish(request, "execute_result", CONTENT.execute_result(bundle, _execution_count))
             fi
 
+            if let note = result.note /\ !silent then
+                _publish(request, "stream", CONTENT.stream("stderr", "{note}\n"))
+            fi
+
             channel.send(
                 _messages.reply(request, "execute_reply", CONTENT.execute_reply_ok(_execution_count)))
 

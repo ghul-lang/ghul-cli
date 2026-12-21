@@ -2,6 +2,8 @@ namespace Ghul.Cli.Tests is
     use Ghul.Repl.RUN_RESULT
     use Ghul.Repl.Host.CELL_RUNNER
 
+    use System.Threading.Thread
+
     use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
     use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
 
@@ -105,6 +107,53 @@ namespace Ghul.Cli.Tests is
 
             assert !run.was_interrupted;
             assert cast int(run.value!) == 7;
+        si
+
+        // Cells run on one thread, so asynchronous work one cell starts can
+        // complete while a later cell waits for it.
+        @Test()
+        run__runs_every_cell_on_the_same_thread() is
+            let runner = CELL_RUNNER()
+
+            let first = runner.run(() => RUN_RESULT(Thread.current_thread.managed_thread_id, null))
+            let second = runner.run(() => RUN_RESULT(Thread.current_thread.managed_thread_id, null))
+
+            assert cast int(first.value!) == cast int(second.value!);
+            assert cast int(first.value!) != Thread.current_thread.managed_thread_id;
+        si
+
+        // The thread an interrupted cell was abandoned on takes no more
+        // cells: the next one runs on a new thread.
+        @Test()
+        run__after_an_interrupt_uses_a_new_thread() is
+            let runner = CELL_RUNNER()
+            let hang = System.Threading.ManualResetEventSlim(false)
+            let abandoned mut = 0
+
+            let interrupter: System.Threading.ThreadStart = () -> void is
+                while !runner.is_running do
+                    Thread.sleep(5)
+                od
+
+                runner.interrupt()
+            si
+
+            Thread(interrupter).start()
+
+            let run = runner.run(() -> RUN_RESULT is
+                abandoned = Thread.current_thread.managed_thread_id
+                hang.wait()
+
+                return RUN_RESULT(1, null)
+            si)
+
+            let next = runner.run(() => RUN_RESULT(Thread.current_thread.managed_thread_id, null))
+
+            hang.set()
+
+            assert run.was_interrupted;
+            assert !next.was_interrupted;
+            assert cast int(next.value!) != abandoned;
         si
 
         // Deep recursion needs more than a default thread stack.
