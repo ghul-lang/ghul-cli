@@ -1,6 +1,7 @@
 namespace Ghul.Repl.Host is
     use Result.*
 
+    use Ghul.Repl.CELL_DIAGNOSTIC
     use Ghul.Repl.CELL_EXPORTS
     use Ghul.Repl.CELL_REPLY
     use Ghul.Repl.CELL_ENTRY
@@ -16,7 +17,7 @@ namespace Ghul.Repl.Host is
     // and it may still be running.
     class SUBMIT_RESULT(
         is_accepted: bool,
-        diagnostics: Collections.List[string],
+        records: Collections.List[CELL_DIAGNOSTIC],
         value: object?,
         value_type: string?,
         run_error: string?,
@@ -26,6 +27,9 @@ namespace Ghul.Repl.Host is
         // the terminal and a notebook say the same thing.
         INTERRUPTED_NOTE: string static =>
             "interrupted; definitions kept; cell may still be running"
+
+        /// Each diagnostic as one line of text, as the terminal shows it.
+        diagnostics: Collections.List[string] => Collections.LIST[string](records |> Ghul.Pipes.map(r => r.render()))
 
         /// Whether running the cell lost the definitions of every cell so
         /// far, its own included.
@@ -404,7 +408,7 @@ namespace Ghul.Repl.Host is
             let visible_before = _session.visible_names()
             let outcome = _session.accept(request, CELL_REPLY(compiled.diagnostics, loaded))
 
-            let diagnostics = Collections.LIST[string](outcome.diagnostics)
+            let diagnostics = Collections.LIST[CELL_DIAGNOSTIC](outcome.records)
 
             if outcome.is_accepted /\ assembly? then
                 _assemblies[request.name] = assembly
@@ -412,14 +416,14 @@ namespace Ghul.Repl.Host is
                 for name in request.carried_names do
                     if visible_before.contains_key(name) then
                         if let note = STRAGGLERS.note(name, visible_before[name].name, _assemblies) then
-                            diagnostics.add(note)
+                            diagnostics.add(CELL_DIAGNOSTIC.note(note))
                         fi
                     fi
                 od
             fi
 
             for directive in dropped do
-                diagnostics.add("ghul: dropped unresolved import: {directive}")
+                diagnostics.add(CELL_DIAGNOSTIC.note("ghul: dropped unresolved import: {directive}"))
             od
 
             if !outcome.is_accepted \/ !loaded? then
@@ -476,7 +480,7 @@ namespace Ghul.Repl.Host is
             _analysis?.hover(text, line, column)
 
         // What compiling text not yet submitted would report.
-        diagnostics(text: string) -> Collections.List[string]? =>
+        diagnostics(text: string) -> Collections.List[CELL_DIAGNOSTIC]? =>
             _analysis?.diagnostics(text)
 
         // Asked when the backend cannot say whether text is complete.

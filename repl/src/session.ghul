@@ -60,19 +60,6 @@ namespace Ghul.Repl is
             self.diagnostics = diagnostics
             self.loaded = loaded
         si
-
-        // For a host holding only the compiler's own lines, which are
-        // taken apart here.
-        init(lines: Collections.List[string], loaded: LOADED_CELL?) is
-            let parsed = LIST[CELL_DIAGNOSTIC]()
-
-            for line in lines do
-                parsed.add(CELL_DIAGNOSTIC.parse(line))
-            od
-
-            diagnostics = parsed
-            self.loaded = loaded
-        si
     si
 
     // What a submission did. A cell that compiled is accepted whatever
@@ -81,9 +68,12 @@ namespace Ghul.Repl is
     // this.
     class SUBMIT_OUTCOME(
         is_accepted: bool,
-        diagnostics: Collections.List[string],
+        records: Collections.List[CELL_DIAGNOSTIC],
         cell: CELL?
-    );
+    ) is
+        /// Each diagnostic as one line of text, as the terminal shows it.
+        diagnostics: Collections.List[string] => LIST[string](records |> Ghul.Pipes.map(r => r.render()))
+    si
 
     // The session: the cells accepted so far, and what a new submission
     // does to them. It compiles nothing, loads nothing, runs nothing and
@@ -405,7 +395,7 @@ namespace Ghul.Repl is
         accept(request: CELL_REQUEST, reply: CELL_REPLY) -> SUBMIT_OUTCOME is
             _next_index = System.Math.max(_next_index, request.index + 1)
 
-            let diagnostics = LIST[string]()
+            let diagnostics = LIST[CELL_DIAGNOSTIC]()
 
             let spans = Collections.MAP[string, CELL_SPAN](_spans)
 
@@ -414,7 +404,7 @@ namespace Ghul.Repl is
             spans[request.name] = span
 
             for diagnostic in reply.diagnostics do
-                diagnostics.add(DIAGNOSTIC_LINES.for_display(diagnostic, spans).render())
+                diagnostics.add(DIAGNOSTIC_LINES.for_display(diagnostic, spans))
             od
 
             if let loaded = reply.loaded then

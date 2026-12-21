@@ -302,7 +302,7 @@ namespace Ghul.Jupyter is
         // Diagnostics as the terminal shows them: each with the line of the
         // cell it points at and carets under it, coloured as a notebook
         // renders a traceback.
-        _diagnostic_lines(diagnostics: Collections.List[string], label: string, code: string) -> Collections.List[string] =>
+        _diagnostic_lines(diagnostics: Collections.List[Ghul.Repl.CELL_DIAGNOSTIC], label: string, code: string) -> Collections.List[string] =>
             Ghul.Repl.DIAGNOSTIC_VIEW.lines(diagnostics, label, code, ANSI_DIAGNOSTIC_COLOURS())
 
         _execute(channel: CHANNEL, request: MESSAGE) is
@@ -352,7 +352,7 @@ namespace Ghul.Jupyter is
 
             let label = "cell-{_session.next_cell_number}"
 
-            let result mut = Ghul.Repl.Host.SUBMIT_RESULT(false, LIST[string](), null, null, null, false)
+            let result mut = Ghul.Repl.Host.SUBMIT_RESULT(false, LIST[Ghul.Repl.CELL_DIAGNOSTIC](), null, null, null, false)
 
             try
                 IO.Std.set_out(out)
@@ -372,7 +372,7 @@ namespace Ghul.Jupyter is
                 let value = result.run_error ?? "compilation failed"
 
                 if !silent then
-                    _publish(request, "error", CONTENT.error(name, value, _diagnostic_lines(result.diagnostics, label, code)))
+                    _publish(request, "error", CONTENT.error(name, value, _diagnostic_lines(result.records, label, code)))
                 fi
 
                 channel.send(
@@ -402,11 +402,11 @@ namespace Ghul.Jupyter is
 
             // A cell that compiled with warnings is accepted, and the
             // warnings are worth seeing.
-            if !silent /\ result.diagnostics.count > 0 then
+            if !silent /\ result.records.count > 0 then
                 _publish(
                     request,
                     "stream",
-                    CONTENT.stream("stderr", "{_diagnostic_lines(result.diagnostics, label, code) |> Ghul.Pipes.join("\n")}\n"))
+                    CONTENT.stream("stderr", "{_diagnostic_lines(result.records, label, code) |> Ghul.Pipes.join("\n")}\n"))
             fi
 
             if let error = result.run_error then

@@ -15,7 +15,7 @@ namespace Ghul.Cli.Tests is
         _accept(session: SESSION, source: string, names: Collections.List[string], functions: Collections.List[string]) is
             let request = session.prepare(source)
 
-            session.accept(request, CELL_REPLY(LIST[string](), LOADED_CELL(names, functions, null)));
+            session.accept(request, CELL_REPLY(DIAGNOSTIC_FIXTURE.none(), LOADED_CELL(names, functions, null)));
         si
 
         _stepped() -> SESSION is

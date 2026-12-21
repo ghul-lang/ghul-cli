@@ -28,6 +28,9 @@ cells after it:
   `ghul`. `ghul` installed as a .NET tool uses this session, on every
   platform. `ghul repl --target llvm` starts the native session instead.
 
+Both sessions need compiler 97.2.0 or later. With an older compiler,
+`ghul repl` stops and tells you to run `ghul update`.
+
 Everything on this page works the same in both sessions, except where a
 section says otherwise.
 
@@ -187,9 +190,7 @@ overload, and the earlier function stays. After `f(x: int)` in one cell and
 `f(s: string)` in a later one, a cell can call both `f(1)` and `f("a")`. A
 new `f(x: int)` replaces the earlier `f(x: int)`. The compiler calls a function
 that you define in place of a library function that takes the same
-arguments, so your own `sqrt(x: double)` replaces `sqrt` from `use default`. This needs a
-compiler from version 97.0.0. With an older compiler, a new function hides
-every earlier function with the same name.
+arguments, so your own `sqrt(x: double)` replaces `sqrt` from `use default`.
 
 ## errors
 

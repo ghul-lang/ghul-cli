@@ -19,17 +19,21 @@ namespace Ghul.Repl is
     class DIAGNOSTIC_VIEW is
         init() is si
 
-        lines(diagnostics: Collections.List[string], label: string, source: string, colours: DiagnosticColours?) -> LIST[string] static is
+        lines(diagnostics: Collections.List[CELL_DIAGNOSTIC], label: string, source: string, colours: DiagnosticColours?) -> LIST[string] static is
             let source_lines = source.trim_end().split(['\n'])
             let groups = LIST[DIAGNOSTIC_GROUP]()
+
+            // The line each diagnostic is shown as: two that would show the
+            // same line are shown once.
             let seen = Collections.SET[string]()
 
-            for text in diagnostics do
+            for diagnostic in diagnostics do
+                let text = diagnostic.render()
+
                 if !seen.add(text) then
                     continue
                 fi
 
-                let diagnostic = CELL_DIAGNOSTIC.parse(text)
                 let at = _single_line(diagnostic.location, label, source_lines.count)
 
                 if groups.count > 0 then

@@ -1,5 +1,6 @@
 namespace Ghul.Jupyter is
     use Collections.LIST
+    use Ghul.Repl.Host.COMPILER_DIAGNOSTICS
     use Ghul.Repl.Host.COMPLETENESS_CHECK
     use Ghul.Repl.Host.HOST_SESSIONS
     use IO.Std
@@ -61,7 +62,7 @@ namespace Ghul.Jupyter is
 
     // The compiler the session needs: what ghul-cli's own REPL asks
     // for, since the kernel drives the same session.
-    MINIMUM_KERNEL_COMPILER: string => "59.8.0"
+    MINIMUM_KERNEL_COMPILER: string => COMPILER_DIAGNOSTICS.FIRST_VERSION
 
     _is_too_old(installed_version: string) -> bool is
         let installed: System.Version? mut

@@ -93,7 +93,7 @@ namespace Ghul.Repl.Host is
         hover(text: string, line: int, column: int) -> string?;
 
         /// What compiling text not yet submitted would report.
-        diagnostics(text: string) -> Collections.List[string]?;
+        diagnostics(text: string) -> Collections.List[Ghul.Repl.CELL_DIAGNOSTIC]?;
 
         /// Whether typed text is complete.
         check(text: string) -> Completeness;

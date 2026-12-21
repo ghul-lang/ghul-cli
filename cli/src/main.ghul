@@ -1455,6 +1455,11 @@ namespace Ghul.Cli is
             return 1
         fi
 
+        if let complaint = repl_compiler_too_old(ensured!) then
+            LOG.say(complaint)
+            return 1
+        fi
+
         let compiler = store.command(ensured!)
 
         let runtime_assembly = store.runtime_assembly(ensured!)
@@ -1483,6 +1488,15 @@ namespace Ghul.Cli is
 
         return 1
     si
+
+    // Why a session can't compile its cells with compiler `version`, or
+    // null if it can: a session reads the compiler's diagnostics as JSON.
+    repl_compiler_too_old(version: string) -> string? =>
+        if Ghul.Project.COMPILER_CHOICE.is_older_than(version, Host.COMPILER_DIAGNOSTICS.FIRST_VERSION) then
+            "ghul: compiler {version} is too old for the REPL and the Jupyter kernel, which need {Host.COMPILER_DIAGNOSTICS.FIRST_VERSION} or later; run ghul update"
+        else
+            null
+        fi
 
     // The first compiler with `--session-step`, which records where each
     // cell comes in a .NET session.
@@ -1524,6 +1538,11 @@ namespace Ghul.Cli is
             let chosen = compiler_for(Collections.MAP[string, Ghul.Project.VERSION_RANGE](), Ghul.Project.BUILD_OVERRIDES.none(), null, say)
 
             if !chosen? then
+                return null
+            fi
+
+            if let complaint = repl_compiler_too_old(chosen!.version) then
+                say(complaint)
                 return null
             fi
 
