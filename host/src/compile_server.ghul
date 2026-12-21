@@ -45,6 +45,10 @@ namespace Ghul.Repl.Host is
             for argument in REPL_COMPILER_ARGUMENTS.quieted do
                 start_info.argument_list.add(argument)
             od
+
+            for argument in REPL_COMPILER_ARGUMENTS.cell_value do
+                start_info.argument_list.add(argument)
+            od
             start_info.use_shell_execute = false
             start_info.redirect_standard_input = true
             start_info.redirect_standard_output = true

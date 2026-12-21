@@ -348,6 +348,9 @@ namespace Ghul.Jupyter.Tests is
         client.check(
             first > 0 /\ after == first + 2,
             "a silent execute takes a cell number, so the count goes from {first} to {after}")
+
+        // `N is the value of the cell whose execution count is N.
+        _execute(client, "`{after} * 10\n", "30")
     si
 
     _execution_count(content: string) -> int is

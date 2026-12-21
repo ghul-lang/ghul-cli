@@ -1,0 +1,106 @@
+namespace Ghul.Cli.Tests is
+    use Collections.LIST
+
+    use Ghul.Repl.CELL_REPLY
+    use Ghul.Repl.CELL_VALUE_NAME
+    use Ghul.Repl.LOADED_CELL
+    use Ghul.Repl.SESSION
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    @TestClass()
+    class CELL_VALUE_TESTS is
+        init() is si
+
+        _accept(session: SESSION, source: string, names: Collections.List[string]) is
+            session.accept(session.prepare(source), CELL_REPLY(DIAGNOSTIC_FIXTURE.none(), LOADED_CELL(names, LIST[string](), null)));
+        si
+
+        _accept_as(session: SESSION, label: int, source: string, names: Collections.List[string]) is
+            session.accept(session.prepare(source, label), CELL_REPLY(DIAGNOSTIC_FIXTURE.none(), LOADED_CELL(names, LIST[string](), null)));
+        si
+
+        @Test()
+        prelude__names_a_kept_value_by_its_cell_number() is
+            let session = SESSION(false)
+
+            _accept(session, "[1, 2, 3]\n", LIST[string]([CELL_VALUE_NAME]))
+
+            assert session.prelude() =~ "use `1 = cell1.cell_value\n";
+        si
+
+        @Test()
+        prelude__has_no_import_for_a_cell_that_kept_no_value() is
+            let session = SESSION(false)
+
+            _accept(session, "let x = 1\n", LIST[string](["x"]))
+
+            assert session.prelude() =~ "use cell1.`x\n";
+        si
+
+        @Test()
+        visible_names__leaves_out_the_value_variable() is
+            let session = SESSION(false)
+
+            _accept(session, "42\n", LIST[string]([CELL_VALUE_NAME]))
+
+            assert session.visible_names().count == 0;
+        si
+
+        @Test()
+        prelude__lets_a_name_the_user_defined_win() is
+            let session = SESSION(false)
+
+            _accept(session, "42\n", LIST[string]([CELL_VALUE_NAME]))
+            _accept(session, "let `1 = \"mine\"\n", LIST[string](["1"]))
+
+            assert session.prelude() =~ "use cell2.`1\n";
+        si
+
+        @Test()
+        prelude_for__leaves_out_the_value_import_for_a_cell_that_imports_the_name_itself() is
+            let session = SESSION(false)
+
+            _accept(session, "42\n", LIST[string]([CELL_VALUE_NAME]))
+
+            assert session.prelude_for("use `1 = System.Math.PI\n`1\n") =~ "";
+        si
+
+        @Test()
+        prelude__follows_the_cell_as_it_last_ran() is
+            let session = SESSION(false)
+
+            _accept(session, "42\n", LIST[string]([CELL_VALUE_NAME]))
+            _accept_as(session, 1, "43\n", LIST[string]([CELL_VALUE_NAME]))
+
+            assert session.prelude() =~ "use `1 = cell2.cell_value\n";
+        si
+
+        @Test()
+        prelude__drops_the_value_when_the_cell_runs_again_without_one() is
+            let session = SESSION(false)
+
+            _accept(session, "42\n", LIST[string]([CELL_VALUE_NAME]))
+            _accept_as(session, 1, "let y = 1\n", LIST[string](["y"]))
+
+            assert session.prelude() =~ "use cell2.`y\n";
+        si
+
+        @Test()
+        restore__brings_back_the_values_from_the_snapshot() is
+            let session = SESSION(false)
+
+            _accept(session, "42\n", LIST[string]([CELL_VALUE_NAME]))
+
+            let state = session.snapshot()
+
+            _accept_as(session, 1, "let y = 1\n", LIST[string](["y"]))
+            _accept(session, "\"two\"\n", LIST[string]([CELL_VALUE_NAME]))
+
+            session.restore(state)
+
+            assert session.prelude() =~ "use `1 = cell1.cell_value\n";
+        si
+    si
+si

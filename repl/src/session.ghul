@@ -213,7 +213,9 @@ namespace Ghul.Repl is
 
             for cell in _cells do
                 for name in cell.exports do
-                    result[name] = cell
+                    if !(name =~ CELL_VALUE_NAME) then
+                        result[name] = cell
+                    fi
                 od
             od
 
@@ -256,6 +258,17 @@ namespace Ghul.Repl is
                                 bound.add(earlier)
                             fi
                         od
+                    fi
+                fi
+            od
+
+            for entry in _units do
+                if
+                    !own_names.contains("{entry.key}") /\ !own_names.contains("`{entry.key}") /\
+                    !_bindings.contains_key("{entry.key}") /\ !_bindings.contains_key("`{entry.key}")
+                then
+                    if let directive = _value_import(entry.key, entry.value) then
+                        bound.add(directive)
                     fi
                 fi
             od
@@ -420,6 +433,10 @@ namespace Ghul.Repl is
                 let functions = Collections.SET[string](loaded.functions)
 
                 for name in loaded.exports do
+                    if name =~ CELL_VALUE_NAME then
+                        continue
+                    fi
+
                     let directive = import_of(cell.name, name)
 
                     if records_steps /\ functions.contains(name) then
@@ -607,6 +624,18 @@ namespace Ghul.Repl is
         // operator or a name that is also a keyword reads as a name.
         import_of(cell_name: string, name: string) -> string static => "use {cell_name}.`{name}"
 
+        // The import that names cell `label`'s value `` `label ``, or null if
+        // the submission that last ran as cell `label` didn't keep a value.
+        _value_import(label: int, index: int) -> string? is
+            for cell in _cells do
+                if cell.index == index /\ _has(cell.exports, CELL_VALUE_NAME) then
+                    return "use `{label} = {cell.name}.{CELL_VALUE_NAME}"
+                fi
+            od
+
+            return null
+        si
+
         // Drops each generated import that a failed compile of the
         // request reports an error in, so a name that cannot be imported
         // costs the session that one name rather than every later cell.
@@ -707,4 +736,8 @@ namespace Ghul.Repl is
     cell_name_for(index: int) -> string => "{CELL_NAME_STEM}{index}"
 
     CELL_NAME_STEM: string => "cell"
+
+    /// The name the compiler is told to keep each cell's final value under,
+    /// with `--cell-value`. A later cell reads cell N's value as `` `N ``.
+    CELL_VALUE_NAME: string => "cell_value"
 si

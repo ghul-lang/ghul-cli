@@ -52,6 +52,10 @@ namespace Ghul.Repl.Host is
             for argument in REPL_COMPILER_ARGUMENTS.quieted do
                 start_info.argument_list.add(argument)
             od
+
+            for argument in REPL_COMPILER_ARGUMENTS.cell_value do
+                start_info.argument_list.add(argument)
+            od
             start_info.argument_list.add("--submission")
             start_info.argument_list.add(ANALYSIS_SESSION.INPUT_NAME)
             start_info.argument_list.add("--analysis-idle-timeout")

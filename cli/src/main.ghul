@@ -1492,8 +1492,8 @@ namespace Ghul.Cli is
     // Why a session can't compile its cells with compiler `version`, or
     // null if it can: a session reads the compiler's diagnostics as JSON.
     repl_compiler_too_old(version: string) -> string? =>
-        if Ghul.Project.COMPILER_CHOICE.is_older_than(version, Host.COMPILER_DIAGNOSTICS.FIRST_VERSION) then
-            "ghul: compiler {version} is too old for the REPL and the Jupyter kernel, which need {Host.COMPILER_DIAGNOSTICS.FIRST_VERSION} or later; run ghul update"
+        if Ghul.Project.COMPILER_CHOICE.is_older_than(version, Host.REPL_COMPILER_ARGUMENTS.MINIMUM_COMPILER) then
+            "ghul: compiler {version} is too old for the REPL and the Jupyter kernel, which need {Host.REPL_COMPILER_ARGUMENTS.MINIMUM_COMPILER} or later; run ghul update"
         else
             null
         fi
