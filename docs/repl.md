@@ -156,10 +156,10 @@ running that cell again writes the file afresh.
 
 The session can't keep its state while a thread that a cell started is still
 running. After a cell that leaves a thread running, the session tells you so.
-Until the thread ends, if a cell crashes, you press Ctrl-C or you use `:replay`,
-the session can only go back to how it was before that cell. `Net` and
-`Process` start a thread the first time a cell uses them, and that thread
-doesn't end, so the session can't go back past that cell. With a compiler older
+Until the thread ends, the session can only go back to how it was before that
+cell. This applies if a cell crashes, or if you press Ctrl-C or use `:replay`.
+`Net` and `Process` start a thread the first time a cell uses them, and that
+thread doesn't end, so the session can't go back past that cell. With a compiler older
 than 97.4.0, a native cell can't start a thread: `Concurrency.start` throws an
 exception, and so does the first use of `Net` or `Process`.
 
