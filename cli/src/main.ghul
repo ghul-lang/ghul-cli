@@ -1542,6 +1542,10 @@ namespace Ghul.Cli is
         // fork server.
         let can_fork mut = false
 
+        // An older compiler writes a cell's value as one line, and refuses
+        // the flag that asks for its length.
+        let can_count_values mut = false
+
         if named? /\ named.length > 0 then
             compiler = Host.COMPILER_COMMAND("dotnet", named)
         else
@@ -1560,6 +1564,7 @@ namespace Ghul.Cli is
             let process = chosen!.compiler
 
             can_fork = process.leading_arguments.count == 0 /\ !Ghul.Project.COMPILER_CHOICE.is_older_than(chosen!.version, "96.14.0")
+            can_count_values = !Ghul.Project.COMPILER_CHOICE.is_older_than(chosen!.version, Host.REPL_COMPILER_ARGUMENTS.COUNTED_VALUE_COMPILER)
 
             compiler = Host.COMPILER_COMMAND(
                 process.file_name,
@@ -1609,6 +1614,8 @@ namespace Ghul.Cli is
 
         return () -> Host.NATIVE_SESSION is
             let session = Host.NATIVE_SESSION(compiler, tool!, host!, library_arguments, want_default_use)
+
+            session.wants_counted_values = can_count_values
 
             // A host from ghul-llvm 1.21.0 keeps checkpoints of the session.
             session.can_checkpoint = checkpoint_version? /\ checkpoint_version! >= System.Version(1, 21, 0)

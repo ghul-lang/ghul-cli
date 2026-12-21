@@ -24,6 +24,14 @@ namespace Ghul.Repl.Host is
         /// `COMPILER_DIAGNOSTICS.FLAG`, and `--cell-value` from 97.3.0.
         MINIMUM_COMPILER: string static => "97.3.0"
 
+        /// The first compiler that writes a native cell's value with its
+        /// length when given `counted_value`.
+        COUNTED_VALUE_COMPILER: string static => "97.5.0"
+
+        // Has a native cell write its value with its length, which
+        // `COUNTED_VALUE` reads, so the value can span lines.
+        counted_value: Collections.List[string] static => Collections.LIST[string](["--cell-value-length"])
+
         // Keeps each cell's final value in a variable, which later cells
         // read as `` `N ``.
         cell_value: Collections.List[string] static => Collections.LIST[string](["--cell-value", Ghul.Repl.CELL_VALUE_NAME])

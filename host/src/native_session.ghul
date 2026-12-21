@@ -30,10 +30,11 @@ namespace Ghul.Repl.Host is
         _want_default_use: bool
     ): CellSession is
         // What the host writes after a cell has run, and before the value
-        // the cell ended on. An older compiler writes the value as the rest
-        // of the line after VALUE_MARK. A newer one writes VALUE_LENGTH_MARK,
-        // the value's length in UTF-16 units, ':', the value and a newline,
-        // all in one write, so the value can span lines and nothing another
+        // the cell ended on. A compiler writes the value as the rest of the
+        // line after VALUE_MARK, unless the session asks for its length
+        // (`wants_counted_values`): then it writes VALUE_LENGTH_MARK, the
+        // value's length in UTF-16 units, ':', the value and a newline, all
+        // in one write, so the value can span lines and nothing another
         // thread writes can come inside it.
         DONE_MARK: char static => '\u0001'
         VALUE_MARK: char static => '\u0002'
@@ -73,6 +74,10 @@ namespace Ghul.Repl.Host is
         /// a cell that crashes or is interrupted leaves the session as it was
         /// before that cell, and `restore_before` can go back further.
         can_checkpoint: bool public
+
+        // Whether the compiler is one that writes a cell's value with its
+        // length, which this session then asks for.
+        wants_counted_values: bool public
 
         // The most checkpoints kept, besides the one taken when the host
         // started; the oldest is dropped first.
@@ -959,6 +964,11 @@ namespace Ghul.Repl.Host is
 
             arguments.add_range(["--target", "llvm", "--cell-link", "{previous}"])
             arguments.add_range(REPL_COMPILER_ARGUMENTS.cell_value)
+
+            if wants_counted_values then
+                arguments.add_range(REPL_COMPILER_ARGUMENTS.counted_value)
+            fi
+
             arguments.add_range(["--suppress", "impure-function-argument"])
             arguments.add(COMPILER_DIAGNOSTICS.FLAG)
 
