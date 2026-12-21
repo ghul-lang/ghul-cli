@@ -79,11 +79,18 @@ namespace Ghul.Jupyter is
             return JSON.object(members)
         si
 
-        install() -> string static is
+        install() -> string static => _write(contents())
+
+        // Writes a kernelspec that starts the kernel with `command`, in
+        // `environment`, and returns the directory it is in.
+        install(command: LIST[string], environment: LIST[(name: string, value: string)]) -> string static =>
+            _write(contents(command, environment))
+
+        _write(text: string) -> string static is
             let target = directory()
 
             IO.Directory.create_directory(target)
-            IO.File.write_all_text(Path.join([target, "kernel.json"]), contents())
+            IO.File.write_all_text(Path.join([target, "kernel.json"]), text)
 
             return target
         si

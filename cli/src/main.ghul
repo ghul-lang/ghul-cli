@@ -356,6 +356,7 @@ namespace Ghul.Cli is
         out.write_line("       ghul update [--check]")
         out.write_line("       ghul cache clear")
         out.write_line("       ghul repl")
+        out.write_line("       ghul jupyter [--target dotnet|llvm] kernel|install|uninstall|version")
         out.write_line("       ghul version")
         out.write_line("")
         out.write_line("<script> of - reads stdin")
@@ -1477,9 +1478,24 @@ namespace Ghul.Cli is
     si
 
     // `ghul repl --target llvm`: each cell is compiled natively and run in a
-    // host process that keeps every earlier cell loaded. `GHUL_REPL_COMPILER`
-    // names a ghul.dll to compile with in place of the installed compiler.
+    // host process that keeps every earlier cell loaded.
     cmd_repl_llvm(options: REPL_OPTIONS) -> int is
+        let make_session = native_session_maker(options.want_default_use)
+
+        if !make_session? then
+            return 1
+        fi
+
+        let terminal = Repl.TERMINAL(() -> Host.CellSession => make_session!(), options.want_default_use, options.theme)
+
+        return run_closing_on_signal(terminal)
+    si
+
+    // Makes native sessions, each compiling cells with the compiler a build
+    // would choose and running them in a host of its own, or says why it
+    // can't and returns null. `GHUL_REPL_COMPILER` names a ghul.dll to
+    // compile with in place of the installed compiler.
+    native_session_maker(want_default_use: bool) -> (() -> Host.NATIVE_SESSION)? is
         let say = (line: string) -> void => LOG.say(line)
 
         let named = System.Environment.get_environment_variable("GHUL_REPL_COMPILER")
@@ -1497,7 +1513,7 @@ namespace Ghul.Cli is
             let chosen = compiler_for(Collections.MAP[string, Ghul.Project.VERSION_RANGE](), Ghul.Project.BUILD_OVERRIDES.none(), null, say)
 
             if !chosen? then
-                return 1
+                return null
             fi
 
             let process = chosen!.compiler
@@ -1514,14 +1530,14 @@ namespace Ghul.Cli is
 
         if let (error): ERROR = tool then
             say(error)
-            return 1
+            return null
         fi
 
         let host = toolchain.host_executable(tool!)
 
         if let (error): ERROR = host then
             say(error)
-            return 1
+            return null
         fi
 
         let cache = Ghul.Project.LIBRARY_CACHE.for_this_user()
@@ -1537,7 +1553,7 @@ namespace Ghul.Cli is
             Ghul.Project.LOADED_PROJECT(manifest, cache_root(), Ghul.Project.BuildTarget.LLVM), cache, say)
 
         if !libraries? then
-            return 1
+            return null
         fi
 
         let library_arguments = Collections.LIST[string]()
@@ -1548,8 +1564,8 @@ namespace Ghul.Cli is
             library_arguments.add_range(library.files)
         od
 
-        let make_session = () -> Host.CellSession is
-            let session = Host.NATIVE_SESSION(compiler, tool!, host!, library_arguments, options.want_default_use)
+        return () -> Host.NATIVE_SESSION is
+            let session = Host.NATIVE_SESSION(compiler, tool!, host!, library_arguments, want_default_use)
 
             if can_fork then
                 session.use_fork_server()
@@ -1557,10 +1573,6 @@ namespace Ghul.Cli is
 
             return session
         si
-
-        let terminal = Repl.TERMINAL(make_session, options.want_default_use, options.theme)
-
-        return run_closing_on_signal(terminal)
     si
 
     // The compile server also ends by itself once this process has gone
@@ -2237,7 +2249,7 @@ namespace Ghul.Cli is
 
     // Whether `word` is one of the commands, rather than a script to run.
     is_verb(word: string) -> bool =>
-        ["run", "compile", "new", "add", "rosetta", "build", "test", "project", "install-compiler", "install", "update", "cache", "repl", "version"]
+        ["run", "compile", "new", "add", "rosetta", "build", "test", "project", "install-compiler", "install", "update", "cache", "repl", "jupyter", "version"]
             |> any(verb => verb =~ word)
 
     entry(args: ARRAY[string]) -> int is
@@ -2348,6 +2360,10 @@ namespace Ghul.Cli is
 
         if verb =~ "repl" then
             return cmd_repl(rest)
+        fi
+
+        if verb =~ "jupyter" then
+            return cmd_jupyter(rest)
         fi
 
         if verb =~ "version" \/ verb =~ "--version" then

@@ -5,58 +5,29 @@ namespace Ghul.Jupyter is
     use IO.Std
 
     entry(args: ARRAY[string]) -> int is
-        if args.count < 1 then
-            _write_usage()
+        let process_path = System.Environment.process_path
 
-            return 1
-        fi
+        let command =
+            KERNEL_COMMAND(
+                TOOL_COMMAND,
+                LAUNCH.command(process_path, Ghul.Reflection.Assembly.get_entry_assembly()?.location),
+                LAUNCH.environment(LAUNCH.current_dotnet_root(), LAUNCH.current_tools_directory(process_path)),
+                version(),
+                () -> KERNEL_SESSION? => _start_session())
 
-        case args[0]
-        when "kernel" then
-            if args.count < 2 then
-                Std.error.write_line("ghul-jupyter: kernel: missing connection file")
-
-                return 1
-            fi
-
-            return _run_kernel(args[1])
-        when "install" then
-            Std.write_line("kernel installed in {KERNELSPEC.install()}")
-
-            return 0
-        when "uninstall" then
-            if let removed = KERNELSPEC.uninstall() then
-                Std.write_line("kernel removed from {removed}")
-            else
-                Std.write_line("{KERNELSPEC.directory()}: no kernel installed")
-            fi
-
-            return 0
-        when "version" then
-            Std.write_line(version())
-
-            return 0
-        else
-            _write_usage()
-
-            return 1
-        esac
+        return command.run(args)
     si
 
-    _run_kernel(connection_file: string) -> int is
-        if !IO.File.exists(connection_file) then
-            Std.error.write_line("ghul-jupyter: {connection_file}: not found")
-
-            return 1
-        fi
-
+    // The .NET session: cells compiled by the managed compiler and run in
+    // this process.
+    _start_session() -> KERNEL_SESSION? is
         let compiler = COMPILER_LOCATION.find()
 
         if !compiler? then
             Std.error.write_line(
                 "ghul-jupyter: no managed ghul-compiler; run ghul install compiler --compiler-host dotnet, or set GHUL_COMPILER")
 
-            return 1
+            return null
         fi
 
         // The session needs what `ghul repl` needs. An older compiler
@@ -74,11 +45,6 @@ namespace Ghul.Jupyter is
             Std.error.write_line("ghul-jupyter: {complaint}")
         fi
 
-        let connection = CONNECTION.read(connection_file)
-
-        // Nothing the kernel writes on its own account may reach the
-        // front end's stdout: the protocol owns it. Notices go to
-        // stderr, which Jupyter shows in the kernel log.
         let session =
             HOST_SESSIONS.start(
                 compiler.command,
@@ -87,51 +53,10 @@ namespace Ghul.Jupyter is
                 true,
                 line => Std.error.write_line("ghul-jupyter: {line}"))
 
-        let kernel =
-            KERNEL(
-                connection,
-                session,
-                COMPLETENESS_CHECK(compiler.command, HOST_SESSIONS.new_session_directory()),
-                version(),
-                too_old)
-
-        // The session holds a compile server, which has to go when the
-        // kernel does however the kernel is asked to leave: a
-        // shutdown_request, a front end that died and took the parent
-        // watch's answer with it, or a signal.
-        //
-        // A signal only asks. Closing the session here would tear a
-        // compile server out from under a cell the main thread is in the
-        // middle of running, so the handler takes responsibility for the
-        // signal and leaves the closing to the ordinary path out, which
-        // is the only thread that knows the session is not in use.
-        let closed = CLOSE_ONCE(() -> void => session.close())
-
-        let on_signal =
-            (context: System.Runtime.InteropServices.PosixSignalContext) -> void is
-                context.cancel = true
-
-                kernel.stop("{context.signal}")
-            si
-
-        let interrupt =
-            System.Runtime.InteropServices.PosixSignalRegistration.create(
-                System.Runtime.InteropServices.PosixSignal.SIGINT,
-                on_signal)
-
-        let terminate =
-            System.Runtime.InteropServices.PosixSignalRegistration.create(
-                System.Runtime.InteropServices.PosixSignal.SIGTERM,
-                on_signal)
-
-        try
-            return kernel.run()
-        finally
-            closed.close()
-
-            interrupt.dispose()
-            terminate.dispose()
-        yrt
+        return KERNEL_SESSION(
+            session,
+            COMPLETENESS_CHECK(compiler.command, HOST_SESSIONS.new_session_directory()),
+            too_old)
     si
 
     // The compiler the session needs: what ghul-cli's own REPL asks
@@ -166,12 +91,5 @@ namespace Ghul.Jupyter is
         fi
 
         return "0.0.0"
-    si
-
-    _write_usage() is
-        Std.error.write_line("usage: ghul-jupyter kernel <connection-file>")
-        Std.error.write_line("       ghul-jupyter install")
-        Std.error.write_line("       ghul-jupyter uninstall")
-        Std.error.write_line("       ghul-jupyter version")
     si
 si

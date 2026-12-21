@@ -67,6 +67,27 @@ jobs:
     - name: Run unit tests
       run: dotnet test unit-tests
 
+  # The kernel in the native session, run by the managed build; the Native
+  # AOT jobs run the same test on the binary a machine without .NET has.
+  jupyter_native:
+    name: Jupyter kernel, native session
+    needs: [version]
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 15
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Restore local tools
+      run: dotnet tool restore
+
+    - name: Update the local ghul.compiler to the latest published
+      run: dotnet tool update --local ghul.compiler
+
+    - name: Run the Jupyter kernel test in the native session
+      run: ./tests/jupyter-native.sh
+
   build_and_smoke_test:
     name: Build and smoke test
     needs: [version]
@@ -159,7 +180,7 @@ jobs:
 
   publish_package:
     name: Publish package
-    needs: [version, unit_tests, build_and_smoke_test]
+    needs: [version, unit_tests, build_and_smoke_test, jupyter_native]
 
     timeout-minutes: 10
 
@@ -268,6 +289,12 @@ jobs:
     - name: Test ghul update
       shell: bash
       run: ./tests/update.sh build/ghul
+
+    # The kernel a machine without .NET runs: this binary, trimmed, with the
+    # messaging library inside it.
+    - name: Test the Jupyter kernel
+      shell: bash
+      run: ./tests/jupyter-native.sh build/ghul
 
     # The one property this whole thing exists for: what is installed runs
     # on its own. A binary that had picked up a dependency on the .NET
@@ -411,6 +438,12 @@ jobs:
     - name: Test ghul update
       shell: bash
       run: ./tests/update.sh build/ghul
+
+    # The kernel a machine without .NET runs: this binary, trimmed, with the
+    # messaging library inside it.
+    - name: Test the Jupyter kernel
+      shell: bash
+      run: ./tests/jupyter-native.sh build/ghul
 
     - name: Check the archive is self-contained
       shell: bash
