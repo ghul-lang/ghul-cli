@@ -10,10 +10,16 @@ namespace Ghul.Repl.Host is
     class CELL_RUN(value: object?, error: string?, was_interrupted: bool);
 
     // Runs one cell at a time on a thread of its own, so that the thread
-    // asking can stop waiting for it. .NET cannot stop a thread from
-    // outside, so an interrupted cell is abandoned rather than ended: it
-    // runs on in the background until it finishes or the process does,
-    // and whatever it produces then is thrown away. Its thread is a
+    // asking can stop waiting for it. Every cell runs on the same thread:
+    // asynchronous code resumes on the event loop of the thread that
+    // started it, so a future one cell starts can complete only while a
+    // later cell drives that same loop.
+    //
+    // .NET cannot stop a thread from outside, so an interrupted cell is
+    // abandoned rather than ended: it runs on in the background until it
+    // finishes or the process does, and whatever it produces then is
+    // thrown away. Its thread takes no more cells, and ends once that
+    // cell does; the next cell starts a new thread. The thread is a
     // background one, so it never keeps the process alive.
     //
     // A cell is compiled before it runs, and an interrupt can arrive
@@ -24,6 +30,9 @@ namespace Ghul.Repl.Host is
         // Set from begin_cell, or from run for a cell run on its own,
         // until the cell ends; interrupting sets it.
         _interrupt: ManualResetEventSlim?
+
+        // The thread that runs the cells, until a cell on it is abandoned.
+        _worker: CELL_WORKER?
 
         // Deeply recursive cells need more than a thread's default stack.
         STACK_SIZE: int static => 64 * 1024 * 1024
@@ -68,15 +77,16 @@ namespace Ghul.Repl.Host is
                 yrt
             si
 
-            let thread = Thread(start, STACK_SIZE)
+            if !_worker? then
+                _worker = CELL_WORKER(STACK_SIZE)
+            fi
 
-            thread.is_background = true
-            thread.name = "ghul cell"
+            let worker = _worker!
 
             _interrupt = interrupt
 
             try
-                thread.start()
+                worker.post(start)
 
                 WaitHandle.wait_any([finished.wait_handle, interrupt.wait_handle])
             finally
@@ -93,6 +103,9 @@ namespace Ghul.Repl.Host is
                 return CELL_RUN(null, null, false)
             fi
 
+            worker.retire()
+            _worker = null
+
             return CELL_RUN(null, null, true)
         si
 
@@ -108,6 +121,37 @@ namespace Ghul.Repl.Host is
             fi
 
             return false
+        si
+    si
+
+    // One background thread that runs the work posted to it in order.
+    class CELL_WORKER is
+        _queue: System.Collections.Concurrent.BlockingCollection[System.Threading.ThreadStart]
+
+        init(stack_size: int) is
+            _queue = System.Collections.Concurrent.BlockingCollection[System.Threading.ThreadStart]()
+
+            let serve: System.Threading.ThreadStart = () -> void is
+                for work in _queue.get_consuming_enumerable() do
+                    work.invoke()
+                od
+            si
+
+            let thread = Thread(serve, stack_size)
+
+            thread.is_background = true
+            thread.name = "ghul cell"
+            thread.start()
+        si
+
+        post(work: System.Threading.ThreadStart) is
+            _queue.add(work)
+        si
+
+        // Takes no more work: the thread ends once the work it is running
+        // now finishes.
+        retire() is
+            _queue.complete_adding()
         si
     si
 si
