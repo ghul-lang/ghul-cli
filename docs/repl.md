@@ -143,6 +143,14 @@ before that cell, `:replay` says so and runs the cells on the session as it
 is. The .NET session doesn't keep
 earlier states, so `:replay` is for the native session only.
 
+Going back doesn't undo what a cell did to a file. When the session goes back,
+after `:replay`, Ctrl-C or a crash, the file stays as the later cells left it.
+If a cell that runs again writes to a file the session still has open, it
+writes after what is already there. If a cell wrote text to a file and the
+session hadn't yet written that text out when it kept its state, the session
+writes that text again. If you open a file, write it and close it in one cell,
+running that cell again writes the file afresh.
+
 ## imports
 
 The session gives every cell the compiler's default imports
@@ -271,7 +279,9 @@ status it gave, as it would end a program.
 A cell that crashes takes down the process that runs your cells. The session
 tells you, goes back to how it was before that cell, and carries on at the
 next prompt with everything the earlier cells defined. A cell can't start a
-thread in the native session yet; the session reports that in the same way.
+thread in the native session yet: `Concurrency.start` throws an exception. The
+first use of `Net` or `Process` also throws one, because each of them starts a
+thread of its own.
 With ghul-llvm older than 1.21.0, the session restarts instead, and the
 definitions and values from that cell and earlier ones are gone.
 
