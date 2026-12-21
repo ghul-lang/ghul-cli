@@ -86,6 +86,7 @@ jobs:
       run: dotnet tool update --local ghul.compiler
 
     - name: Run the Jupyter kernel test in the native session
+      timeout-minutes: 6
       run: ./tests/jupyter-native.sh
 
   build_and_smoke_test:
@@ -122,6 +123,7 @@ jobs:
       run: ./tests/project.sh
 
     - name: Run the Jupyter kernel test
+      timeout-minutes: 6
       run: ./tests/jupyter.sh
 
     # Every package carries the run's version: they are released together
@@ -292,9 +294,18 @@ jobs:
 
     # The kernel a machine without .NET runs: this binary, trimmed, with the
     # messaging library inside it.
+    # A kernel that dies leaves the test waiting on each check in turn, so
+    # the step has a limit of its own: a hang fails here, named, rather
+    # than running into the job's limit, which GitHub reports as cancelled.
     - name: Test the Jupyter kernel
+      timeout-minutes: 6
       shell: bash
       run: ./tests/jupyter-native.sh build/ghul
+
+    - name: Test the native REPL
+      timeout-minutes: 6
+      shell: bash
+      run: ./tests/repl-native.sh build/ghul
 
     # The one property this whole thing exists for: what is installed runs
     # on its own. A binary that had picked up a dependency on the .NET
@@ -441,9 +452,18 @@ jobs:
 
     # The kernel a machine without .NET runs: this binary, trimmed, with the
     # messaging library inside it.
+    # A kernel that dies leaves the test waiting on each check in turn, so
+    # the step has a limit of its own: a hang fails here, named, rather
+    # than running into the job's limit, which GitHub reports as cancelled.
     - name: Test the Jupyter kernel
+      timeout-minutes: 6
       shell: bash
       run: ./tests/jupyter-native.sh build/ghul
+
+    - name: Test the native REPL
+      timeout-minutes: 6
+      shell: bash
+      run: ./tests/repl-native.sh build/ghul
 
     - name: Check the archive is self-contained
       shell: bash

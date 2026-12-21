@@ -64,6 +64,8 @@ namespace Ghul.Jupyter.Tests is
 
         let client = CLIENT(connection)
 
+        client.watch(() => process.has_exited)
+
         try
             if want_abandon then
                 return _abandon(client)
