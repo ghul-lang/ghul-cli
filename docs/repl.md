@@ -409,6 +409,52 @@ without editing. The rules for submitting a cell are the same, with one
 difference: a construct written over several lines submits the cell when it
 closes. A `.` line and a line that ends in `\` work as they do at a terminal.
 
+## a session for another program
+
+`ghul repl --protocol` starts a session for another program to use rather than
+a person. The program writes one JSON request per line to standard input, and
+the session writes one JSON reply per line to standard output. It works with
+both sessions, so `--target llvm` and `--target dotnet` take it as usual.
+
+```json
+{"id": 1, "op": "evaluate", "source": "6 * 7"}
+{"id": 2, "op": "interrupt"}
+{"id": 3, "op": "close"}
+```
+
+Each reply carries the `id` of its request, as it was written. `evaluate`
+submits `source` as a cell, and its reply gives the cell's number and how it
+ended:
+
+```json
+{"id":1,"cell":1,"status":"ok","type":"int","text":"42","output":"","error_output":"","diagnostics":[]}
+```
+
+- `status` is `ok`, `failed` (the cell didn't compile, so it doesn't declare
+  anything), `threw`, `interrupted`, or `lost`. `lost` means the cell ended the
+  process that runs the cells, by crashing or by calling `exit`. The session
+  goes back to an earlier state, and the reply's `message` names it. If the
+  cell called `exit`, the reply also has its `exit_status`.
+- `type` and `text` are there if the cell ended on a value: `text` is the value
+  as the terminal shows it.
+- `threw` adds `exception`, the name of the exception's type, and `message`.
+- `output` and `error_output` hold what the cell wrote to standard output and
+  standard error.
+- `diagnostics` lists what the compiler reported. Each has `severity`
+  (`error` or `warning`), `code`, `message`, a `related` list, and `line`,
+  `column`, `end_line` and `end_column` within the cell's text. A position in
+  another file also has a `path`.
+
+The session reads requests while a cell runs, so `interrupt` stops the running
+cell straight away. Its reply has `was_running`, which is false if no cell was
+running. `close` ends the session. The session also ends when its input
+closes. A line that isn't a request with an `op` gets a reply with `status`
+`error` and a `message`.
+
+Standard output only carries replies. If a thread that a cell started writes
+after the cell ends, that text goes to standard error, along with `ghul`'s own
+messages.
+
 ## the compiler in the .NET session
 
 The .NET session starts one compiler before the first prompt and keeps it
