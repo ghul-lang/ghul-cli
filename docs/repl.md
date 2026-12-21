@@ -274,7 +274,9 @@ Interrupting a cell in a notebook does the same:
   definitions of the interrupted cell. .NET can't stop a running thread from
   outside, so the session abandons the cell rather than ending it. The cell
   might keep running in the background, using a core or writing output,
-  until it finishes or the session ends.
+  until it finishes or the session ends. Asynchronous work that earlier cells
+  started inside `Concurrency.run` is abandoned with it, so any future that
+  this work would have completed never completes.
 
 ## commands
 
