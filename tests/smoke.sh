@@ -912,6 +912,22 @@ for expected in "carried 32 8 1 end" "still using previous POINT: area"; do
     fi
 done
 
+echo "smoke: 'ghul repl --target llvm' adds to types declared in earlier cells, and names what still uses the earlier type..." >&2
+repl_carry_out="$(dotnet "$cli" repl --target llvm < "$repl_carry_in" 2>"$scratch/repl-carry.err")" || {
+    echo "smoke: ghul repl --target llvm exited non-zero:" >&2
+    cat "$scratch/repl-carry.err" >&2
+    exit 1
+}
+repl_carry_all="$repl_carry_out$(cat "$scratch/repl-carry.err")"
+for expected in "carried 32 8 1 end" "still using previous POINT: area"; do
+    if [[ "$repl_carry_all" != *"$expected"* ]]; then
+        echo "smoke: expected ghul repl --target llvm to show '$expected', got:" >&2
+        echo "$repl_carry_out" >&2
+        cat "$scratch/repl-carry.err" >&2
+        exit 1
+    fi
+done
+
 echo "smoke: 'ghul repl' lets a later cell use an earlier cell's underscore names..." >&2
 repl_private_in="$scratch/repl-private-in.txt"
 cat > "$repl_private_in" <<'REPL'
