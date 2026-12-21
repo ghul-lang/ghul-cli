@@ -455,6 +455,46 @@ if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") "$scratch/repl-native-expe
     exit 1
 fi
 
+echo "smoke: a function redefined in a later cell replaces it going forward, on both hosts..." >&2
+repl_redefine_in="$scratch/repl-redefine-in.txt"
+cat > "$repl_redefine_in" <<'REPL'
+f(x: int) -> int => 1
+g() -> int => f(0)
+f(0)
+f(x: int) -> int => 2
+f(0)
+g()
+h(n) => n + 1
+k() -> int => h(0)
+h(n) => n + 100
+h(0)
+k()
+REPL
+# Later cells call the newest definition, whether its signature is written
+# or inferred; a caller compiled in an earlier cell keeps the definition it
+# was compiled against.
+cat > "$scratch/repl-redefine-expected.txt" <<'REPL'
+ghūl repl; :help for commands
+> > > int: 1
+> > int: 2
+> int: 1
+> > > > int: 100
+> int: 1
+>
+REPL
+for target in dotnet llvm; do
+    dotnet "$cli" repl --target "$target" < "$repl_redefine_in" > "$scratch/repl-redefine.out" 2> "$scratch/repl-redefine.err" || {
+        echo "smoke: ghul repl --target $target exited non-zero:" >&2
+        cat "$scratch/repl-redefine.out" "$scratch/repl-redefine.err" >&2
+        exit 1
+    }
+    if ! diff <(sed 's/ *$//' "$scratch/repl-redefine.out" | sed '/^$/d') "$scratch/repl-redefine-expected.txt" >&2; then
+        echo "smoke: ghul repl --target $target did not replace a redefined function going forward (< shown, > expected)" >&2
+        cat "$scratch/repl-redefine.err" >&2
+        exit 1
+    fi
+done
+
 echo "smoke: 'ghul repl' keeps going after cells whose compiled form holds generated names..." >&2
 repl_generated_in="$scratch/repl-generated-in.txt"
 cat > "$repl_generated_in" <<'REPL'
