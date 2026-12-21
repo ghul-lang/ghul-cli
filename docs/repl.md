@@ -36,6 +36,7 @@ section says otherwise.
 
 ## submitting a cell
 
+A cell is finished when its last line produces a value, or when you say so.
 The session submits a cell when you finish a line that is an expression or a
 call, and then shows the value. So you can write a short program as one cell
 that ends on the value you want:
@@ -44,7 +45,7 @@ that ends on the value you want:
 1> let x = 123
  | let y = 2
  | x * y
-246
+int: 246
 ```
 
 The session keeps the cell open after a line that finishes a `let`, an
