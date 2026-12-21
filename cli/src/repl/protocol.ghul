@@ -1,0 +1,322 @@
+namespace Ghul.Cli.Repl is
+    use Collections.LIST
+    use IO.Std
+    use Ghul.Jupyter.JSON
+    use Ghul.Repl.CELL_DIAGNOSTIC
+    use Ghul.Repl.CELL_DISPLAY
+    use Ghul.Repl.CELL_LOCATION
+    use Ghul.Repl.CELL_TAIL
+    use Ghul.Repl.Host.CellSession
+    use Ghul.Repl.Host.SUBMIT_RESULT
+    use System.Text.Json.JsonDocument
+    use System.Text.Json.JsonElement
+    use System.Text.Json.JsonValueKind
+
+    // One request read from a protocol line: its id, as the JSON it was
+    // written as, its operation and the source it carries.
+    class PROTOCOL_REQUEST(id: string, op: string, source: string?);
+
+    // `ghul repl --protocol`: a session driven by a program rather than a
+    // person. Each line on standard input is a JSON request, and each
+    // reply is one JSON line on standard output. Nothing else is written
+    // there: what a cell writes comes back in its reply, and anything
+    // written between cells goes to standard error.
+    class PROTOCOL(_make_session: () -> CellSession) is
+        _replies: IO.TextWriter
+        _lock: object
+
+        init(..) is
+            _replies = Std.out
+            _lock = object()
+        si
+
+        run() -> int is
+            let session = _make_session()
+
+            // Output that arrives outside a cell, such as a thread a cell
+            // started that writes later, must not land among the replies.
+            Std.set_out(Std.error)
+
+            let requests = System.Collections.Concurrent.BlockingCollection[string]()
+
+            // An interrupt has to be read while a cell runs, so the lines are
+            // read on a thread of their own. An interrupt is acted on there;
+            // everything else waits its turn.
+            Concurrency.start(() is
+                while let line = Std.read_line() do
+                    let request = PROTOCOL_REPLY.parse(line)
+
+                    if request? /\ request.op =~ "interrupt" then
+                        _write(PROTOCOL_REPLY.interrupted(request.id, session.interrupt()))
+                    else
+                        requests.add(line)
+                    fi
+                od
+
+                requests.complete_adding()
+            si)
+
+            for line in requests.get_consuming_enumerable() do
+                let request = PROTOCOL_REPLY.parse(line)
+
+                if !request? then
+                    _write(PROTOCOL_REPLY.error("null", "a request is one JSON object with an op"))
+                    continue
+                fi
+
+                case request.op
+                when "close" then
+                    _write(PROTOCOL_REPLY.closed(request.id))
+                    break
+                when "evaluate" then
+                    if let source = request.source then
+                        _write(_evaluate(session, request.id, source))
+                    else
+                        _write(PROTOCOL_REPLY.error(request.id, "evaluate needs a source"))
+                    fi
+                else
+                    _write(PROTOCOL_REPLY.error(request.id, "unknown op: {request.op}"))
+                esac
+            od
+
+            session.close()
+
+            return 0
+        si
+
+        _evaluate(session: CellSession, id: string, source: string) -> string is
+            let cell = session.next_cell_number
+            // A cell's own threads can write while it runs, so the writers
+            // are synchronized.
+            let out_text = IO.StringWriter()
+            let err_text = IO.StringWriter()
+            let out = IO.TextWriter.synchronized(out_text)
+            let err = IO.TextWriter.synchronized(err_text)
+            let display = CELL_DISPLAY()
+
+            let previous_out = Std.out
+            let previous_error = Std.error
+            let text = if source.ends_with("\n") then source else "{source}\n" fi
+
+            let result mut = SUBMIT_RESULT(false, LIST[CELL_DIAGNOSTIC](), null, null, null, false)
+
+            try
+                Std.set_out(out)
+                Std.set_error(err)
+
+                result = session.submit(text, value => (display.use_runtime(session.runtime); display.format(value)))
+            finally
+                out.flush()
+                err.flush()
+
+                Std.set_out(previous_out)
+                Std.set_error(previous_error)
+            yrt
+
+            let type =
+                if result.value? then
+                    result.value_type ?? _type_of_tail(session, text)
+                else
+                    null
+                fi
+
+            return PROTOCOL_REPLY.evaluated(id, cell, result, type, out_text.to_string() ?? "", err_text.to_string() ?? "")
+        si
+
+        // The type of the expression the cell ends on, asked of the analyser
+        // as the terminal asks it, where the build didn't give it.
+        _type_of_tail(session: CellSession, source: string) -> string? =>
+            if let tail = CELL_TAIL.of(source),
+                hovered = session.hover(TYPE_QUERY.probe(tail), 1, TYPE_QUERY.column)
+            then
+                TYPE_QUERY.type_from_hover(hovered)
+            else
+                null
+            fi
+
+        _write(reply: string) is
+            System.Threading.Monitor.enter(_lock)
+
+            try
+                _replies.write_line(reply)
+                _replies.flush()
+            finally
+                System.Threading.Monitor.exit(_lock)
+            yrt
+        si
+    si
+
+    // The protocol's requests read and its replies written, apart from the
+    // session that answers them.
+    class PROTOCOL_REPLY is
+        init() is si
+
+        // A request, or null for a line that isn't a JSON object with a
+        // string `op`. An absent id is written as null.
+        parse(line: string) -> PROTOCOL_REQUEST? static is
+            try
+                let root = JsonDocument.parse(line, _).root_element
+
+                if root.value_kind != JsonValueKind.OBJECT then
+                    return null
+                fi
+
+                let op = _string(root, "op")
+
+                if !op? then
+                    return null
+                fi
+
+                let id: JsonElement mut
+                let id_text = if root.try_get_property("id", id ref) then id.get_raw_text() else "null" fi
+
+                return PROTOCOL_REQUEST(id_text, op, _string(root, "source"))
+            catch e: Ghul.Exception
+                return null
+            yrt
+        si
+
+        // What an evaluated cell did. `status` is `ok`, `failed` (it didn't
+        // compile or load), `threw`, `interrupted` or `lost` (it took down
+        // the process that runs the cells).
+        evaluated(id: string, cell: int, result: SUBMIT_RESULT, type: string?, output: string, error_output: string) -> string static is
+            let members = LIST[(name: string, value: string)]()
+
+            members.add((name = "id", value = id))
+            members.add((name = "cell", value = "{cell}"))
+
+            if let status = result.exit_status then
+                members.add((name = "status", value = JSON.quote("lost")))
+                members.add((name = "exit_status", value = "{status}"))
+                members.add((name = "message", value = JSON.quote("the cell called exit with status {status}")))
+            elif let lost = result.lost then
+                members.add((name = "status", value = JSON.quote("lost")))
+                members.add((name = "message", value = JSON.quote(lost)))
+            elif !result.is_accepted then
+                members.add((name = "status", value = JSON.quote("failed")))
+
+                if let error = result.run_error then
+                    members.add((name = "message", value = JSON.quote(error)))
+                fi
+            elif result.was_interrupted then
+                members.add((name = "status", value = JSON.quote("interrupted")))
+            elif let error = result.run_error then
+                let thrown = Ghul.Jupyter.ERROR_TRACEBACK.name_and_message(unhandled(error_output) ?? error)
+
+                members.add((name = "status", value = JSON.quote("threw")))
+                members.add((name = "exception", value = JSON.quote(thrown.name)))
+                members.add((name = "message", value = JSON.quote(thrown.message)))
+            else
+                members.add((name = "status", value = JSON.quote("ok")))
+            fi
+
+            if let text = cast string?(result.value) then
+                if type? /\ !type.contains("!!!") then
+                    members.add((name = "type", value = JSON.quote(type)))
+                fi
+
+                members.add((name = "text", value = JSON.quote(text)))
+            fi
+
+            if let note = result.note then
+                members.add((name = "note", value = JSON.quote(note)))
+            fi
+
+            members.add((name = "output", value = JSON.quote(output)))
+            members.add((name = "error_output", value = JSON.quote(error_output)))
+            members.add((name = "diagnostics", value = JSON.array(LIST[string](result.records |> Ghul.Pipes.map(r => diagnostic(r, "cell-{cell}"))))))
+
+            return JSON.object(members)
+        si
+
+        // The exception a native cell threw, as `Type: message`, from the
+        // line the runtime writes to standard error before the process
+        // ends, or null if it wrote none. The run error itself only gives
+        // the exit status.
+        unhandled(error_output: string) -> string? static is
+            let prefix = "Unhandled exception. "
+
+            for line in error_output.split(['\n']) do
+                if line.starts_with(prefix) then
+                    return line.substring(prefix.length).trim_end()
+                fi
+            od
+
+            return null
+        si
+
+        // A diagnostic as a record. A position in the cell itself is given as
+        // a line and column within the cell's text; one anywhere else also
+        // names its path.
+        diagnostic(record: CELL_DIAGNOSTIC, label: string) -> string static is
+            let members = LIST[(name: string, value: string)]()
+
+            members.add((name = "severity", value = JSON.quote(if record.severity =~ "warn" then "warning" else record.severity fi)))
+            members.add((name = "code", value = if let code = record.code then JSON.quote(code) else "null" fi))
+            members.add((name = "message", value = JSON.quote(record.message)))
+
+            _place(members, record.location, label)
+
+            let related = LIST[string]()
+
+            for r in record.related do
+                let place = LIST[(name: string, value: string)]()
+
+                place.add((name = "message", value = JSON.quote(r.message)))
+
+                _place(place, r.location, label)
+
+                related.add(JSON.object(place))
+            od
+
+            members.add((name = "related", value = JSON.array(related)))
+
+            return JSON.object(members)
+        si
+
+        interrupted(id: string, was_running: bool) -> string static =>
+            JSON.object(LIST[(name: string, value: string)]([
+                (name = "id", value = id),
+                (name = "status", value = JSON.quote("ok")),
+                (name = "was_running", value = if was_running then "true" else "false" fi)
+            ]))
+
+        closed(id: string) -> string static =>
+            JSON.object(LIST[(name: string, value: string)]([
+                (name = "id", value = id),
+                (name = "status", value = JSON.quote("closed"))
+            ]))
+
+        error(id: string, message: string) -> string static =>
+            JSON.object(LIST[(name: string, value: string)]([
+                (name = "id", value = id),
+                (name = "status", value = JSON.quote("error")),
+                (name = "message", value = JSON.quote(message))
+            ]))
+
+        _place(members: LIST[(name: string, value: string)], location: CELL_LOCATION?, label: string) static is
+            if !location? then
+                return
+            fi
+
+            if !(location.path =~ label) then
+                members.add((name = "path", value = JSON.quote(location.path)))
+            fi
+
+            members.add((name = "line", value = "{location.start_line}"))
+            members.add((name = "column", value = "{location.start_column}"))
+            members.add((name = "end_line", value = "{location.end_line}"))
+            members.add((name = "end_column", value = "{location.end_column}"))
+        si
+
+        _string(element: JsonElement, name: string) -> string? static is
+            let value: JsonElement mut
+
+            if element.try_get_property(name, value ref) /\ value.value_kind == JsonValueKind.STRING then
+                return value.get_string()
+            fi
+
+            return null
+        si
+    si
+si

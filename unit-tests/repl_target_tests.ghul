@@ -7,7 +7,7 @@ namespace Ghul.Cli.Tests is
         init() is si
 
         _options(want_llvm: bool, is_target_given: bool) -> REPL_OPTIONS =>
-            REPL_OPTIONS(true, true, Repl.ThemeChoice.AUTO, want_llvm, is_target_given)
+            REPL_OPTIONS(true, true, Repl.ThemeChoice.AUTO, want_llvm, is_target_given, false)
 
         @Test()
         repl_is_native__when_asked_for() is

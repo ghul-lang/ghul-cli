@@ -1070,6 +1070,30 @@ if [[ -n "$(compile_servers)" ]]; then
     exit 1
 fi
 
+echo "smoke: 'ghul repl --protocol' answers each request with one JSON line..." >&2
+cat > "$scratch/protocol-in.txt" <<'PROTOCOL'
+{"id": 1, "op": "evaluate", "source": "write_line(\"hi\")\n6 * 7"}
+{"id": 2, "op": "evaluate", "source": "let n: int = \"x\""}
+{"id": 3, "op": "close"}
+PROTOCOL
+cat > "$scratch/protocol-expected.txt" <<'PROTOCOL'
+{"id":1,"cell":1,"status":"ok","type":"int","text":"42","output":"hi\n","error_output":"","diagnostics":[]}
+{"id":2,"cell":2,"status":"failed","output":"","error_output":"","diagnostics":[{"severity":"error","code":"cannot-convert-type","message":"\u0027string\u0027 is not assignable to \u0027int\u0027","line":1,"column":5,"end_line":1,"end_column":17,"related":[]}]}
+{"id":3,"status":"closed"}
+PROTOCOL
+for target in dotnet llvm; do
+    timeout 300 dotnet "$cli" repl --target "$target" --protocol < "$scratch/protocol-in.txt" > "$scratch/protocol.out" 2> "$scratch/protocol.err" || {
+        echo "smoke: ghul repl --target $target --protocol exited non-zero:" >&2
+        cat "$scratch/protocol.out" "$scratch/protocol.err" >&2
+        exit 1
+    }
+    if ! diff "$scratch/protocol.out" "$scratch/protocol-expected.txt" >&2; then
+        echo "smoke: ghul repl --target $target --protocol replied with something else (< replied, > expected)" >&2
+        cat "$scratch/protocol.err" >&2
+        exit 1
+    fi
+done
+
 echo "smoke: a signal ends the session and its compile server..." >&2
 repl_fifo="$scratch/repl-fifo"
 mkfifo "$repl_fifo"

@@ -1356,7 +1356,7 @@ namespace Ghul.Cli is
         options.want_llvm \/ (!options.is_target_given /\ cannot_host_dotnet /\ llvm_is_released)
 
     // What `ghul repl` was asked for.
-    class REPL_OPTIONS(want_server: bool, want_default_use: bool, theme: Repl.ThemeChoice, want_llvm: bool, is_target_given: bool) is
+    class REPL_OPTIONS(want_server: bool, want_default_use: bool, theme: Repl.ThemeChoice, want_llvm: bool, is_target_given: bool, want_protocol: bool) is
         // Null when an argument is not one the session takes.
         parse(args: Collections.List[string]) -> REPL_OPTIONS? static is
             let want_server mut = true
@@ -1364,6 +1364,7 @@ namespace Ghul.Cli is
             let theme mut = Repl.ThemeChoice.AUTO
             let want_llvm mut = false
             let is_target_given mut = false
+            let want_protocol mut = false
             let i mut = 0
 
             while i < args.count do
@@ -1372,6 +1373,8 @@ namespace Ghul.Cli is
                     want_server = false
                 when "--no-default-use" then
                     want_default_use = false
+                when "--protocol" then
+                    want_protocol = true
                 when "--target" then
                     i = i + 1
                     is_target_given = true
@@ -1412,7 +1415,7 @@ namespace Ghul.Cli is
                 i = i + 1
             od
 
-            return REPL_OPTIONS(want_server, want_default_use, theme, want_llvm, is_target_given)
+            return REPL_OPTIONS(want_server, want_default_use, theme, want_llvm, is_target_given, want_protocol)
         si
     si
 
@@ -1420,7 +1423,7 @@ namespace Ghul.Cli is
         let options = REPL_OPTIONS.parse(args)
 
         if !options? then
-            Std.error.write_line("usage: ghul repl [--target dotnet|llvm] [--no-server] [--no-default-use] [--theme dark|light|none]")
+            Std.error.write_line("usage: ghul repl [--target dotnet|llvm] [--no-server] [--no-default-use] [--theme dark|light|none] [--protocol]")
 
             return 1
         fi
@@ -1481,6 +1484,10 @@ namespace Ghul.Cli is
                 return session
             si
 
+            if options.want_protocol then
+                return Repl.PROTOCOL(make_session).run()
+            fi
+
             let terminal =
                 Repl.TERMINAL(make_session, options.want_default_use, options.theme)
 
@@ -1509,6 +1516,10 @@ namespace Ghul.Cli is
 
         if !make_session? then
             return 1
+        fi
+
+        if options.want_protocol then
+            return Repl.PROTOCOL(() -> Host.CellSession => make_session!()).run()
         fi
 
         let terminal = Repl.TERMINAL(() -> Host.CellSession => make_session!(), options.want_default_use, options.theme)
