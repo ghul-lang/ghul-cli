@@ -248,11 +248,13 @@ The session hasn't submitted the cell, so the cell doesn't get a number and
 `:cells` doesn't list it. Up brings it back from history. If you haven't
 typed anything, Ctrl-C doesn't do anything.
 
-While a cell is running, Ctrl-C interrupts it and brings the prompt back:
+While a cell is running, Ctrl-C interrupts it and brings the prompt back.
+Interrupting a cell in a notebook does the same:
 
 - The native session ends the cell and goes back to how it was before the
-  cell ran, so nothing the interrupted cell did is kept. If it didn't keep
-  that state, it keeps everything the earlier cells defined, and tells you.
+  cell ran, so nothing the interrupted cell did is kept: the session discards
+  its definitions as well as its values. If it didn't keep that state, it
+  keeps everything the earlier cells defined, and tells you.
 - The .NET session keeps everything it has defined, including the
   definitions of the interrupted cell. .NET can't stop a running thread from
   outside, so the session abandons the cell rather than ending it. The cell
