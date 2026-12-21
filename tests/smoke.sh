@@ -492,20 +492,21 @@ if [ "$status" -ne 3 ] || grep -q "int: 5" "$scratch/repl-native.out"; then
     exit 1
 fi
 
-echo "smoke: 'ghul repl --target llvm' goes back to the cell before one that crashes, and says a thread can't start..." >&2
+echo "smoke: 'ghul repl --target llvm' goes back to the cell before one that crashes, and a cell can start a thread..." >&2
 cat > "$repl_native_in" <<'REPL'
 let x = 5
 deep(n: int) -> int => deep(n + 1) + 1
 let y = [1, 2, 3] |> LIST()
 deep(0)
 y.count + x
-let t = Concurrency.start(() -> int => 1)
+Concurrency.run(Concurrency.start(() -> int => 41)) + 1
 x
 REPL
 cat > "$scratch/repl-native-expected.txt" <<'REPL'
 ghūl repl; :help for commands
 > > > > > int: 8
-> > int: 5
+> int: 42
+> int: 5
 >
 REPL
 dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
@@ -514,10 +515,32 @@ dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out
     exit 1
 }
 if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") "$scratch/repl-native-expected.txt" >&2 \
-    || ! grep -q "the cell crashed, with signal 11; the session is back to how it was after cell 3" "$scratch/repl-native.err" \
-    || ! grep -q "a thread could not be started" "$scratch/repl-native.err"; then
+    || ! grep -q "the cell crashed, with signal 11; the session is back to how it was after cell 3" "$scratch/repl-native.err"; then
     echo "smoke: ghul repl --target llvm did not go back after a crash (< shown, > expected)" >&2
     cat "$scratch/repl-native.err" >&2
+    exit 1
+fi
+
+echo "smoke: a native REPL cell can use Net and Process, which start a thread of their own..." >&2
+cat > "$repl_native_in" <<'REPL'
+exchange(listener: Net.Tcp.Listener) -> Concurrency.Future[string?] is let client = await Net.Tcp.connect(listener.endpoint)!; let server = await listener.accept()!; await client.send_line("over the loopback")!; let line = await server.receive_line()!; client.close(); server.close(); return line si
+let listener = Concurrency.run(() => Net.Tcp.listen(Net.Endpoint(Net.Address.LOOPBACK, 0)))!
+"net: {Concurrency.run(() => exchange(listener))}"
+let child = Concurrency.run(() => Process.start(Process.Command("sh", ["-c", "exit 3"])))!
+"process: {Concurrency.run(() => child.wait(5000))}"
+REPL
+dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
+    echo "smoke: ghul repl --target llvm exited non-zero in cells that use Net and Process:" >&2
+    cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
+    exit 1
+}
+# The thread Net starts keeps running, so the session says once that it
+# can't go back past that cell.
+if ! grep -q "string: net: over the loopback" "$scratch/repl-native.out" \
+    || ! grep -q "string: process: 3" "$scratch/repl-native.out" \
+    || ! grep -q "a thread is still running after cell 2" "$scratch/repl-native.err"; then
+    echo "smoke: ghul repl --target llvm didn't run cells that use Net and Process:" >&2
+    cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
     exit 1
 fi
 
