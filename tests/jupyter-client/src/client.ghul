@@ -22,11 +22,15 @@ namespace Ghul.Jupyter.Tests is
         _control: CHANNEL
         _iopub: NetMQ.Sockets.SubscriberSocket
         _failures: LIST[string]
+        _kernel_is_gone: () -> bool
+        _has_seen_kernel_go: bool
+        _stop_after: Time.DateTime
 
         init(..) is
             _signer = SIGNER(_connection.key)
             _messages = MESSAGES("test-session")
             _failures = LIST[string]()
+            _kernel_is_gone = () => false
 
             _shell = CHANNEL("shell", NetMQ.Sockets.DealerSocket(">{_connection.shell_address}"), _signer)
 
@@ -38,6 +42,33 @@ namespace Ghul.Jupyter.Tests is
         si
 
         failures: Collections.List[string] => _failures
+
+        // Tells the client how to tell that the kernel's process has
+        // ended. Once it has, a wait reads for one more second, for what
+        // the kernel sent before it went, and then gives up, so a kernel
+        // that crashes fails each check after it at once rather than
+        // after that check's whole budget.
+        watch(kernel_is_gone: () -> bool) is
+            _kernel_is_gone = kernel_is_gone
+        si
+
+        // Whether a wait with this deadline should go on.
+        is_waiting(deadline: Time.DateTime) -> bool is
+            let now = Time.DateTime.utc_now
+
+            if now >= deadline then
+                return false
+            fi
+
+            if !_has_seen_kernel_go /\ _kernel_is_gone() then
+                _has_seen_kernel_go = true
+                _stop_after = now.add_seconds(1.0)
+
+                Std.write_line("  the kernel's process has exited")
+            fi
+
+            return !_has_seen_kernel_go \/ now < _stop_after
+        si
 
         check(condition: bool, what: string) is
             if condition then
@@ -116,7 +147,7 @@ namespace Ghul.Jupyter.Tests is
         _reply_to_any(channel: CHANNEL, msg_ids: string[], budget: Time.TimeSpan) -> MESSAGE? is
             let deadline = Time.DateTime.utc_now.add(budget)
 
-            while Time.DateTime.utc_now < deadline do
+            while is_waiting(deadline) do
                 if let message = channel.try_receive(Time.TimeSpan.from_milliseconds(200L)), parent = JSON.string_member(message.parent_header, "msg_id") /\ msg_ids |> any(id => id =~ parent) then
                     return message
                 fi
@@ -131,7 +162,7 @@ namespace Ghul.Jupyter.Tests is
             let seen = LIST[MESSAGE]()
             let deadline = Time.DateTime.utc_now.add_seconds(60.0)
 
-            while Time.DateTime.utc_now < deadline do
+            while is_waiting(deadline) do
                 let frames = Collections.LIST[ARRAY[ubyte]]()
 
                 if !NetMQ.ReceivingSocketExtensions.try_receive_multipart_bytes(
@@ -167,7 +198,7 @@ namespace Ghul.Jupyter.Tests is
         published_within(msg_id: string, budget: Time.TimeSpan, wanted: (MESSAGE) -> bool) -> bool is
             let deadline = Time.DateTime.utc_now.add(budget)
 
-            while Time.DateTime.utc_now < deadline do
+            while is_waiting(deadline) do
                 let frames = Collections.LIST[ARRAY[ubyte]]()
 
                 if !NetMQ.ReceivingSocketExtensions.try_receive_multipart_bytes(
@@ -205,7 +236,7 @@ namespace Ghul.Jupyter.Tests is
             // A status can come before any reply: the kernel publishes one
             // as it starts. So this asks again until it has both, taking a
             // reply to any request it has sent.
-            while Time.DateTime.utc_now < deadline do
+            while is_waiting(deadline) do
                 sent.add(send("kernel_info_request", JSON.EMPTY_OBJECT))
 
                 if !reply? then
