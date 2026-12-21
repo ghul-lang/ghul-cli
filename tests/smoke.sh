@@ -487,34 +487,92 @@ if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") "$scratch/repl-native-expe
     exit 1
 fi
 
-echo "smoke: ':replay N' goes back to before cell N and submits it and the cells after it again..." >&2
+echo "smoke: the native REPL's cells stay numbered: ':edit N', ':run N', ':replay N' and ':cells'..." >&2
 cat > "$repl_native_in" <<'REPL'
 let x = 1
 let x = x + 10
 x
 let x = 100
+:edit 2
+let x = x + 20
+x
 :replay 2
 x
+:run 3
+:edit 1
+let x = 2
+:replay 2
+:cells
 REPL
 cat > "$scratch/repl-native-expected.txt" <<'REPL'
 ghūl repl; :help for commands
 > > > int: 11
-> > ghul: the session is back to how it was before cell 2
-5> let x = x + 10
-6> x
-int: 11
-7> let x = 100
+> > > > int: 120
+> ghul: the session is back to how it was before cell 2
+2> let x = x + 20
+3> x
+int: 21
+4> let x = 100
+5> x
+int: 100
 > int: 100
->
+> 3> x
+int: 100
+> > > ghul: the state from before cell 2 wasn't kept; the session is back to how it was when it started, and cell 1 runs again first
+1> let x = 2
+2> let x = x + 20
+3> x
+int: 22
+4> let x = 100
+5> x
+int: 100
+6> x
+int: 100
+> 1  ok          let x = 2  (edited)
+2  ok          let x = x + 20  (edited)
+3  ok          x
+4  ok          let x = 100
+5  ok          x
+6  ok          x
+> 
 REPL
 dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
-    echo "smoke: ghul repl --target llvm exited non-zero during :replay:" >&2
+    echo "smoke: ghul repl --target llvm exited non-zero in the notebook scenario:" >&2
     cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
     exit 1
 }
-if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") "$scratch/repl-native-expected.txt" >&2; then
-    echo "smoke: ':replay 2' showed something else (< shown, > expected)" >&2
+if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") <(sed 's/ *$//' "$scratch/repl-native-expected.txt") >&2; then
+    echo "smoke: the native notebook scenario showed something else (< shown, > expected)" >&2
     cat "$scratch/repl-native.err" >&2
+    exit 1
+fi
+
+echo "smoke: on .NET too, ':edit N' replaces cell N in place and ':run N' runs it as it stands..." >&2
+repl_notebook_in="$scratch/repl-notebook-in.txt"
+cat > "$repl_notebook_in" <<'REPL'
+let x = 1
+x
+:edit 1
+let x = 5
+:run 2
+:replay 1
+REPL
+cat > "$scratch/repl-notebook-expected.txt" <<'REPL'
+ghūl repl; :help for commands
+> > int: 1
+> > > 2> x
+int: 5
+> :replay needs the native REPL; :run 1.. runs the cells again on top of this session
+> 
+REPL
+dotnet "$cli" repl < "$repl_notebook_in" > "$scratch/repl-notebook.out" 2> "$scratch/repl-notebook.err" || {
+    echo "smoke: ghul repl exited non-zero in the notebook scenario:" >&2
+    cat "$scratch/repl-notebook.out" "$scratch/repl-notebook.err" >&2
+    exit 1
+}
+if ! diff <(sed 's/ *$//' "$scratch/repl-notebook.out") <(sed 's/ *$//' "$scratch/repl-notebook-expected.txt") >&2; then
+    echo "smoke: the .NET notebook scenario showed something else (< shown, > expected)" >&2
+    cat "$scratch/repl-notebook.err" >&2
     exit 1
 fi
 

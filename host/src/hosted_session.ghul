@@ -57,10 +57,9 @@ namespace Ghul.Repl.Host is
         INTERRUPTED
     si
 
-    // One submission, as `:cells` lists it: the number it was given, its
-    // text, and how it ended.
-    // A rerun names the cell whose text it submitted again.
-    class CELL_RECORD(number: int, source: string, status: CellStatus, rerun_of: int?);
+    /// One cell as it now stands: its number, its current text, how it last
+    /// ended, and whether its text has changed since it first ran.
+    class CELL_RECORD(number: int, source: string, status: CellStatus, is_edited: bool);
 
     // The cells' own load context. The tool is itself a ghūl program, so
     // its process already holds a ghūl runtime - the one it was built
@@ -118,9 +117,13 @@ namespace Ghul.Repl.Host is
             = value is _session.records_steps = value; si
 
         init(..) is
-            _submissions = Collections.LIST[CELL_RECORD]()
+            _notebook = NOTEBOOK()
             _runner = CELL_RUNNER()
             _session = SESSION(_want_default_use)
+
+            if let server: SERVER_BACKEND = _backend then
+                server.label_of = (index: int) -> int => _session.label_of(index)
+            fi
             _context = SESSION_LOAD_CONTEXT(_probe_directory)
             _assemblies = Collections.MAP[string, Assembly]()
             _references = Collections.LIST[string]()
@@ -321,16 +324,13 @@ namespace Ghul.Repl.Host is
             yrt
         si
 
-        // Every submission so far, oldest first, whether or not it
-        // compiled.
-        submissions: Collections.List[CELL_RECORD] => _submissions
+        cells: Collections.List[CELL_RECORD] => _notebook.cells
 
-        // The number the next submission will take.
-        next_cell_number: int => _session.next_index
+        next_cell_number: int => _notebook.next_number
 
-        _submissions: Collections.LIST[CELL_RECORD]
+        _notebook: NOTEBOOK
 
-        submit(source: string) -> SUBMIT_RESULT => _submit_recorded(source, null, null)
+        submit(source: string) -> SUBMIT_RESULT => _run_as(_notebook.next_number, source, null)
 
         // A cell submitted with a way to present the value it ends on.
         // `present` runs on the cell's own thread straight after the
@@ -339,40 +339,22 @@ namespace Ghul.Repl.Host is
         // the cell. The result carries what `present` returned in place
         // of the value, and whatever it throws as the cell's run error.
         submit(source: string, present: (object?) -> object?) -> SUBMIT_RESULT =>
-            _submit_recorded(source, null, present)
+            _run_as(_notebook.next_number, source, present)
 
-        // The text of an earlier cell submitted again, as a cell of its
-        // own with a number of its own.
-        rerun(number: int) -> SUBMIT_RESULT? => rerun(number, null)
+        run(number: int, present: ((object?) -> object?)?) -> SUBMIT_RESULT? =>
+            if let cell = _notebook.cell(number) then _run_as(number, cell.source, present) else null fi
 
-        // The same, with the value presented as submit presents it.
-        rerun(number: int, present: ((object?) -> object?)?) -> SUBMIT_RESULT? is
-            for record in _submissions do
-                if record.number == number then
-                    return _submit_recorded(record.source, number, present)
-                fi
-            od
+        edit(number: int, source: string, present: ((object?) -> object?)?) -> SUBMIT_RESULT? =>
+            if _notebook.cell(number)? then _run_as(number, source, present) else null fi
 
-            return null
-        si
-
-        _submit_recorded(source: string, rerun_of: int?, present: ((object?) -> object?)?) -> SUBMIT_RESULT is
-            let request = _with_references(_session.prepare(source))
+        // Compiles and runs `source` on the session as it stands, as cell
+        // `number`, and records it in the notebook.
+        _run_as(number: int, source: string, present: ((object?) -> object?)?) -> SUBMIT_RESULT is
+            let request = _with_references(_session.prepare(source, number))
 
             let result = _submit_in_cell(source, request, present)
 
-            let status =
-                if !result.is_accepted then
-                    CellStatus.FAILED
-                elif result.was_interrupted then
-                    CellStatus.INTERRUPTED
-                elif result.run_error? then
-                    CellStatus.THREW
-                else
-                    CellStatus.OK
-                fi
-
-            _submissions.add(CELL_RECORD(request.index, source, status, rerun_of))
+            _notebook.record(number, source, NOTEBOOK.status_of(result))
 
             return result
         si
@@ -444,7 +426,7 @@ namespace Ghul.Repl.Host is
                 _analysis?.add(IO.Path.get_full_path(assembly_path))
             fi
 
-            let run = _runner.run(() => _presented(CELL_ENTRY.run(loaded), present))
+            let run = _runner.run(() => _presented(CELL_ENTRY.run(loaded, (index: int) -> int => _session.label_of(index)), present))
 
             return SUBMIT_RESULT(true, diagnostics, run.value, null, run.error, run.was_interrupted)
         si

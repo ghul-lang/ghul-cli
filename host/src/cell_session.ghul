@@ -6,10 +6,11 @@ namespace Ghul.Repl.Host is
     /// text not yet submitted. A session that hosts its cells in this process
     /// and one that hands them to a native host both answer it.
     trait CellSession open is
-        /// Every submission so far, oldest first, whether or not it compiled.
-        submissions: Collections.List[CELL_RECORD];
+        /// The cells as they now stand, numbered from 1, whether or not they
+        /// compiled.
+        cells: Collections.List[CELL_RECORD];
 
-        /// The number the next submission will take.
+        /// The number the next new cell takes.
         next_cell_number: int;
 
         /// The assemblies and packages added with `add_reference` and
@@ -38,21 +39,34 @@ namespace Ghul.Repl.Host is
         /// - present: shows the value the cell ends on
         submit(source: string, present: (object?) -> object?) -> SUBMIT_RESULT;
 
-        /// The text of an earlier cell submitted again, or null where there
-        /// is no such cell.
+        /// Runs an earlier cell's text again on the session as it stands,
+        /// as that cell, or returns null where there is no such cell. What
+        /// it defines replaces what the cell defined before; later cells
+        /// keep what they were compiled against.
         ///
         /// - number: the earlier cell
         /// - present: shows the value the cell ends on, or null
-        rerun(number: int, present: ((object?) -> object?)?) -> SUBMIT_RESULT?;
+        run(number: int, present: ((object?) -> object?)?) -> SUBMIT_RESULT?;
+
+        /// Replaces an earlier cell's text and runs it on the session as it
+        /// stands, as that cell, or returns null where there is no such
+        /// cell. Later cells aren't run, and keep what they were compiled
+        /// against.
+        ///
+        /// - number: the earlier cell
+        /// - source: the cell's new text
+        /// - present: shows the value the cell ends on, or null
+        edit(number: int, source: string, present: ((object?) -> object?)?) -> SUBMIT_RESULT?;
 
         /// Whether `restore_before` can bring back an earlier state.
         can_restore: bool => false
 
-        /// Brings the session back to how it was before an earlier cell ran,
-        /// and returns the cell it is back after, 0 for the start of the
-        /// session; null where that state was not kept.
+        /// Brings the session back to how it was after cells 1 to `p` ran in
+        /// order, as they now stand, for the largest `p` below `number` whose
+        /// state was kept, and returns `p`; null where no such state was kept.
+        /// `p` is `number - 1` unless an earlier cell has changed since.
         ///
-        /// - number: the earlier cell
+        /// - number: the cell to go back to before
         restore_before(number: int) -> int? => null
 
         /// Stops the cell in progress. False when no cell is in progress.

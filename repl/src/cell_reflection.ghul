@@ -132,7 +132,14 @@ namespace Ghul.Repl is
     // is still part of it: it compiled, so its definitions are there for
     // later cells whatever its own code then did.
     class CELL_ENTRY is
-        run(cell: LOADED_CELL) -> RUN_RESULT static is
+        run(cell: LOADED_CELL) -> RUN_RESULT static => run(cell, (index: int) -> int => index)
+
+        /// Runs a loaded cell's entry, and describes what it threw with
+        /// each cell's frames named by the cell's label.
+        ///
+        /// - cell: the loaded cell
+        /// - label_of: the label of the cell compiled as submission `index`
+        run(cell: LOADED_CELL, label_of: (int) -> int) -> RUN_RESULT static is
             let globals = cell.globals
 
             if !globals? then
@@ -167,9 +174,9 @@ namespace Ghul.Repl is
             catch e: System.Reflection.TargetInvocationException
                 let inner = e.inner_exception
 
-                return RUN_RESULT(null, CELL_ERROR.describe(inner ?? e))
+                return RUN_RESULT(null, CELL_ERROR.describe(inner ?? e, label_of))
             catch e: Ghul.Exception
-                return RUN_RESULT(null, CELL_ERROR.describe(e))
+                return RUN_RESULT(null, CELL_ERROR.describe(e, label_of))
             yrt
         si
 
@@ -200,7 +207,9 @@ namespace Ghul.Repl is
     // it passed through, with a cell's frames naming the cell by its
     // label, and without the frames of the reflection call that ran it.
     class CELL_ERROR is
-        describe(e: Ghul.Exception) -> string static is
+        describe(e: Ghul.Exception) -> string static => describe(e, (index: int) -> int => index)
+
+        describe(e: Ghul.Exception, label_of: (int) -> int) -> string static is
             let result = Text.StringBuilder("{e.get_type().full_name}: {e.message}")
             let frames = System.Diagnostics.StackTrace(e, false).get_frames()
 
@@ -209,7 +218,7 @@ namespace Ghul.Repl is
             // A cell's entry and the wrapper that calls it are one frame
             // to the user.
             for frame in frames do
-                if let line = _frame(frame) /\ !(line =~ previous) then
+                if let line = _frame(frame, label_of) /\ !(line =~ previous) then
                     result.append("\n   at {line}")
 
                     previous = line
@@ -227,7 +236,7 @@ namespace Ghul.Repl is
             return result.to_string()
         si
 
-        _frame(frame: System.Diagnostics.StackFrame) -> string? static is
+        _frame(frame: System.Diagnostics.StackFrame, label_of: (int) -> int) -> string? static is
             let method = frame.get_method()
 
             if !method? then
@@ -247,7 +256,7 @@ namespace Ghul.Repl is
             fi
 
             if let index = _cell_index(space) then
-                let label = cell_label_for(index)
+                let label = cell_label_for(label_of(index))
 
                 if owner.name =~ GLOBALS_TYPE_NAME then
                     if method.name =~ MAIN_ENTRY_NAME \/ method.name =~ USER_ENTRY_NAME then

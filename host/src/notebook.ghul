@@ -1,0 +1,54 @@
+namespace Ghul.Repl.Host is
+    /// The cells of a session as they now stand, numbered from 1: each
+    /// cell's current text and how it last ended. A cell run again, or
+    /// edited and run, keeps its number.
+    class NOTEBOOK is
+        /// The cells, first to last.
+        cells: Collections.List[CELL_RECORD] => _cells
+
+        _cells: Collections.LIST[CELL_RECORD]
+
+        init() is
+            _cells = Collections.LIST[CELL_RECORD]()
+        si
+
+        /// The number the next new cell takes.
+        next_number: int => _cells.count + 1
+
+        /// Cell `number`, or null where there is no such cell.
+        ///
+        /// - number: the cell's number, from 1
+        cell(number: int) -> CELL_RECORD? =>
+            if number >= 1 /\ number <= _cells.count then _cells[number - 1] else null fi
+
+        /// Records that cell `number` ran with `source` and ended with
+        /// `status`: a new cell where `number` is the next number, otherwise
+        /// the cell already there, which is marked edited where its text
+        /// changed.
+        ///
+        /// - number: the cell's number
+        /// - source: the text that ran
+        /// - status: how it ended
+        record(number: int, source: string, status: CellStatus) is
+            if number == next_number then
+                _cells.add(CELL_RECORD(number, source, status, false))
+            elif let earlier = cell(number) then
+                _cells[number - 1] = CELL_RECORD(number, source, status, earlier.is_edited \/ !(earlier.source =~ source))
+            fi
+        si
+
+        /// How a cell ended, from what submitting it returned.
+        ///
+        /// - result: what submitting the cell returned
+        status_of(result: SUBMIT_RESULT) -> CellStatus static =>
+            if !result.is_accepted then
+                CellStatus.FAILED
+            elif result.was_interrupted then
+                CellStatus.INTERRUPTED
+            elif result.run_error? then
+                CellStatus.THREW
+            else
+                CellStatus.OK
+            fi
+    si
+si

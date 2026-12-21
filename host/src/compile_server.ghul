@@ -131,7 +131,11 @@ namespace Ghul.Repl.Host is
         // answering is the session's doing rather than a fault to report.
         _is_closing: bool
 
+        /// The label shown for the cell compiled as submission `index`.
+        label_of: (int) -> int public
+
         init(..) is
+            label_of = (index: int) -> int => index
             _server = _connection
             _exchange_lock = object()
 
@@ -340,7 +344,7 @@ namespace Ghul.Repl.Host is
             let labelled = Text.Regex.replace(
                 reason,
                 "[^\\s:]*cell([0-9]+)\\.(ghul|dll)\\b",
-                m => Ghul.Repl.cell_label_for(int.parse(m.groups[1].value)))
+                m => Ghul.Repl.cell_label_for(label_of(int.parse(m.groups[1].value))))
 
             if !_is_closing then
                 _say("ghul: {labelled}; compiling per cell")

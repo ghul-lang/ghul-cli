@@ -104,37 +104,44 @@ text.
 
 ## cell numbers
 
-The prompt shows the number of the next cell. Every cell you submit gets a
-number, including a cell that doesn't compile. A command such as `:cells`
-doesn't get a number.
+The session is a list of numbered cells, like a notebook. The prompt shows
+the number of the next new cell. Every cell you submit gets a number,
+including a cell that doesn't compile. A command such as `:cells` doesn't
+get a number. When you run a cell again or edit it, it keeps its number.
+Messages name a cell by its label, `cell-3` for the third cell.
 
-Messages name a cell by its label, `cell-3` for the third cell. Code names
-the same cell `cell3`, so `cell3.x` is the third cell's `x`.
+`:cells` lists the cells as they now stand. For each cell it shows the first
+line, how the cell last ended (`ok`, `failed`, `threw` or `interrupted`),
+and `edited` if you have changed its text. `:cells 3` shows the whole of the
+third cell.
 
-`:cells` lists the cells so far. For each cell it shows the first line and
-how the cell ended: `ok`, `failed`, `threw` or `interrupted`. `:cells 3`
-shows the whole of the third cell.
+`:run 3` runs the third cell again, as it now stands, on the session as it
+is. What it defines replaces what it defined before. Later cells keep what
+they used when they ran, until you run them again.
 
-`:rerun 3` submits the text of the third cell again as a new cell with its
-own number. `:cells` lists the new cell as a rerun of 3.
-
-`:rerun 3..` submits the third cell again, and then every later cell that ran
-to the end the first time, in order. It skips the cells that failed, threw or
-were interrupted, and it stops at the first cell that doesn't run to the end
-this time. Use it after you redefine something that later cells used: it
-brings those cells up to date.
-
-`:replay 3` brings the native session back to how it was before the third
-cell ran, then submits the third cell and every later cell that ran to the
-end, as `:rerun 3..` does. The cells before the third aren't run again, so
-whatever they printed or wrote isn't repeated. The session keeps the state
-before each of the last 20 cells; for an older cell, or after a cell that
-started a thread, `:replay` says so and runs the cells on top of the session
-as it is. The .NET session doesn't keep earlier states, so `:replay` is for
-the native session only.
+`:run 3..` runs the third cell, then every later cell whose last run went to
+the end, in order. It skips the cells that failed, threw or were
+interrupted, and it stops at the first cell that doesn't run to the end this
+time. Use it after you redefine something that later cells used: it brings
+those cells up to date.
 
 `:edit 3` puts the text of the third cell at the next prompt, where you can
-change it and submit it as a new cell.
+change it. When you submit it, it replaces the third cell and runs on the
+session as it is. It stays the third cell, and later cells aren't run again.
+If the input isn't a terminal, the session reads the next cell from the
+input, and that cell replaces the third cell.
+
+`:replay 3` brings the native session back to how it was before the third
+cell ran, then runs the third cell and the later cells as `:run 3..` does.
+The cells before the third aren't run again, so whatever they printed or
+wrote isn't repeated. The session keeps the state after each of the last 20
+cells. If it doesn't have the state from before the third cell, for example
+because you have edited an earlier cell since, it goes back to the latest
+state it has from before that cell. It names the cells that will run again
+first, because what they do happens again. If it doesn't have any state from
+before that cell, `:replay` says so and runs the cells on the session as it
+is. The .NET session doesn't keep
+earlier states, so `:replay` is for the native session only.
 
 ## imports
 
@@ -241,11 +248,13 @@ The session hasn't submitted the cell, so the cell doesn't get a number and
 `:cells` doesn't list it. Up brings it back from history. If you haven't
 typed anything, Ctrl-C doesn't do anything.
 
-While a cell is running, Ctrl-C interrupts it and brings the prompt back:
+While a cell is running, Ctrl-C interrupts it and brings the prompt back.
+Interrupting a cell in a notebook does the same:
 
 - The native session ends the cell and goes back to how it was before the
-  cell ran, so nothing the interrupted cell did is kept. If it didn't keep
-  that state, it keeps everything the earlier cells defined, and tells you.
+  cell ran, so nothing the interrupted cell did is kept: the session discards
+  its definitions as well as its values. If it didn't keep that state, it
+  keeps everything the earlier cells defined, and tells you.
 - The .NET session keeps everything it has defined, including the
   definitions of the interrupted cell. .NET can't stop a running thread from
   outside, so the session abandons the cell rather than ending it. The cell
@@ -326,7 +335,7 @@ that references it. `:reset` starts
 a session with no references. The native session doesn't support `:ref` or
 `:nuget` yet, and says so.
 
-`:save FILE` writes the cells that ran to the end to FILE, each after a
+`:save FILE` writes every cell, as it now stands, to FILE, each after a
 `// cell N` line. `:load FILE` submits the cells in FILE in order, each as a
 new cell, and stops at the first cell that doesn't run to the end. If the
 file doesn't have any `// cell N` lines, `:load` submits the whole file as
