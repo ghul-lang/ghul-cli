@@ -23,7 +23,7 @@ namespace Ghul.Cli.Tests is
 
         // A cell that compiled, exporting the given names.
         _compiled(names: Collections.List[string]) -> CELL_REPLY =>
-            CELL_REPLY(_no_diagnostics(), LOADED_CELL(names, null))
+            CELL_REPLY(_no_diagnostics(), LOADED_CELL(names, LIST[string](), null))
 
         _accept(session: SESSION, source: string, names: Collections.List[string]) -> CELL_REQUEST is
             let request = session.prepare(source)

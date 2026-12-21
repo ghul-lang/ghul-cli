@@ -54,7 +54,7 @@ namespace Ghul.Cli.Tests is
             let session = SESSION()
             let request = session.prepare("let x = 1\n")
 
-            session.accept(request, CELL_REPLY(LIST[string](), LOADED_CELL(LIST[string](["x"]), null)));
+            session.accept(request, CELL_REPLY(LIST[string](), LOADED_CELL(LIST[string](["x"]), LIST[string](), null)));
 
             return session
         si

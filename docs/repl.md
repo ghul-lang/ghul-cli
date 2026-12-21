@@ -151,6 +151,15 @@ they were compiled with. The new definition can have a different type, so
 A new definition can read the value it replaces. After `let x = 10, y = 20`,
 the cell `let x = x + y` makes `x` 30.
 
+A function is different if the new one takes other arguments: it adds an
+overload, and the earlier function stays. After `f(x: int)` in one cell and
+`f(s: string)` in a later one, a cell can call both `f(1)` and `f("a")`. A
+new `f(x: int)` replaces the earlier `f(x: int)`. The compiler calls a function
+that you define in place of a library function that takes the same
+arguments, so your own `sqrt(x: double)` replaces `sqrt` from `use default`. This needs a
+compiler from version 96.15.6. With an older compiler, a new function hides
+every earlier function with the same name.
+
 ## errors
 
 The session shows an error or a warning with the line it points at, and puts

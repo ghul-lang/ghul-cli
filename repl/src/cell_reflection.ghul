@@ -7,10 +7,12 @@ namespace Ghul.Repl is
     class RUN_RESULT(value: object?, error: string?);
 
     // A cell's assembly, read: the names later cells can import from it,
-    // and the entry to run. What namespace they sit in is not read back,
-    // since the request already named it.
+    // those of them that name functions, and the entry to run. What
+    // namespace they sit in is not read back, since the request already
+    // named it.
     class LOADED_CELL(
         exports: Collections.List[string],
+        functions: Collections.List[string],
         globals: Ghul.Type?
     );
 
@@ -31,6 +33,7 @@ namespace Ghul.Repl is
         // accessors - is left out. The spelling is already ghūl's.
         read(assembly: Assembly) -> LOADED_CELL static is
             let exports = LIST[string]()
+            let functions = LIST[string]()
 
             let types = assembly.get_types()
             let globals: Ghul.Type? mut = null
@@ -60,6 +63,7 @@ namespace Ghul.Repl is
                 for method in globals_type.get_methods(flags) do
                     if !method.is_special_name /\ !_is_entry_point_name(method.name) then
                         _add_once(exports, method.name)
+                        _add_once(functions, method.name)
                     fi
                 od
 
@@ -72,7 +76,7 @@ namespace Ghul.Repl is
                 od
             fi
 
-            return LOADED_CELL(exports, globals)
+            return LOADED_CELL(exports, functions, globals)
         si
 
         // The enum's own `|` does not resolve on a reflected

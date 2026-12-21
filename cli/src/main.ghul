@@ -1459,15 +1459,22 @@ namespace Ghul.Cli is
 
         let runtime_assembly = store.runtime_assembly(ensured!)
 
+        let records_steps = !Ghul.Project.COMPILER_CHOICE.is_older_than(ensured!, SESSION_STEP_COMPILER)
+
             let say = (line: string) -> void => LOG.say(line)
 
-            let make_session = () -> Host.CellSession =>
-                Host.HOST_SESSIONS.start(
+            let make_session = () -> Host.CellSession is
+                let session = Host.HOST_SESSIONS.start(
                     compiler,
                     runtime_assembly,
                     options.want_server,
                     options.want_default_use,
                     say)
+
+                session.records_steps = records_steps
+
+                return session
+            si
 
             let terminal =
                 Repl.TERMINAL(make_session, options.want_default_use, options.theme)
@@ -1476,6 +1483,10 @@ namespace Ghul.Cli is
 
         return 1
     si
+
+    // The first compiler with `--session-step`, which records where each
+    // cell comes in a .NET session.
+    SESSION_STEP_COMPILER: string static => "96.15.6"
 
     // `ghul repl --target llvm`: each cell is compiled natively and run in a
     // host process that keeps every earlier cell loaded.

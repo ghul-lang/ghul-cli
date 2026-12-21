@@ -23,6 +23,13 @@ the cell can see the names the earlier cells defined. The prelude has one
 name most recently. A new definition of a name therefore replaces the old one
 for later cells, and name lookup in the compiler works as it always does.
 
+A function behaves differently if the host sets `records_steps` on the session.
+Set it only for a compiler that has `--session-step`. Each request then
+carries its cell number as `request.step`, which the host passes to the
+compiler. The prelude imports a function from every cell that defined it,
+going back to the last cell that defined the name as something other than a function. The compiler
+calls the latest cell's function if two take the same arguments.
+
 The prelude also repeats the `use` lines that earlier cells started with. It
 starts with `use default`, unless the host creates the session with
 `SESSION(false)`. It leaves out any import that the new cell writes itself, so

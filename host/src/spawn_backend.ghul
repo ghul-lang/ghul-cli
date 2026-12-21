@@ -103,6 +103,11 @@ namespace Ghul.Repl.Host is
             start_info.argument_list.add("--submission")
             start_info.argument_list.add(request.name)
 
+            if let step = request.step then
+                start_info.argument_list.add("--session-step")
+                start_info.argument_list.add("{step}")
+            fi
+
             // `--reference` adds to the references the compiler finds for
             // itself, where `-a` would replace them and leave the cell
             // without the framework's.

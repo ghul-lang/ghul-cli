@@ -100,6 +100,13 @@ namespace Ghul.Repl.Host is
         _session: SESSION
         _context: SESSION_LOAD_CONTEXT
 
+        /// Whether the compiler records where each cell comes in the
+        /// session, so that a function can be imported from every cell that
+        /// defined it. Set it only for a compiler that has `--session-step`.
+        records_steps: bool
+            => _session.records_steps,
+            = value is _session.records_steps = value; si
+
         init(..) is
             _submissions = Collections.LIST[CELL_RECORD]()
             _runner = CELL_RUNNER()
@@ -286,7 +293,8 @@ namespace Ghul.Repl.Host is
                 request.prelude_line_count,
                 references,
                 request.carried_line_count,
-                request.carried_names)
+                request.carried_names,
+                request.step)
         si
 
         // Each accepted cell's assembly, by cell name.
