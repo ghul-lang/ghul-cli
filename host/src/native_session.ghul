@@ -30,9 +30,14 @@ namespace Ghul.Repl.Host is
         _want_default_use: bool
     ): CellSession is
         // What the host writes after a cell has run, and before the value
-        // the cell ended on.
+        // the cell ended on. An older compiler writes the value as the rest
+        // of the line after VALUE_MARK. A newer one writes VALUE_LENGTH_MARK,
+        // the value's length in UTF-16 units, ':', the value and a newline,
+        // all in one write, so the value can span lines and nothing another
+        // thread writes can come inside it.
         DONE_MARK: char static => '\u0001'
         VALUE_MARK: char static => '\u0002'
+        VALUE_LENGTH_MARK: char static => '\u0005'
 
         _session: SESSION
         _directory: string
@@ -1229,7 +1234,12 @@ namespace Ghul.Repl.Host is
 
                 let ch = cast char(c)
 
-                if ch == DONE_MARK \/ ch == VALUE_MARK \/ ch == DISPLAY_RECORD.MARK then
+                if ch == VALUE_LENGTH_MARK then
+                    Std.out.write(text.to_string())
+                    text.clear()
+
+                    value = COUNTED_VALUE.read(output)
+                elif ch == DONE_MARK \/ ch == VALUE_MARK \/ ch == DISPLAY_RECORD.MARK then
                     Std.out.write(text.to_string())
                     text.clear()
 

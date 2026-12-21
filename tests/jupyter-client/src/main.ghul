@@ -274,6 +274,19 @@ namespace Ghul.Jupyter.Tests is
             endless_ms < 5000L /\ _result_text(endless.published).ends_with(", ...]"),
             "a sequence with no end answers, within 5000 ms, with its first elements ({endless_ms} ms)")
 
+        // A native session reads a value that spans lines whole only from
+        // a compiler that writes the value's length before it.
+        if !is_native \/ Ghul.environment()["MULTILINE_VALUES"] =~ "1" then
+            Std.write_line("cells ending on a value whose text spans lines:")
+
+            _execute(client, "\"two\\nlines\"\n", "two\nlines")
+            _execute(client, "[1, 2; 3, 4]\n", "[[1, 2], [3, 4]]")
+            _execute(client, "class Card(name: string) is to_string() -> string => \"card\\n  {{name}}\"; si\n", null)
+            _execute(client, "Card(\"ace\")\n", "card\n  ace")
+        else
+            client.skip("cells ending on a value whose text spans lines")
+        fi
+
         Std.write_line("a cell that calls display:")
 
         _check_display(client)
