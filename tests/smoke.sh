@@ -544,6 +544,66 @@ if ! grep -q "string: net: over the loopback" "$scratch/repl-native.out" \
     exit 1
 fi
 
+echo "smoke: nothing a native REPL session started outlives it, however the REPL ends mid-cell..." >&2
+# Each session runs under a terminal from script(1), with bash as the session
+# leader, and carries a marker in its environment that everything it starts
+# inherits: the compiler and the cell host's supervisor, worker and
+# checkpoints. It is ended by SIGTERM or SIGKILL to the REPL while a cell
+# spins. A shell that lives on after the REPL, as an interactive one does,
+# matters: a session leader that ends hangs up its terminal, and that alone
+# would end the host processes. Each way takes about a minute, so only these
+# two run here; ghul-llvm's cell-smoke ends the cell host itself by SIGKILL,
+# SIGTERM, SIGHUP and its output reader going away.
+session_pids() {
+    { grep -lzx "GHUL_SMOKE_SESSION=$1" /proc/[0-9]*/environ || true; } 2>/dev/null | cut -d/ -f3
+}
+for way in TERM KILL; do
+    marker="orphans-${way}-$$"
+    session_in="$scratch/orphans-${way}.in"
+    mkfifo "$session_in"
+    exec 6<>"$session_in"
+    GHUL_SMOKE_SESSION="$marker" SHELL=/bin/bash \
+        script -qfec "dotnet '$cli' repl --target llvm; sleep 60" /dev/null < "$session_in" > "$scratch/orphans-${way}.out" 2>&1 &
+    terminal=$!
+    sleep 5
+    printf 'let spin mut = 0; while true do spin = spin + 1 od\r' >&6
+    # Until the cell is running: a host process of the session is on a CPU.
+    repl=""
+    for _ in $(seq 1 120); do
+        for pid in $(session_pids "$marker"); do
+            if grep -q "ghul-host" "/proc/$pid/cmdline" 2>/dev/null \
+                && [ "$(cut -d' ' -f3 "/proc/$pid/stat" 2>/dev/null)" = R ]; then
+                repl=running
+            fi
+        done
+        [ -n "$repl" ] && break
+        sleep 0.5
+    done
+    shell_pid=$(pgrep -P "$terminal" | head -1)
+    repl_pid=$(pgrep -P "$shell_pid" -f "repl --target llvm" | head -1)
+    kill -"$way" "$repl_pid"
+    left=""
+    for _ in $(seq 1 20); do
+        left=$(session_pids "$marker" | grep -vx -e "$terminal" -e "$shell_pid" -e "$(pgrep -P "$shell_pid" -x sleep)" || true)
+        [ -z "$left" ] && break
+        sleep 0.5
+    done
+    # Described before the shell is ended: its ending hangs up the terminal,
+    # which would take what is left with it.
+    described=""
+    for pid in $left; do
+        described="$described  $pid $({ tr '\0' ' ' < "/proc/$pid/cmdline"; } 2>/dev/null | cut -c1-160)"$'\n'
+    done
+    kill -KILL $left "$terminal" "$shell_pid" 2>/dev/null || true
+    exec 6>&-
+    { wait "$terminal" || true; } 2>/dev/null
+    if [ -n "$left" ]; then
+        echo "smoke: processes of a native REPL session ended by $way were left:" >&2
+        printf '%s' "$described" >&2
+        exit 1
+    fi
+done
+
 echo "smoke: the native REPL's cells stay numbered: ':edit N', ':run N', ':replay N' and ':cells'..." >&2
 cat > "$repl_native_in" <<'REPL'
 let x = 1
