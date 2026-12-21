@@ -10,6 +10,10 @@ compiles and runs notebook cells as a
 [ghul.repl](https://github.com/ghul-lang/ghul-cli/blob/main/repl/README.md)
 session, with one assembly for each cell.
 
+`ghul` has the same kernel as `ghul jupyter`, and on Linux x64 and arm64 it
+runs cells as native code, without .NET. See
+[the CLI's README](https://github.com/ghul-lang/ghul-cli/blob/main/README.md#jupyter).
+
 ## installing
 
 ```sh
@@ -29,9 +33,10 @@ You do not type that command yourself.
 The kernel compiles cells with a `ghul-compiler` that is already on the
 machine. It looks first for the compiler that `GHUL_COMPILER` names, then for
 the copy that `ghul.cli` installs in its compiler store, and then for a
-`ghul-compiler` on the path. It runs each cell in its own process, so it needs
-the managed compiler, which `ghul` does not choose by itself. Install
-`ghul.cli` and run `ghul install compiler --compiler-host dotnet`.
+`ghul-compiler` on the path. It loads each cell into the kernel's process,
+so it needs the managed compiler. `ghul` doesn't choose that compiler by
+itself: install `ghul.cli` and run
+`ghul install compiler --compiler-host dotnet`.
 
 ## using it from VS Code
 

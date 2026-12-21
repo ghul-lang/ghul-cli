@@ -93,7 +93,7 @@ everything the native executable does, and also:
 
 - runs the REPL on macOS and Windows, with `:ref` and `:nuget` for .NET
   assemblies and packages
-- provides the Jupyter kernel
+- runs the Jupyter kernel's cells on .NET, on every platform
 
 To update `ghul`, run `dotnet tool update -g ghul.cli`.
 
@@ -175,6 +175,18 @@ If you installed `ghul` as a .NET tool, `ghul repl` runs the cells on .NET
 instead, on every platform. `ghul repl --target llvm` starts the native
 session there.
 
+### Jupyter
+
+`ghul jupyter install` installs a [Jupyter](https://jupyter.org) kernel, so
+you can run ghūl in a notebook. The kernel runs cells the way `ghul repl`
+does: on Linux x64 and arm64 it compiles them to native code, without .NET.
+In the native kernel, a cell's value shows as text, and `display` isn't
+available yet.
+
+If you installed `ghul` as a .NET tool, the kernel runs cells on .NET
+instead. `ghul jupyter --target llvm install` installs the native kernel
+there. `ghul jupyter uninstall` removes the kernel.
+
 ## commands
 
 ```sh
@@ -192,6 +204,7 @@ ghul install <compiler|wasmtime|node|llvm>  # install or update a component
 ghul update [--check]                     # update ghul and every installed tool to the newest release
 ghul cache clear                            # empty the compiled-script cache
 ghul repl [--no-server] [--no-default-use]  # start an interactive session
+ghul jupyter [--target <name>] install|uninstall  # install or remove the Jupyter kernel
 ghul version                                # print the versions of ghul and ghul.compiler
 ghul --help, or -h after ghul or any command  # print the usage
 ```
@@ -415,3 +428,10 @@ assembly that `ghul.compiler` finds by itself.
 
 [CONTRIBUTING.md](https://github.com/ghul-lang/ghul-cli/blob/main/CONTRIBUTING.md)
 says how to build and test ghul-cli from source.
+
+## third-party code
+
+For the Jupyter kernel, the native executable includes
+[NetMQ](https://github.com/zeromq/netmq), under the LGPL 3.0 with the ZeroMQ
+static linking exception, and [AsyncIO](https://github.com/somdoron/AsyncIO),
+under the MPL 2.0. Neither is modified, and their source is at those links.

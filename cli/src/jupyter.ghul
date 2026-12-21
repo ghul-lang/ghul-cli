@@ -38,9 +38,7 @@ namespace Ghul.Cli is
         // A .NET tool runs as `dotnet ghul-cli.dll` when it isn't started
         // from its shim.
         if let process = System.Environment.process_path /\ (IO.Path.get_file_name_without_extension(process) ?? "") =~ "dotnet" then
-            if let assembly = Ghul.Reflection.Assembly.get_entry_assembly()?.location /\ assembly.length > 0 then
-                launch.add(assembly)
-            fi
+            launch.add(System.Environment.get_command_line_args()[0])
         fi
 
         launch.add("jupyter")
@@ -50,12 +48,37 @@ namespace Ghul.Cli is
             launch.add(named)
         fi
 
+        // The same choice `ghul repl` makes: the .NET session needs .NET in
+        // this process, so a build or machine without it uses the native one.
+        let cannot_host_dotnet = SELF_UPDATE.is_native() \/ !Host.HOST.has_dotnet()
+
         let want_llvm =
             if let named = target then
                 named =~ "llvm"
             else
-                SELF_UPDATE.is_native() \/ !Host.HOST.has_dotnet()
+                cannot_host_dotnet /\ LLVM_TOOLCHAIN.triple()?
             fi
+
+        // Nothing can run a cell here: neither installing a kernel nor
+        // starting one is any use, though removing one still is.
+        let unavailable =
+            if want_llvm /\ !LLVM_TOOLCHAIN.triple()? then
+                "no Jupyter kernel: the native kernel is Linux x64 and arm64 only"
+            elif !want_llvm /\ cannot_host_dotnet then
+                if LLVM_TOOLCHAIN.triple()? then
+                    ".NET Jupyter kernel: .NET SDK not found"
+                else
+                    "no Jupyter kernel: .NET SDK not found, and the native kernel is Linux x64 and arm64 only"
+                fi
+            else
+                null
+            fi
+
+        if let reason = unavailable /\ rest.count > 0 /\ (rest[0] =~ "install" \/ rest[0] =~ "kernel") then
+            LOG.say(reason)
+
+            return 1
+        fi
 
         let command =
             Ghul.Jupyter.KERNEL_COMMAND(
@@ -80,12 +103,6 @@ namespace Ghul.Cli is
         fi
 
     _native_kernel_session() -> Ghul.Jupyter.KERNEL_SESSION? is
-        if !LLVM_TOOLCHAIN.triple()? then
-            LOG.say("no Jupyter kernel: the native session is Linux x64 and arm64 only, and .NET can't host cells here")
-
-            return null
-        fi
-
         let make_session = native_session_maker(true)
 
         if !make_session? then
