@@ -36,6 +36,17 @@ namespace Ghul.Repl is
         step: int?
     );
 
+    /// What a session held at one moment, from `SESSION.snapshot`.
+    class SESSION_STATE(
+        cells: LIST[CELL],
+        spans: Collections.MAP[string, CELL_SPAN],
+        bindings: Collections.MAP[string, string],
+        earlier_functions: Collections.MAP[string, LIST[string]],
+        function_imports: Collections.SET[string],
+        wildcards: LIST[string],
+        type_sources: Collections.MAP[string, LIST[string]]
+    );
+
     // What the host got back. The diagnostics still carry the paths and
     // line numbers of the text that was compiled. A cell that compiled
     // arrives with its loaded form; one that did not arrives with none,
@@ -142,6 +153,54 @@ namespace Ghul.Repl is
         /// compiler that records steps; otherwise each name is imported
         /// from the cell that last defined it.
         records_steps: bool public
+
+        /// What the session holds now, for `restore` to bring back: the
+        /// accepted cells and every import the next cell's prelude is built
+        /// from. Cell numbers are not part of it, so a cell submitted after
+        /// a restore still takes a new number.
+        snapshot() -> SESSION_STATE =>
+            _copy_of(SESSION_STATE(_cells, _spans, _bindings, _earlier_functions, _function_imports, _wildcards, _type_sources))
+
+        /// Brings the session back to what `snapshot` held, for a host that
+        /// has gone back to the state it was in when the snapshot was taken.
+        ///
+        /// - state: what `snapshot` returned
+        restore(state: SESSION_STATE) is
+            let copy = _copy_of(state)
+
+            _cells = copy.cells
+            _spans = copy.spans
+            _bindings = copy.bindings
+            _earlier_functions = copy.earlier_functions
+            _function_imports = copy.function_imports
+            _wildcards = copy.wildcards
+            _type_sources = copy.type_sources
+        si
+
+        // A state of its own, so a snapshot restored twice comes back the
+        // same both times.
+        _copy_of(state: SESSION_STATE) -> SESSION_STATE is
+            let earlier = Collections.MAP[string, LIST[string]]()
+
+            for entry in state.earlier_functions do
+                earlier[entry.key] = LIST[string](entry.value)
+            od
+
+            let type_sources = Collections.MAP[string, LIST[string]]()
+
+            for entry in state.type_sources do
+                type_sources[entry.key] = LIST[string](entry.value)
+            od
+
+            return SESSION_STATE(
+                LIST[CELL](state.cells),
+                Collections.MAP[string, CELL_SPAN](state.spans),
+                Collections.MAP[string, string](state.bindings),
+                earlier,
+                Collections.SET[string](state.function_imports),
+                LIST[string](state.wildcards),
+                type_sources)
+        si
 
         // An import every cell gets until a cell defines the name itself,
         // for a name the host supplies rather than a cell, such as

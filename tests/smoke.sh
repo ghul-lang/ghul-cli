@@ -46,15 +46,31 @@ echo "smoke: first run (install + compile)..." >&2
 out="$(dotnet "$cli" "$script" world)"
 check "$out" "hello, world" "first run output"
 
-echo "smoke: second run (cache hit)..." >&2
-before="$(date +%s%N)"
-out="$(dotnet "$cli" "$script" again)"
-after="$(date +%s%N)"
-check "$out" "hello, again" "second run output"
+# A cache hit builds and downloads nothing. A second run that writes there
+# recompiled the script, or fetched a release published since the first run
+# resolved its dependencies; after a fetch the pair runs once more, since a
+# second release can't land within seconds.
+second_run_writes() {
+    touch "$scratch/before-second-run"
+    out="$(dotnet "$cli" "$script" again 2> "$scratch/second-run.err")"
+    cat "$scratch/second-run.err" >&2
+    check "$out" "hello, again" "second run output"
+    # Every run records which release it chose, under */chosen/; anything
+    # else written is a build or a download.
+    written="$(find "$HOME/.cache/ghul-cli" -newer "$scratch/before-second-run" -type f -not -path '*/chosen/*')"
+}
 
-elapsed_ms=$(( (after - before) / 1000000 ))
-if (( elapsed_ms > 2000 )); then
-    echo "smoke: cache hit took ${elapsed_ms}ms - expected well under 2s, suspect it recompiled" >&2
+echo "smoke: second run (cache hit)..." >&2
+second_run_writes
+if [[ -n "$written" ]] && grep -q "^ghul: fetching" "$scratch/second-run.err"; then
+    echo "smoke: the second run fetched a new release; running the pair again..." >&2
+    out="$(dotnet "$cli" "$script" world)"
+    check "$out" "hello, world" "first run output"
+    second_run_writes
+fi
+if [[ -n "$written" ]]; then
+    echo "smoke: the second run wrote to the cache, so it wasn't a cache hit:" >&2
+    echo "$written" >&2
     exit 1
 fi
 
@@ -428,29 +444,76 @@ if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") "$scratch/repl-native-expe
     exit 1
 fi
 
-echo "smoke: 'ghul repl --target llvm' goes on after a cell calls exit..." >&2
+echo "smoke: 'ghul repl --target llvm' ends with the status a cell gives exit..." >&2
 cat > "$repl_native_in" <<'REPL'
-use Ghul.inspect
 let x = 5
 exit(3)
+x
+REPL
+status=0
+dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || status=$?
+if [ "$status" -ne 3 ] || grep -q "int: 5" "$scratch/repl-native.out"; then
+    echo "smoke: ghul repl --target llvm exited $status, not 3, after a cell called exit(3):" >&2
+    cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
+    exit 1
+fi
+
+echo "smoke: 'ghul repl --target llvm' goes back to the cell before one that crashes or starts a thread..." >&2
+cat > "$repl_native_in" <<'REPL'
+let x = 5
+deep(n: int) -> int => deep(n + 1) + 1
 let y = [1, 2, 3] |> LIST()
-inspect(y)
+deep(0)
+y.count + x
+let t = Concurrency.start(() -> int => 1)
 x
 REPL
 cat > "$scratch/repl-native-expected.txt" <<'REPL'
 ghūl repl; :help for commands
-> > > > > string: [1, 2, 3]
-> >
+> > > > > int: 8
+> > int: 5
+>
 REPL
 dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
-    echo "smoke: ghul repl --target llvm exited non-zero after a cell called exit:" >&2
+    echo "smoke: ghul repl --target llvm exited non-zero after a cell crashed:" >&2
     cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
     exit 1
 }
 if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") "$scratch/repl-native-expected.txt" >&2 \
-    || ! grep -q "with status 3. The session has restarted" "$scratch/repl-native.err" \
-    || grep -q "definitions kept" "$scratch/repl-native.err"; then
-    echo "smoke: ghul repl --target llvm did not start again after a cell called exit (< shown, > expected)" >&2
+    || ! grep -q "the cell crashed, with signal 11; the session is back to how it was after cell 3" "$scratch/repl-native.err" \
+    || ! grep -q "a cell can't start a thread in the native REPL yet; the session is back to how it was after cell 5" "$scratch/repl-native.err"; then
+    echo "smoke: ghul repl --target llvm did not go back after a crash (< shown, > expected)" >&2
+    cat "$scratch/repl-native.err" >&2
+    exit 1
+fi
+
+echo "smoke: ':replay N' goes back to before cell N and submits it and the cells after it again..." >&2
+cat > "$repl_native_in" <<'REPL'
+let x = 1
+let x = x + 10
+x
+let x = 100
+:replay 2
+x
+REPL
+cat > "$scratch/repl-native-expected.txt" <<'REPL'
+ghūl repl; :help for commands
+> > > int: 11
+> > ghul: the session is back to how it was before cell 2
+5> let x = x + 10
+6> x
+int: 11
+7> let x = 100
+> int: 100
+>
+REPL
+dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
+    echo "smoke: ghul repl --target llvm exited non-zero during :replay:" >&2
+    cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
+    exit 1
+}
+if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") "$scratch/repl-native-expected.txt" >&2; then
+    echo "smoke: ':replay 2' showed something else (< shown, > expected)" >&2
     cat "$scratch/repl-native.err" >&2
     exit 1
 fi

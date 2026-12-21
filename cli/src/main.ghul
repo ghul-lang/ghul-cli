@@ -1551,6 +1551,8 @@ namespace Ghul.Cli is
             return null
         fi
 
+        let checkpoint_version = toolchain.release_version(tool!)
+
         let cache = Ghul.Project.LIBRARY_CACHE.for_this_user()
 
         let manifest =
@@ -1577,6 +1579,9 @@ namespace Ghul.Cli is
 
         return () -> Host.NATIVE_SESSION is
             let session = Host.NATIVE_SESSION(compiler, tool!, host!, library_arguments, want_default_use)
+
+            // A host from ghul-llvm 1.21.0 keeps checkpoints of the session.
+            session.can_checkpoint = checkpoint_version? /\ checkpoint_version! >= System.Version(1, 21, 0)
 
             if can_fork then
                 session.use_fork_server()

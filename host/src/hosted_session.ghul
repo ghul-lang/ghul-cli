@@ -30,6 +30,16 @@ namespace Ghul.Repl.Host is
         /// Whether running the cell lost the definitions of every cell so
         /// far, its own included.
         are_definitions_lost: bool public
+
+        /// Where running the cell took down the process that runs the cells,
+        /// what a front end tells the user about it and where the session is
+        /// now; null otherwise.
+        lost: string? public
+
+        /// Where the cell called exit and so ended the process that runs the
+        /// cells, the status it gave; null otherwise. A terminal ends with
+        /// it, and a notebook only reports `lost`.
+        exit_status: int? public
     si
 
     // How a submission ended.

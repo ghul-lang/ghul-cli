@@ -221,6 +221,8 @@ namespace Ghul.Cli.Repl is
                     else
                         if command.starts_with(":rerun ") then
                             _rerun(session, command.substring(":rerun ".length).trim())
+                        elif command.starts_with(":replay ") then
+                            _replay(session, command.substring(":replay ".length).trim())
                         elif command.starts_with(":edit ") then
                             _edit(session, command.substring(":edit ".length).trim())
                         elif command =~ ":cells" then
@@ -248,6 +250,10 @@ namespace Ghul.Cli.Repl is
                         fi
                     esac
 
+                    if _exit_status? then
+                        break loop
+                    fi
+
                     continue
                 fi
 
@@ -267,13 +273,21 @@ namespace Ghul.Cli.Repl is
                     fi
 
                 _report(session, result, want_value, number, read.source)
+
+                if _exit_status? then
+                    break loop
+                fi
             od
 
             session.close()
             _editor?.close()
 
-            return 0
+            return _exit_status ?? 0
         si
+
+        // The status a cell gave when it called exit, which ends the REPL
+        // with that status.
+        _exit_status: int?
 
         // An earlier cell's text, to be the cell edited at the next prompt.
         _pending_edit: string?
@@ -329,21 +343,84 @@ namespace Ghul.Cli.Repl is
                 return
             fi
 
+            _resubmit(session, cells, is_from, "rerun", null)
+        si
+
+        // `:replay N` brings the session back to how it was before cell N
+        // ran, where the host kept that state, then submits N and every later
+        // cell that ran to the end, as `:rerun N..` does.
+        _replay(session: CellSession, argument: string) is
+            let number mut = 0
+
+            if !int.try_parse(argument, number ref) then
+                Std.write_line("usage: :replay N")
+
+                return
+            fi
+
+            _replay_from(session, number, null)
+        si
+
+        // Brings the session back to before cell `number` and submits it and
+        // the later cells that ran to the end, with `edited` in place of cell
+        // `number`'s own text where it is given.
+        _replay_from(session: CellSession, number: int, edited: string?) is
+            if !session.can_restore then
+                Std.write_line(":replay needs the native REPL; :rerun {number}.. submits the cells again on top of this session")
+
+                return
+            fi
+
+            let cells = REPLAY.from(session.submissions, number)
+
+            if cells.count == 0 then
+                Std.write_line("no cell {number}")
+
+                return
+            fi
+
+            if session.restore_before(number)? then
+                Std.write_line("ghul: the session is back to how it was before cell {number}")
+            else
+                Std.write_line("ghul: the state from before cell {number} wasn't kept, so the cells run on top of this session")
+            fi
+
+            _resubmit(session, cells, true, "replay", edited)
+        si
+
+        // Submits earlier cells again, in order, each under a new number,
+        // with `first` in place of the first cell's text where it is given.
+        // With `is_stopping`, the first that doesn't run to the end stops it.
+        _resubmit(session: CellSession, cells: Collections.List[Ghul.Repl.Host.CELL_RECORD], is_stopping: bool, verb: string, first: string?) is
+            let replacement mut = first
+
             for cell in cells do
                 let new_number = session.next_cell_number
+                let source = replacement ?? cell.source
 
-                _show_replayed(new_number, cell.source)
+                _show_replayed(new_number, source)
 
-                let result = session.rerun(cell.number, _presenter(session))
+                let result =
+                    if let text = replacement then
+                        session.submit(text, _presenter(session))
+                    else
+                        session.rerun(cell.number, _presenter(session))
+                    fi
+
+                replacement = null
 
                 if !result? then
                     return
                 fi
 
-                _report(session, result, true, new_number, cell.source)
+                _report(session, result, true, new_number, source)
 
-                if is_from /\ (!result.is_accepted \/ result.was_interrupted \/ result.run_error?) then
-                    Std.write_line("ghul: rerun stopped at cell {new_number} (cell {cell.number})")
+                if _exit_status? then
+                    return
+                fi
+
+                if is_stopping /\ (!result.is_accepted \/ result.was_interrupted \/ result.run_error?) then
+                    Std.write_line("ghul: {verb} stopped at cell {new_number} (cell {cell.number})")
 
                     return
                 fi
@@ -431,6 +508,14 @@ namespace Ghul.Cli.Repl is
             value => (_display.use_runtime(session.runtime); _display.format(value))
 
         _report(session: CellSession, result: SUBMIT_RESULT, want_value: bool, number: int, source: string) is
+            // A cell that called exit ends the REPL, as it would end a
+            // program.
+            if let status = result.exit_status then
+                _exit_status = status
+
+                return
+            fi
+
             for line in Ghul.Repl.DIAGNOSTIC_VIEW.lines(result.diagnostics, "cell-{number}", source, _diagnostic_colours()) do
                 Std.error.write_line(line)
             od
@@ -655,6 +740,10 @@ namespace Ghul.Cli.Repl is
 
                 _report(session, result, true, number, cell)
 
+                if _exit_status? then
+                    return
+                fi
+
                 if !result.is_accepted \/ result.was_interrupted \/ result.run_error? then
                     Std.write_line("ghul: {path}: load stopped at cell {number}")
 
@@ -681,6 +770,7 @@ namespace Ghul.Cli.Repl is
             Std.write_line(":cells N         show cell N")
             Std.write_line(":rerun N         resubmit cell N")
             Std.write_line(":rerun N..       resubmit cell N and later completed cells; stop on failure")
+            Std.write_line(":replay N        go back to before cell N, then resubmit it and later completed cells (native)")
             Std.write_line(":edit N          edit cell N as the next cell")
             Std.write_line(":complete TEXT   completions after TEXT")
             Std.write_line(":hover TEXT      hover at end of TEXT")
