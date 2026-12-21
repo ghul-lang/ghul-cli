@@ -30,9 +30,14 @@ namespace Ghul.Repl.Host is
         _want_default_use: bool
     ): CellSession is
         // What the host writes after a cell has run, and before the value
-        // the cell ended on.
+        // the cell ended on. An older compiler writes the value as the rest
+        // of the line after VALUE_MARK. A newer one writes VALUE_LENGTH_MARK,
+        // the value's length in UTF-16 units, ':', the value and a newline,
+        // all in one write, so the value can span lines and nothing another
+        // thread writes can come inside it.
         DONE_MARK: char static => '\u0001'
         VALUE_MARK: char static => '\u0002'
+        VALUE_LENGTH_MARK: char static => '\u0005'
 
         _session: SESSION
         _directory: string
@@ -59,6 +64,11 @@ namespace Ghul.Repl.Host is
         // starting cell, which holds the library code every cell uses and is
         // kept in the cache for the next session.
         _is_forking: bool
+
+        // The session features asked of the compiler with
+        // `--session-features`: what this session reads that the compiler
+        // said it can write.
+        _features: Collections.LIST[string]
         _preparing: Concurrency.Future?
         _starting: STARTING_CELL?
         _wait_time: long
@@ -108,6 +118,7 @@ namespace Ghul.Repl.Host is
             _directory = HOST_SESSIONS.new_session_directory()
             _notebook = NOTEBOOK()
             _cell_files = Collections.LIST[string]()
+            _features = Collections.LIST[string]()
             _checkpoints = Collections.LIST[NATIVE_CHECKPOINT]()
             _prefix = 0
             _host_errors = System.Collections.Concurrent.ConcurrentQueue[string]()
@@ -193,8 +204,8 @@ namespace Ghul.Repl.Host is
         /// cell holding the library code that the cells use. The starting
         /// cell is kept in the cache, so that a later session with the same
         /// compiler, tools and libraries loads it rather than building it.
-        /// Use it only with a native compiler that serves cells (`ghul.compiler`
-        /// 96.14.0 or newer).
+        /// Use it only with a compiler that has the capability
+        /// `COMPILER_CAPABILITIES.FORK_SERVER`.
         use_fork_server() is
             _is_forking = true
             _preparing = Concurrency.Future.run(() -> void => _prepare())
@@ -386,7 +397,28 @@ namespace Ghul.Repl.Host is
             return result
         si
 
-        check_ending(text: string) -> CHECK_ANSWER => CHECK_ANSWER(check(text), null)
+        check_ending(text: string) -> CHECK_ANSWER is
+            if !_checks_ending then
+                return CHECK_ANSWER(check(text), null)
+            fi
+
+            let started = Time.Stopwatch.start_new()
+            let result = _fallback.check_ending(text)
+
+            _check_time = _check_time + started.elapsed_milliseconds
+
+            return result
+        si
+
+        _checks_ending: bool
+
+        /// Asks the compiler what kind of statement typed text ends on, so a
+        /// cell that ends on a let, an assignment or a definition is held
+        /// open. Use it only with a compiler that has the capability
+        /// `COMPILER_CAPABILITIES.CHECK_ENDING`.
+        use_check_ending() is
+            _checks_ending = true
+        si
 
         close() is
             _analysis.close()
@@ -895,6 +927,15 @@ namespace Ghul.Repl.Host is
             fi
         si
 
+        /// Asks the compiler for the values cells end on with their length,
+        /// which can span lines. Use it only with a compiler that has the
+        /// capability `COMPILER_CAPABILITIES.COUNTED_VALUE`.
+        use_counted_values() is
+            if !_features.contains(COMPILER_CAPABILITIES.COUNTED_VALUE) then
+                _features.add(COMPILER_CAPABILITIES.COUNTED_VALUE)
+            fi
+        si
+
         // What compiling one cell produced: the shared object, the names a
         // later cell can import, and the compiler's diagnostics.
         _compile(request: CELL_REQUEST) -> NATIVE_COMPILE is
@@ -956,6 +997,10 @@ namespace Ghul.Repl.Host is
             arguments.add_range(REPL_COMPILER_ARGUMENTS.cell_value)
             arguments.add_range(["--suppress", "impure-function-argument"])
             arguments.add(COMPILER_DIAGNOSTICS.FLAG)
+
+            if _features.count > 0 then
+                arguments.add_range(["--session-features", _features |> Ghul.Pipes.join(",")])
+            fi
 
             if let m = module then
                 arguments.add_range(["--llvm-output", m])
@@ -1229,7 +1274,12 @@ namespace Ghul.Repl.Host is
 
                 let ch = cast char(c)
 
-                if ch == DONE_MARK \/ ch == VALUE_MARK \/ ch == DISPLAY_RECORD.MARK then
+                if ch == VALUE_LENGTH_MARK then
+                    Std.out.write(text.to_string())
+                    text.clear()
+
+                    value = COUNTED_VALUE.read(output)
+                elif ch == DONE_MARK \/ ch == VALUE_MARK \/ ch == DISPLAY_RECORD.MARK then
                     Std.out.write(text.to_string())
                     text.clear()
 

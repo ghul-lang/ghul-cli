@@ -20,10 +20,6 @@ namespace Ghul.Repl.Host is
             return arguments
         si
 
-        /// The first compiler that takes every argument a session passes:
-        /// `COMPILER_DIAGNOSTICS.FLAG`, and `--cell-value` from 97.3.0.
-        MINIMUM_COMPILER: string static => "97.3.0"
-
         // Keeps each cell's final value in a variable, which later cells
         // read as `` `N ``.
         cell_value: Collections.List[string] static => Collections.LIST[string](["--cell-value", Ghul.Repl.CELL_VALUE_NAME])

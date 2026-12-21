@@ -1177,6 +1177,87 @@ for target in dotnet llvm; do
     fi
 done
 
+# A compiler with the session capability counted-value writes a native
+# cell's value with its length, so a value can span lines and a thread still
+# printing can't run into it. Older compilers write it as one line, and these
+# checks wait for one that has it.
+compiler_version="$(dotnet "$cli" version | sed -n 's/^ghul\.compiler //p')"
+if "$repo_root/tests/compiler-has.sh" "$compiler_version" counted-value; then
+    echo "smoke: a native value whose text spans lines is read whole..." >&2
+    cat > "$repl_native_in" <<'REPL'
+"two\nlines"
+[1, 2; 3, 4]
+class Card(name: string) is to_string() -> string => "card\n  {name}"; si
+Card("ace")
+REPL
+    cat > "$scratch/repl-native-expected.txt" <<'REPL'
+ghūl repl; :help for commands
+> string: two
+lines
+> ARRAY_2[int]: [[1, 2], [3, 4]]
+> > Card: card
+  ace
+>
+REPL
+    dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
+        echo "smoke: ghul repl --target llvm exited non-zero:" >&2
+        cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
+        exit 1
+    }
+    if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") "$scratch/repl-native-expected.txt" >&2; then
+        echo "smoke: ghul repl --target llvm showed a multi-line value some other way (< shown, > expected)" >&2
+        cat "$scratch/repl-native.err" >&2
+        exit 1
+    fi
+
+    cat > "$scratch/protocol-in.txt" <<'PROTOCOL'
+{"id": 1, "op": "evaluate", "source": "IO.Std.write(\"x\")\n\"two\\nlines\""}
+{"id": 2, "op": "evaluate", "source": "[1, 2; 3, 4]"}
+{"id": 3, "op": "evaluate", "source": "class Card(name: string) is to_string() -> string => \"card\\n  {name}\"; si\nCard(\"ace\")"}
+{"id": 4, "op": "close"}
+PROTOCOL
+    cat > "$scratch/protocol-expected.txt" <<'PROTOCOL'
+{"id":1,"cell":1,"status":"ok","type":"string","text":"two\nlines","output":"x","error_output":"","diagnostics":[]}
+{"id":2,"cell":2,"status":"ok","type":"ARRAY_2[int]","text":"[[1, 2], [3, 4]]","output":"","error_output":"","diagnostics":[]}
+{"id":3,"cell":3,"status":"ok","type":"Card","text":"card\n  ace","output":"","error_output":"","diagnostics":[]}
+{"id":4,"status":"closed"}
+PROTOCOL
+    for target in dotnet llvm; do
+        timeout 300 dotnet "$cli" repl --target "$target" --protocol < "$scratch/protocol-in.txt" > "$scratch/protocol.out" 2> "$scratch/protocol.err" || {
+            echo "smoke: ghul repl --target $target --protocol exited non-zero:" >&2
+            cat "$scratch/protocol.out" "$scratch/protocol.err" >&2
+            exit 1
+        }
+        if ! diff "$scratch/protocol.out" "$scratch/protocol-expected.txt" >&2; then
+            echo "smoke: ghul repl --target $target --protocol replied to multi-line values with something else (< replied, > expected)" >&2
+            cat "$scratch/protocol.err" >&2
+            exit 1
+        fi
+    done
+
+    # The thread is still printing when the cell's value is written: every
+    # "t" belongs to an output, and none to the value.
+    echo "smoke: a native thread still printing doesn't run into the cell's value..." >&2
+    cat > "$scratch/protocol-in.txt" <<'PROTOCOL'
+{"id": 1, "op": "evaluate", "source": "let t = Concurrency.start(() -> int => (for i in 0..2000 do IO.Std.write(\"t\") od; 0))\n\"v\""}
+{"id": 2, "op": "evaluate", "source": "t.join()"}
+{"id": 3, "op": "close"}
+PROTOCOL
+    timeout 300 dotnet "$cli" repl --target llvm --protocol < "$scratch/protocol-in.txt" > "$scratch/protocol.out" 2> "$scratch/protocol.err" || {
+        echo "smoke: ghul repl --target llvm --protocol exited non-zero:" >&2
+        cat "$scratch/protocol.out" "$scratch/protocol.err" >&2
+        exit 1
+    }
+    printed="$(grep -o '"output":"t*"' "$scratch/protocol.out" | sed 's/^"output":"//' | tr -cd t | wc -c)"
+    if ! grep -q '^{"id":1,"cell":1,"status":"ok","type":"string","text":"v",' "$scratch/protocol.out" || [ "$printed" -ne 2000 ]; then
+        echo "smoke: a thread's output ran into a cell's value, or went missing ($printed of 2000 printed):" >&2
+        cat "$scratch/protocol.out" "$scratch/protocol.err" >&2
+        exit 1
+    fi
+else
+    echo "smoke: compiler $compiler_version doesn't have counted-value; skipping the multi-line value checks" >&2
+fi
+
 echo "smoke: a signal ends the session and its compile server..." >&2
 repl_fifo="$scratch/repl-fifo"
 mkfifo "$repl_fifo"

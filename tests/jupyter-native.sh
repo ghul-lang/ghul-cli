@@ -65,6 +65,14 @@ done
 
 echo "jupyter-native: driving the kernel from its kernelspec..." >&2
 
+# A compiler with the session capability counted-value writes a native
+# cell's value with its length, so a value can span lines; the client checks
+# those values only then.
+compiler_version="$("${ghul[@]}" version | sed -n 's/^ghul\.compiler //p')"
+if "$repo_root/tests/compiler-has.sh" "$compiler_version" counted-value; then
+    export MULTILINE_VALUES=1
+fi
+
 dotnet "$scratch/client/jupyter-client.dll" "$spec" "$scratch/session" --native
 
 "${ghul[@]}" jupyter uninstall >/dev/null

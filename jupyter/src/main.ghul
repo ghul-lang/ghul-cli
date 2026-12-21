@@ -1,6 +1,6 @@
 namespace Ghul.Jupyter is
     use Collections.LIST
-    use Ghul.Repl.Host.REPL_COMPILER_ARGUMENTS
+    use Ghul.Repl.Host.COMPILER_CAPABILITIES
     use Ghul.Repl.Host.COMPLETENESS_CHECK
     use Ghul.Repl.Host.HOST_SESSIONS
     use IO.Std
@@ -35,11 +35,13 @@ namespace Ghul.Jupyter is
         // does not fail cleanly - it reports the generated prelude as
         // syntax errors, which reads as the user's own cell being wrong -
         // so the kernel says so itself, once, on every cell.
+        let installed = compiler.version()
+
         let too_old =
-            if let installed = compiler.version() /\ _is_too_old(installed) then
-                "ghul.compiler {installed} too old; need {MINIMUM_KERNEL_COMPILER}+"
-            else
+            if COMPILER_CAPABILITIES.of(compiler.command, installed).can_run_a_session then
                 null
+            else
+                COMPILER_CAPABILITIES.too_old(installed)
             fi
 
         if let complaint = too_old then
@@ -60,23 +62,6 @@ namespace Ghul.Jupyter is
             too_old)
     si
 
-    // The compiler the session needs: what ghul-cli's own REPL asks
-    // for, since the kernel drives the same session.
-    MINIMUM_KERNEL_COMPILER: string => REPL_COMPILER_ARGUMENTS.MINIMUM_COMPILER
-
-    _is_too_old(installed_version: string) -> bool is
-        let installed: System.Version? mut
-        let minimum: System.Version? mut
-
-        if
-            !System.Version.try_parse(installed_version, installed ref) \/ !installed? \/
-            !System.Version.try_parse(MINIMUM_KERNEL_COMPILER, minimum ref) \/ !minimum?
-        then
-            return false
-        fi
-
-        return installed < minimum
-    si
 
     version() -> string is
         let assembly = Ghul.Reflection.Assembly.get_entry_assembly()

@@ -1458,16 +1458,17 @@ namespace Ghul.Cli is
             return 1
         fi
 
-        if let complaint = repl_compiler_too_old(ensured!) then
-            LOG.say(complaint)
+        let compiler = store.command(ensured!)
+
+        let capabilities = session_capabilities(compiler, ensured!)
+
+        if !capabilities? then
             return 1
         fi
 
-        let compiler = store.command(ensured!)
-
         let runtime_assembly = store.runtime_assembly(ensured!)
 
-        let records_steps = !Ghul.Project.COMPILER_CHOICE.is_older_than(ensured!, SESSION_STEP_COMPILER)
+        let records_steps = capabilities.has(Host.COMPILER_CAPABILITIES.SESSION_STEP)
 
             let say = (line: string) -> void => LOG.say(line)
 
@@ -1496,18 +1497,20 @@ namespace Ghul.Cli is
         return 1
     si
 
-    // Why a session can't compile its cells with compiler `version`, or
-    // null if it can: a session reads the compiler's diagnostics as JSON.
-    repl_compiler_too_old(version: string) -> string? =>
-        if Ghul.Project.COMPILER_CHOICE.is_older_than(version, Host.REPL_COMPILER_ARGUMENTS.MINIMUM_COMPILER) then
-            "ghul: compiler {version} is too old for the REPL and the Jupyter kernel, which need {Host.REPL_COMPILER_ARGUMENTS.MINIMUM_COMPILER} or later; run ghul update"
-        else
-            null
+    // What `compiler`, installed at `version` (null for one that isn't
+    // installed), can do for a session; or null, after saying so, when it is
+    // too old to run one.
+    session_capabilities(compiler: Host.COMPILER_COMMAND, version: string?) -> Host.COMPILER_CAPABILITIES? is
+        let capabilities = Host.COMPILER_CAPABILITIES.of(compiler, version)
+
+        if !capabilities.can_run_a_session then
+            LOG.say("ghul: {Host.COMPILER_CAPABILITIES.too_old(version)}")
+
+            return null
         fi
 
-    // The first compiler with `--session-step`, which records where each
-    // cell comes in a .NET session.
-    SESSION_STEP_COMPILER: string static => "97.0.0"
+        return capabilities
+    si
 
     // `ghul repl --target llvm`: each cell is compiled natively and run in a
     // host process that keeps every earlier cell loaded.
@@ -1537,10 +1540,7 @@ namespace Ghul.Cli is
         let named = System.Environment.get_environment_variable("GHUL_REPL_COMPILER")
 
         let compiler: Host.COMPILER_COMMAND mut
-
-        // A native compiler from 96.14.0 serves a session's cells from one
-        // fork server.
-        let can_fork mut = false
+        let version: string? mut = null
 
         if named? /\ named.length > 0 then
             compiler = Host.COMPILER_COMMAND("dotnet", named)
@@ -1552,19 +1552,28 @@ namespace Ghul.Cli is
                 return null
             fi
 
-            if let complaint = repl_compiler_too_old(chosen!.version) then
-                say(complaint)
-                return null
-            fi
-
             let process = chosen!.compiler
 
-            can_fork = process.leading_arguments.count == 0 /\ !Ghul.Project.COMPILER_CHOICE.is_older_than(chosen!.version, "96.14.0")
+            version = chosen!.version
 
             compiler = Host.COMPILER_COMMAND(
                 process.file_name,
                 if process.leading_arguments.count > 0 then process.leading_arguments[0] else null fi)
         fi
+
+        let capabilities = session_capabilities(compiler, version)
+
+        if !capabilities? then
+            return null
+        fi
+
+        // A compiler built for llvm serves a session's cells from one fork
+        // server.
+        let can_fork = !compiler.assembly? /\ capabilities.has(Host.COMPILER_CAPABILITIES.FORK_SERVER)
+
+        let can_count_values = capabilities.has(Host.COMPILER_CAPABILITIES.COUNTED_VALUE)
+
+        let can_check_ending = capabilities.has(Host.COMPILER_CAPABILITIES.CHECK_ENDING)
 
         let toolchain = LLVM_TOOLCHAIN.for_this_user()
         let tool = toolchain.executable(null)
@@ -1612,6 +1621,14 @@ namespace Ghul.Cli is
 
             // A host from ghul-llvm 1.21.0 keeps checkpoints of the session.
             session.can_checkpoint = checkpoint_version? /\ checkpoint_version! >= System.Version(1, 21, 0)
+
+            if can_count_values then
+                session.use_counted_values()
+            fi
+
+            if can_check_ending then
+                session.use_check_ending()
+            fi
 
             if can_fork then
                 session.use_fork_server()

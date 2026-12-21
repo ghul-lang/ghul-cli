@@ -1,0 +1,186 @@
+namespace Ghul.Repl.Host is
+    use IO.File
+    use IO.Path
+    use Ghul.Pipes
+
+    /// What a compiler can do for a REPL session, as it prints it for
+    /// `--session-capabilities`: names a session gates on, never the
+    /// compiler's version. A compiler that doesn't know the option can't do
+    /// any of these things.
+    class COMPILER_CAPABILITIES is
+        /// The compiler takes `--json-diagnostics`.
+        JSON_DIAGNOSTICS: string static => "json-diagnostics"
+
+        /// The compiler takes `--cell-value <name>`.
+        CELL_VALUE: string static => "cell-value"
+
+        /// The compiler takes `--session-step <n>`.
+        SESSION_STEP: string static => "session-step"
+
+        /// The compiler serves a native session's cells from one
+        /// `--fork-server` process.
+        FORK_SERVER: string static => "fork-server"
+
+        /// Asked for with `--session-features`, a native cell writes its
+        /// value with its length, which `COUNTED_VALUE` reads.
+        COUNTED_VALUE: string static => "counted-value"
+
+        /// The compiler takes `--check-ending`, which prints the kind of
+        /// statement a source ends on after whether it is complete.
+        CHECK_ENDING: string static => "check-ending"
+
+        _names: Collections.SET[string]
+
+        /// Capabilities with the names `names`.
+        init(names: Collections.Iterable[string]) is
+            _names = Collections.SET[string](names)
+        si
+
+        /// Whether the compiler takes every argument a session passes it.
+        /// One that doesn't, including one that doesn't answer
+        /// `--session-capabilities`, is too old to run a session.
+        can_run_a_session: bool => has(JSON_DIAGNOSTICS) /\ has(CELL_VALUE)
+
+        /// What to tell the user when the compiler, at `version`, can't run
+        /// a session.
+        too_old(version: string?) -> string static =>
+            "compiler {version ?? "in use"} is too old for the REPL and the Jupyter kernel; run ghul update"
+
+        /// Whether the compiler has the capability `name`.
+        has(name: string) -> bool => _names.contains(name)
+
+        /// The capabilities `line` names, separated by white space, as
+        /// `--session-capabilities` prints them.
+        parse(line: string) -> COMPILER_CAPABILITIES static =>
+            COMPILER_CAPABILITIES(line.split([' ', '\t', '\r', '\n']) |> filter(name => name.length > 0))
+
+        /// What `compiler` can do. The answer for an installed compiler
+        /// (`version` given) is kept in a file beside it and read from there
+        /// on later calls, so only the first session started with it runs
+        /// the compiler to ask. If the compiler doesn't answer, returns
+        /// capabilities that have no names.
+        ///
+        /// - compiler: the compiler a session will run
+        /// - version: the installed compiler's version, or null for one
+        ///   that isn't installed, whose answer isn't kept
+        of(compiler: COMPILER_COMMAND, version: string?) -> COMPILER_CAPABILITIES static is
+            let cache = cache_path(compiler, version)
+
+            if let path = cache then
+                if let cached = read_cache(path, version!) then
+                    return cached
+                fi
+            fi
+
+            if let line = _ask(compiler) then
+                if let path = cache then
+                    write_cache(path, version!, line)
+                fi
+
+                return parse(line)
+            fi
+
+            return COMPILER_CAPABILITIES([])
+        si
+
+        /// The file beside an installed compiler that keeps its answer, or
+        /// null if `version` is null or the compiler isn't named by a full
+        /// path.
+        cache_path(compiler: COMPILER_COMMAND, version: string?) -> string? static is
+            let program = compiler.assembly ?? compiler.file_name
+
+            if !version? \/ !Path.is_path_rooted(program) then
+                return null
+            fi
+
+            if let directory = Path.get_directory_name(program) then
+                return Path.join([directory, "session-capabilities"])
+            fi
+
+            return null
+        si
+
+        /// The capabilities kept in `path`, or null if it is missing,
+        /// unreadable or kept for a version other than `version`.
+        read_cache(path: string, version: string) -> COMPILER_CAPABILITIES? static is
+            try
+                let lines = File.read_all_lines(path)
+
+                if lines.count >= 2 /\ lines[0] =~ version then
+                    return parse(lines[1])
+                fi
+            catch e: Ghul.Exception
+            yrt
+
+            return null
+        si
+
+        /// Keeps `line`, the answer of the compiler at `version`, in `path`.
+        /// A cache that can't be written is left out.
+        write_cache(path: string, version: string, line: string) static is
+            let temporary = "{path}.{System.Environment.process_id}.tmp"
+
+            try
+                File.write_all_text(temporary, "{version}\n{line}\n")
+                File.move(temporary, path, true)
+            catch e: Ghul.Exception
+                try
+                    File.delete(temporary)
+                catch ignored: Ghul.Exception
+                yrt
+            yrt
+        si
+
+        // The line the compiler prints for --session-capabilities, or null
+        // if it didn't start, didn't finish within a minute, or failed, as
+        // a compiler that doesn't know the option does.
+        _ask(compiler: COMPILER_COMMAND) -> string? static is
+            try
+                let start_info = System.Diagnostics.ProcessStartInfo()
+
+                start_info.file_name = compiler.file_name
+
+                for argument in compiler.leading_arguments() do
+                    start_info.argument_list.add(argument)
+                od
+
+                start_info.argument_list.add("--session-capabilities")
+                start_info.use_shell_execute = false
+                start_info.redirect_standard_output = true
+                start_info.redirect_standard_error = true
+
+                let started = System.Diagnostics.Process.start(start_info)
+
+                if !started? then
+                    return null
+                fi
+
+                use started
+
+                let output = started.standard_output.read_to_end_async()
+                let errors = started.standard_error.read_to_end_async()
+
+                if !started.wait_for_exit(60_000) then
+                    started.kill(true)
+
+                    return null
+                fi
+
+                started.wait_for_exit()
+
+                let text = output.result
+                let ignored = errors.result
+
+                if started.exit_code != 0 then
+                    return null
+                fi
+
+                let line = text.trim()
+
+                return if line.length > 0 then line else null fi
+            catch e: Ghul.Exception
+                return null
+            yrt
+        si
+    si
+si

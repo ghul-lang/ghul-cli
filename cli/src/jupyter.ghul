@@ -125,13 +125,11 @@ namespace Ghul.Cli is
             return null
         fi
 
-        if let complaint = repl_compiler_too_old(ensured!) then
-            LOG.say(complaint)
+        let compiler = store.command(ensured!)
 
+        if !session_capabilities(compiler, ensured!)? then
             return null
         fi
-
-        let compiler = store.command(ensured!)
 
         let session =
             Host.HOST_SESSIONS.start(
