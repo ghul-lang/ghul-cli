@@ -542,6 +542,10 @@ namespace Ghul.Cli.Repl is
                 fi
             fi
 
+            if let note = result.note then
+                Std.error.write_line("ghul: {note}")
+            fi
+
             if result.was_interrupted then
                 Std.error.write_line("ghul: {session.interrupted_note}")
 

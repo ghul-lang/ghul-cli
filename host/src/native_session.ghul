@@ -93,6 +93,10 @@ namespace Ghul.Repl.Host is
 
         _interrupted_note: string
 
+        // Whether the latest checkpoint was refused because a thread was
+        // running, so the user has been told once already.
+        _is_refused_for_threads: bool
+
         init(..) is
             _session = SESSION(_want_default_use)
 
@@ -520,6 +524,7 @@ namespace Ghul.Repl.Host is
             let error mut = if interrupted then null else run.error fi
             let lost: string? mut = null
             let exit_status: int? mut = null
+            let note: string? mut = null
             let is_definitions_lost mut = run.is_host_lost
 
             if let loss = run.loss then
@@ -554,7 +559,7 @@ namespace Ghul.Repl.Host is
                 fi
             elif run.status >= 0 then
                 _prefix = _next_prefix
-                _take_checkpoint(_session.label_of(request.index), false, _cell_files.count)
+                note = _take_checkpoint(_session.label_of(request.index), false, _cell_files.count)
             fi
 
             if _is_timed then
@@ -578,6 +583,7 @@ namespace Ghul.Repl.Host is
             result.are_definitions_lost = is_definitions_lost
             result.lost = lost
             result.exit_status = exit_status
+            result.note = note
 
             return result
         si
@@ -594,6 +600,7 @@ namespace Ghul.Repl.Host is
 
             _host = null
             _commands = null
+            _is_refused_for_threads = false
 
             IO.File.delete(_commands_path())
 
@@ -654,11 +661,14 @@ namespace Ghul.Repl.Host is
 
         // Asks the host to keep a copy of the session as it stands now,
         // holding the first `files` cell files, and drops the oldest copy
-        // past the most kept.
-        _take_checkpoint(after: int, is_start: bool, files: int) is
+        // past the most kept. Returns what to tell the user the first time
+        // the host refuses because a thread is still running.
+        _take_checkpoint(after: int, is_start: bool, files: int) -> string? is
             if !can_checkpoint \/ !_host? then
-                return
+                return null
             fi
+
+            let note: string? mut = null
 
             let id = _next_checkpoint
 
@@ -673,7 +683,13 @@ namespace Ghul.Repl.Host is
 
                 _checkpoints.add(checkpoint)
                 _current = id
+                _is_refused_for_threads = false
             else
+                if answer =~ "threads" /\ !_is_refused_for_threads /\ !is_start then
+                    note = "a thread is still running after cell {after}, so until it ends the session can only go back to how it was before cell {after}"
+                fi
+
+                _is_refused_for_threads = answer =~ "threads"
                 _current = null
             fi
 
@@ -685,6 +701,8 @@ namespace Ghul.Repl.Host is
                 _host_command("forget {oldest.id}", "forget-done {oldest.id}")
                 _checkpoints.remove(oldest)
             od
+
+            return note
         si
 
         // Has the host carry on from a checkpoint, and brings the session
@@ -703,6 +721,7 @@ namespace Ghul.Repl.Host is
                 _cell_files.add_range(checkpoint.cell_files)
                 _current = id
                 _prefix = checkpoint.prefix
+                _is_refused_for_threads = false
 
                 return true
             fi

@@ -40,6 +40,10 @@ namespace Ghul.Repl.Host is
         /// cells, the status it gave; null otherwise. A terminal ends with
         /// it, and a notebook only reports `lost`.
         exit_status: int? public
+
+        /// Something a front end tells the user after the cell ran to the
+        /// end, such as a limit the session has from now on; null otherwise.
+        note: string? public
     si
 
     // How a submission ended.

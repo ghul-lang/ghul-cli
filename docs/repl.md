@@ -151,6 +151,13 @@ session hadn't yet written that text out when it kept its state, the session
 writes that text again. If you open a file, write it and close it in one cell,
 running that cell again writes the file afresh.
 
+The session can't keep its state while a thread that a cell started is still
+running. After a cell that leaves a thread running, the session tells you so.
+Until the thread ends, if a cell crashes, you press Ctrl-C or you use `:replay`,
+the session can only go back to how it was before that cell. `Net` and `Process` start a thread the first time
+a cell uses them, and that thread doesn't end, so the session can't go back past
+that cell.
+
 ## imports
 
 The session gives every cell the compiler's default imports
