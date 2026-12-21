@@ -13,9 +13,6 @@ namespace Ghul.Repl.Host is
         /// The flag that asks the compiler for its diagnostics as JSON.
         FLAG: string static => "--json-diagnostics"
 
-        /// The first compiler that takes `FLAG`.
-        FIRST_VERSION: string static => "97.2.0"
-
         init() is si
 
         /// The diagnostic one line of the compiler's output holds, or null

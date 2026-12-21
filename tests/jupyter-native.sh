@@ -65,10 +65,11 @@ done
 
 echo "jupyter-native: driving the kernel from its kernelspec..." >&2
 
-# A compiler from 97.5.0 writes a native cell's value with its length, so a
-# value can span lines; the client checks those values only then.
+# A compiler with the session capability counted-value writes a native
+# cell's value with its length, so a value can span lines; the client checks
+# those values only then.
 compiler_version="$("${ghul[@]}" version | sed -n 's/^ghul\.compiler //p')"
-if [ "$(printf '%s\n' 97.5.0 "$compiler_version" | sort -V | head -1)" = 97.5.0 ]; then
+if "$repo_root/tests/compiler-has.sh" "$compiler_version" counted-value; then
     export MULTILINE_VALUES=1
 fi
 

@@ -1,0 +1,73 @@
+namespace Ghul.Cli.Tests is
+    use IO.File
+    use IO.Path
+
+    use Ghul.Repl.Host.COMPILER_CAPABILITIES
+    use Ghul.Repl.Host.COMPILER_COMMAND
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    @TestClass()
+    class COMPILER_CAPABILITIES_TESTS is
+        init() is si
+
+        @Test()
+        reads_the_names_a_compiler_prints() is
+            let capabilities = COMPILER_CAPABILITIES.parse("json-diagnostics cell-value  session-step\tcounted-value\n")
+
+            assert capabilities.can_run_a_session
+            assert capabilities.has(COMPILER_CAPABILITIES.SESSION_STEP)
+            assert capabilities.has(COMPILER_CAPABILITIES.COUNTED_VALUE)
+            assert !capabilities.has(COMPILER_CAPABILITIES.FORK_SERVER)
+        si
+
+        // A compiler that doesn't answer --session-capabilities predates
+        // every name.
+        @Test()
+        a_compiler_that_names_nothing_cannot_run_a_session() is
+            assert !COMPILER_CAPABILITIES([]).can_run_a_session
+            assert !COMPILER_CAPABILITIES.parse("json-diagnostics").can_run_a_session
+        si
+
+        @Test()
+        keeps_the_answer_beside_an_installed_compiler() is
+            let compiler = COMPILER_COMMAND(Path.join([Path.get_temp_path(), "store", "llvm", "1.2.3", "ghul-compiler"]), null)
+
+            assert COMPILER_CAPABILITIES.cache_path(compiler, "1.2.3") =~ Path.join([Path.get_temp_path(), "store", "llvm", "1.2.3", "session-capabilities"])
+            assert !COMPILER_CAPABILITIES.cache_path(compiler, null)?
+            assert !COMPILER_CAPABILITIES.cache_path(COMPILER_COMMAND("ghul-compiler", null), "1.2.3")?
+        si
+
+        // A .NET compiler is named by its assembly, which sits in its
+        // version's directory.
+        @Test()
+        keeps_a_dotnet_compilers_answer_beside_its_assembly() is
+            let compiler = COMPILER_COMMAND("dotnet", Path.join([Path.get_temp_path(), "store", "dotnet", "1.2.3", "ghul.dll"]))
+
+            assert COMPILER_CAPABILITIES.cache_path(compiler, "1.2.3") =~ Path.join([Path.get_temp_path(), "store", "dotnet", "1.2.3", "session-capabilities"])
+        si
+
+        @Test()
+        reads_back_what_it_kept_only_for_the_same_version() is
+            let directory = Path.join([Path.get_temp_path(), "ghul-cli-capabilities-{System.Guid.new_guid()}"])
+
+            IO.Directory.create_directory(directory)
+
+            try
+                let path = Path.join([directory, "session-capabilities"])
+
+                COMPILER_CAPABILITIES.write_cache(path, "1.2.3", "json-diagnostics cell-value counted-value")
+
+                let kept = COMPILER_CAPABILITIES.read_cache(path, "1.2.3")
+
+                assert kept?
+                assert kept.has(COMPILER_CAPABILITIES.COUNTED_VALUE)
+                assert !COMPILER_CAPABILITIES.read_cache(path, "1.2.4")?
+                assert !COMPILER_CAPABILITIES.read_cache(Path.join([directory, "missing"]), "1.2.3")?
+            finally
+                IO.Directory.delete(directory, true)
+            yrt
+        si
+    si
+si

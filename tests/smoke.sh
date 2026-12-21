@@ -1177,11 +1177,12 @@ for target in dotnet llvm; do
     fi
 done
 
-# A compiler from 97.5.0 writes a native cell's value with its length, so a
-# value can span lines and a thread still printing can't run into it. Older
-# compilers write it as one line, and these checks wait for the newer one.
+# A compiler with the session capability counted-value writes a native
+# cell's value with its length, so a value can span lines and a thread still
+# printing can't run into it. Older compilers write it as one line, and these
+# checks wait for one that has it.
 compiler_version="$(dotnet "$cli" version | sed -n 's/^ghul\.compiler //p')"
-if [ "$(printf '%s\n' 97.5.0 "$compiler_version" | sort -V | head -1)" = 97.5.0 ]; then
+if "$repo_root/tests/compiler-has.sh" "$compiler_version" counted-value; then
     echo "smoke: a native value whose text spans lines is read whole..." >&2
     cat > "$repl_native_in" <<'REPL'
 "two\nlines"
@@ -1254,7 +1255,7 @@ PROTOCOL
         exit 1
     fi
 else
-    echo "smoke: compiler $compiler_version writes a native value as one line; skipping the multi-line value checks" >&2
+    echo "smoke: compiler $compiler_version doesn't have counted-value; skipping the multi-line value checks" >&2
 fi
 
 echo "smoke: a signal ends the session and its compile server..." >&2

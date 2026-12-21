@@ -28,7 +28,7 @@ cells after it:
   `ghul`. `ghul` installed as a .NET tool uses this session, on every
   platform. `ghul repl --target llvm` starts the native session instead.
 
-Both sessions need compiler 97.3.0 or later. With an older compiler,
+Both sessions need compiler 97.5.0 or later. With an older compiler,
 `ghul repl` stops and tells you to run `ghul update`.
 
 Everything on this page works the same in both sessions, except where a
@@ -159,9 +159,7 @@ running. After a cell that leaves a thread running, the session tells you so.
 Until the thread ends, the session can only go back to how it was before that
 cell. This applies if a cell crashes, or if you press Ctrl-C or use `:replay`.
 `Net` and `Process` start a thread the first time a cell uses them, and that
-thread doesn't end, so the session can't go back past that cell. With a compiler older
-than 97.4.0, a native cell can't start a thread: `Concurrency.start` throws an
-exception, and so does the first use of `Net` or `Process`.
+thread doesn't end, so the session can't go back past that cell.
 
 ## an earlier cell's value
 
