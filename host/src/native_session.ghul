@@ -397,7 +397,28 @@ namespace Ghul.Repl.Host is
             return result
         si
 
-        check_ending(text: string) -> CHECK_ANSWER => CHECK_ANSWER(check(text), null)
+        check_ending(text: string) -> CHECK_ANSWER is
+            if !_checks_ending then
+                return CHECK_ANSWER(check(text), null)
+            fi
+
+            let started = Time.Stopwatch.start_new()
+            let result = _fallback.check_ending(text)
+
+            _check_time = _check_time + started.elapsed_milliseconds
+
+            return result
+        si
+
+        _checks_ending: bool
+
+        /// Asks the compiler what kind of statement typed text ends on, so a
+        /// cell that ends on a let, an assignment or a definition is held
+        /// open. Use it only with a compiler that has the capability
+        /// `COMPILER_CAPABILITIES.CHECK_ENDING`.
+        use_check_ending() is
+            _checks_ending = true
+        si
 
         close() is
             _analysis.close()

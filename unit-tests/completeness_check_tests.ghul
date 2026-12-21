@@ -1,0 +1,46 @@
+namespace Ghul.Cli.Tests is
+    use Ghul.Repl.Host.COMPLETENESS_CHECK
+    use Ghul.Repl.Host.Completeness
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    @TestClass()
+    class COMPLETENESS_CHECK_TESTS is
+        init() is si
+
+        @Test()
+        reads_the_kind_after_complete() is
+            let answer = COMPLETENESS_CHECK.answer_of("complete let")
+
+            assert answer.completeness == Completeness.COMPLETE
+            assert answer.last_statement =~ "let"
+        si
+
+        @Test()
+        reads_complete_without_a_kind() is
+            let answer = COMPLETENESS_CHECK.answer_of("complete")
+
+            assert answer.completeness == Completeness.COMPLETE
+            assert !answer.last_statement?
+        si
+
+        @Test()
+        reads_incomplete_and_invalid_without_a_kind() is
+            assert COMPLETENESS_CHECK.answer_of("incomplete").completeness == Completeness.INCOMPLETE
+            assert COMPLETENESS_CHECK.answer_of("invalid").completeness == Completeness.INVALID
+            assert !COMPLETENESS_CHECK.answer_of("invalid let")?.last_statement?
+        si
+
+        // A compiler that couldn't be run, or printed nothing, leaves the
+        // text to be compiled and its errors reported from there.
+        @Test()
+        counts_no_answer_as_complete_without_a_kind() is
+            let missing = COMPLETENESS_CHECK.answer_of(null)
+            let empty = COMPLETENESS_CHECK.answer_of("  ")
+
+            assert missing.completeness == Completeness.COMPLETE /\ !missing.last_statement?
+            assert empty.completeness == Completeness.COMPLETE /\ !empty.last_statement?
+        si
+    si
+si

@@ -1573,6 +1573,8 @@ namespace Ghul.Cli is
 
         let can_count_values = capabilities.has(Host.COMPILER_CAPABILITIES.COUNTED_VALUE)
 
+        let can_check_ending = capabilities.has(Host.COMPILER_CAPABILITIES.CHECK_ENDING)
+
         let toolchain = LLVM_TOOLCHAIN.for_this_user()
         let tool = toolchain.executable(null)
 
@@ -1622,6 +1624,10 @@ namespace Ghul.Cli is
 
             if can_count_values then
                 session.use_counted_values()
+            fi
+
+            if can_check_ending then
+                session.use_check_ending()
             fi
 
             if can_fork then

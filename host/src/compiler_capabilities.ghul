@@ -25,6 +25,10 @@ namespace Ghul.Repl.Host is
         /// value with its length, which `COUNTED_VALUE` reads.
         COUNTED_VALUE: string static => "counted-value"
 
+        /// The compiler takes `--check-ending`, which prints the kind of
+        /// statement a source ends on after whether it is complete.
+        CHECK_ENDING: string static => "check-ending"
+
         _names: Collections.SET[string]
 
         /// Capabilities with the names `names`.

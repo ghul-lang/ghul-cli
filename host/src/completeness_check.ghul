@@ -21,7 +21,45 @@ namespace Ghul.Repl.Host is
             self.init(compiler, directory, null)
         si
 
-        check(text: string) -> Completeness is
+        check(text: string) -> Completeness => _completeness(_run(text, "--check-complete"))
+
+        /// Whether `text` is complete and, when it is, the kind of statement
+        /// it ends on, from `ghul-compiler --check-ending`. Use it only with a
+        /// compiler that has the capability `COMPILER_CAPABILITIES.CHECK_ENDING`.
+        check_ending(text: string) -> CHECK_ANSWER => answer_of(_run(text, "--check-ending"))
+
+        /// What a line `--check-ending` printed says: the completeness, then
+        /// the kind of statement the text ends on if it is complete and the
+        /// compiler named one. A missing or empty line counts as complete
+        /// with no kind, as an answer `check` can't read does.
+        ///
+        /// - line: the line printed, or null if the compiler couldn't be run
+        answer_of(line: string?) -> CHECK_ANSWER static is
+            if !line? then
+                return CHECK_ANSWER(Completeness.COMPLETE, null)
+            fi
+
+            let words = line.split([' ']) |> Ghul.Pipes.filter(w => w.length > 0) |> Collections.LIST()
+
+            if words.count == 0 then
+                return CHECK_ANSWER(Completeness.COMPLETE, null)
+            fi
+
+            let completeness = _completeness(words[0])
+
+            return CHECK_ANSWER(completeness, if completeness == Completeness.COMPLETE /\ words.count > 1 then words[1] else null fi)
+        si
+
+        _completeness(word: string?) -> Completeness static =>
+            case word
+            when "incomplete" then Completeness.INCOMPLETE
+            when "invalid" then Completeness.INVALID
+            else Completeness.COMPLETE
+            esac
+
+        // The line the compiler prints for `option` on a file of `text`, or
+        // null if it couldn't be run.
+        _run(text: string, option: string) -> string? is
             try
                 IO.Directory.create_directory(_directory)
 
@@ -46,7 +84,7 @@ namespace Ghul.Repl.Host is
                     start_info.argument_list.add(target)
                 fi
 
-                start_info.argument_list.add("--check-complete")
+                start_info.argument_list.add(option)
                 start_info.argument_list.add(path)
 
                 if let process = System.Diagnostics.Process.start(start_info) then
@@ -57,17 +95,12 @@ namespace Ghul.Repl.Host is
 
                     err_task.result
 
-                    return
-                        case out_task.result.trim()
-                        when "incomplete" then Completeness.INCOMPLETE
-                        when "invalid" then Completeness.INVALID
-                        else Completeness.COMPLETE
-                        esac
+                    return out_task.result.trim()
                 fi
             catch e: Ghul.Exception
             yrt
 
-            return Completeness.COMPLETE
+            return null
         si
     si
 si
