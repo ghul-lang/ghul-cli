@@ -150,7 +150,7 @@ namespace Ghul.Repl.Host is
             try
                 IO.Directory.create_directory(directory)
 
-                return ANALYSER_PROCESS(_compiler, directory, Collections.LIST[string](["--target", "llvm", "--cells", "@{_libraries_file()}"]))
+                return ANALYSER_PROCESS(_compiler, directory, Collections.LIST[string](["--target", "llvm", "--cells", "--cell-value", Ghul.Repl.CELL_VALUE_NAME, "@{_libraries_file()}"]))
             catch e: Ghul.Exception
                 return null
             yrt
@@ -953,6 +953,7 @@ namespace Ghul.Repl.Host is
             let arguments = Collections.LIST[string]()
 
             arguments.add_range(["--target", "llvm", "--cell-link", "{previous}"])
+            arguments.add_range(REPL_COMPILER_ARGUMENTS.cell_value)
             arguments.add_range(["--suppress", "impure-function-argument"])
             arguments.add(COMPILER_DIAGNOSTICS.FLAG)
 

@@ -28,7 +28,7 @@ cells after it:
   `ghul`. `ghul` installed as a .NET tool uses this session, on every
   platform. `ghul repl --target llvm` starts the native session instead.
 
-Both sessions need compiler 97.2.0 or later. With an older compiler,
+Both sessions need compiler 97.3.0 or later. With an older compiler,
 `ghul repl` stops and tells you to run `ghul update`.
 
 Everything on this page works the same in both sessions, except where a
@@ -160,6 +160,32 @@ Until the thread ends, if a cell crashes, you press Ctrl-C or you use `:replay`,
 the session can only go back to how it was before that cell. `Net` and `Process` start a thread the first time
 a cell uses them, and that thread doesn't end, so the session can't go back past
 that cell.
+
+## an earlier cell's value
+
+When a cell ends on a value, later cells can use the value as `` `N ``.
+N is the number of the cell:
+
+```plaintext
+1> 6 * 7
+int: 42
+2> `1 + 1
+int: 43
+```
+
+- `` `N `` is the value cell N ended on the last time it ran. After you run
+  the cell again with `:edit`, `:run` or `:replay`, `` `N `` is the value
+  from that run.
+- If the session goes back after a crash or Ctrl-C, each `` `N `` goes back
+  with it.
+- A cell that ends on a statement doesn't have a value, so you can't use
+  `` `N `` for it.
+- If you define `` `N `` yourself, for example with ``let `4 = "mine"``, the
+  session uses your definition.
+- In a notebook, `` `N `` is the value the notebook shows as `Out[N]`.
+
+The session holds each cell's value, as it holds the variables a cell
+defines, until you use `:reset`.
 
 ## imports
 

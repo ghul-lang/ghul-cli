@@ -610,6 +610,63 @@ if ! diff <(sed 's/ *$//' "$scratch/repl-notebook.out") <(sed 's/ *$//' "$scratc
     exit 1
 fi
 
+echo "smoke: '\`N' is the value cell N ended on, on both hosts..." >&2
+# Cell 2 keeps no value, so cell 4 fails; cell 6's own '`5' hides cell 5's
+# value. After ':edit 1', '`1' is the edited cell's value.
+repl_cell_value_in="$scratch/repl-cell-value-in.txt"
+cat > "$repl_cell_value_in" <<'REPL'
+20
+let held = 5
+`1 * 2
+`2
+"five"
+let `5 = "mine"
+`5
+:edit 1
+30
+REPL
+for target in dotnet llvm; do
+    {
+        cat "$repl_cell_value_in"
+        if [ "$target" = dotnet ]; then echo ':run 3'; else echo ':replay 3'; fi
+    } > "$scratch/repl-cell-value.txt"
+    dotnet "$cli" repl --target "$target" < "$scratch/repl-cell-value.txt" > "$scratch/repl-cell-value.out" 2> "$scratch/repl-cell-value.err" || {
+        echo "smoke: ghul repl --target $target exited non-zero in the cell value scenario:" >&2
+        cat "$scratch/repl-cell-value.out" "$scratch/repl-cell-value.err" >&2
+        exit 1
+    }
+    for expected in "int: 40" "string: mine" "int: 60"; do
+        if ! grep -q "$expected" "$scratch/repl-cell-value.out"; then
+            echo "smoke: ghul repl --target $target didn't show '$expected' in the cell value scenario:" >&2
+            cat "$scratch/repl-cell-value.out" "$scratch/repl-cell-value.err" >&2
+            exit 1
+        fi
+    done
+    if ! grep -q '`2' "$scratch/repl-cell-value.err"; then
+        echo "smoke: ghul repl --target $target: '\`2' should be an error, since cell 2 kept no value:" >&2
+        cat "$scratch/repl-cell-value.out" "$scratch/repl-cell-value.err" >&2
+        exit 1
+    fi
+done
+
+echo "smoke: 'ghul repl --target llvm' keeps each cell's value across a crash..." >&2
+cat > "$repl_native_in" <<'REPL'
+7
+deep(n: int) -> int => deep(n + 1) + 1
+deep(0)
+`1 + 1
+REPL
+dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
+    echo "smoke: ghul repl --target llvm exited non-zero after a cell crashed:" >&2
+    cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
+    exit 1
+}
+if ! grep -q "int: 8" "$scratch/repl-native.out"; then
+    echo "smoke: ghul repl --target llvm lost cell 1's value after a crash:" >&2
+    cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
+    exit 1
+fi
+
 echo "smoke: a function redefined in a later cell replaces it going forward, on both hosts..." >&2
 repl_redefine_in="$scratch/repl-redefine-in.txt"
 cat > "$repl_redefine_in" <<'REPL'
