@@ -117,10 +117,21 @@ cp "$repo_root/install.sh" "$mirror/download/v$lacking/ghul-cli-install.sh"
 
 latest "v$lacking"
 
+# A compiler the machine holds, at the version the feed lists, which the
+# component sweep checks once ghul itself has been dealt with.
+held="$XDG_CACHE_HOME/ghul-cli/compilers/native/0.0.0"
+mkdir -p "$held"
+printf '#!/bin/sh\n' > "$held/ghul-compiler"
+chmod +x "$held/ghul-compiler"
+
 echo "update: a latest release with no build for this platform leaves the tool as it is..." >&2
 out="$("$installed" update 2>&1)" || fail "'ghul update' failed: $out"
 grep -q "no build for $rid" <<< "$out" || fail "expected update to report no build for $rid, got: $out"
 "$installed" version | grep -q "ghul $running" || fail "an update to a release with no build changed the installed tool"
+
+echo "update: ...and still refreshes the components the machine holds..." >&2
+grep -q "0.0.0 up to date" <<< "$out" || fail "expected update to check the held compiler after finding no build, got: $out"
+rm -rf "$held"
 
 echo "update: install.sh installs the newest release that has a build for this platform..." >&2
 index="$scratch/releases-index.json"

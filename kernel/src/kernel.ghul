@@ -7,6 +7,8 @@ namespace Ghul.Jupyter is
     use Ghul.Repl.Host.COMPLETENESS_CHECK
     use Ghul.Repl.Host.CellSession
     use Ghul.Repl.Host.HOSTED_SESSION
+    use Ghul.Repl.Host.NATIVE_SESSION
+    use Ghul.Repl.Host.DISPLAY_RECORD
 
     // The kernel: five sockets, one session, and a loop answering what
     // the front end asks. Shell and control carry requests, iopub is
@@ -22,6 +24,10 @@ namespace Ghul.Jupyter is
     ) is
         _messages: MESSAGES
         _bundle: CELL_BUNDLE
+
+        // The images a native cell's renderable final value offered, shown
+        // with its text in the execute_result.
+        _result_images: LIST[(mime: string, payload: string)]
 
         // When a cell typed at a console is finished, judged the way the
         // terminal judges it.
@@ -44,6 +50,7 @@ namespace Ghul.Jupyter is
         init(..) is
             _messages = MESSAGES("{System.Guid.new_guid()}")
             _bundle = CELL_BUNDLE()
+            _result_images = LIST[(mime: string, payload: string)]()
 
             if let hosted = cast HOSTED_SESSION?(_session) /\ !hosted.completeness_fallback? then
                 hosted.completeness_fallback = _completeness
@@ -69,6 +76,73 @@ namespace Ghul.Jupyter is
         _install_display_sink() is
             _session.set_display_sink(
                 KERNEL_DISPLAY_SINK((msg_type, content) => _publish(_display_parent, msg_type, content), () => _session.runtime))
+
+            // A native session's cells run in another process, whose
+            // runtime writes what they display as records.
+            if let native = cast NATIVE_SESSION?(_session) then
+                native.display_handler = record => _show_record(record)
+            fi
+        si
+
+        // A line of a cell's standard output. A line that is only
+        // `<<image PATH>>` names an image the cell wrote, the way ghul.raster's
+        // show does, and the image is shown in its place; any other line, or
+        // one naming a file that isn't a readable PNG, JPEG or GIF, is
+        // published as text.
+        _publish_output(request: MESSAGE, line: string) is
+            if let image = _image_named(line) then
+                _publish(request, "display_data", CONTENT.display_data(LIST[(mime: string, payload: string)]([image, (mime = "text/plain", payload = line.trim())]), null))
+            else
+                _publish(request, "stream", CONTENT.stream("stdout", line))
+            fi
+        si
+
+        _image_named(line: string) -> (mime: string, payload: string)? static is
+            let trimmed = line.trim()
+
+            if !trimmed.starts_with("<<image ") \/ !trimmed.ends_with(">>") then
+                return null
+            fi
+
+            let path = trimmed.substring(8, trimmed.length - 10).trim()
+            let extension = (IO.Path.get_extension(path) ?? "").to_lower_invariant()
+
+            let mime =
+                if extension =~ ".png" then "image/png"
+                elif extension =~ ".jpg" \/ extension =~ ".jpeg" then "image/jpeg"
+                elif extension =~ ".gif" then "image/gif"
+                else return null
+                fi
+
+            try
+                return (mime = mime, payload = Text.to_base64(IO.File.read_all_bytes(path)))
+            catch e: Ghul.Exception
+                return null
+            yrt
+        si
+
+        // Publishes what a native cell displayed: its text, and the raster
+        // images among its representations, which a notebook shows without
+        // running anything. A final value's images wait for its
+        // execute_result.
+        _show_record(record: DISPLAY_RECORD) is
+            let bundle = LIST[(mime: string, payload: string)]()
+
+            if let text = record.text then
+                bundle.add((mime = "text/plain", payload = text))
+            fi
+
+            for representation in record.representations do
+                if CELL_BUNDLE.is_shown_image(representation.mime) then
+                    bundle.add((mime = representation.mime, payload = Text.to_base64(representation.content)))
+                fi
+            od
+
+            if record.kind =~ "result" then
+                _result_images.add_range(bundle |> Ghul.Pipes.filter(part => !(part.mime =~ "text/plain")))
+            elif bundle.count > 0 then
+                _publish(_display_parent, if record.kind =~ "update" then "update_display_data" else "display_data" fi, CONTENT.display_data(bundle, record.id))
+            fi
         si
 
         // Asked to stop from another thread: the loop notices on its
@@ -233,6 +307,7 @@ namespace Ghul.Jupyter is
 
         _execute(channel: CHANNEL, request: MESSAGE) is
             _display_parent = request
+            _result_images.clear()
 
             let code = JSON.string_member(request.content, "code") ?? ""
             let silent = JSON.bool_member(request.content, "silent", false)
@@ -266,7 +341,7 @@ namespace Ghul.Jupyter is
                 _publish(request, "execute_input", CONTENT.execute_input(code, _execution_count))
             fi
 
-            let out = STREAM_WRITER(line => _publish(request, "stream", CONTENT.stream("stdout", line)))
+            let out = STREAM_WRITER(line => _publish_output(request, line))
             let err = STREAM_WRITER(line => _publish(request, "stream", CONTENT.stream("stderr", line)))
 
             let previous_out = IO.Std.out
@@ -354,7 +429,11 @@ namespace Ghul.Jupyter is
             if let bundle = cast LIST[(mime: string, payload: string)]?(result.value) /\ !silent then
                 _publish(request, "execute_result", CONTENT.execute_result(bundle, _execution_count))
             elif let text = cast string?(result.value) /\ !silent then
-                _publish(request, "execute_result", CONTENT.execute_result(LIST[(mime: string, payload: string)]([(mime = "text/plain", payload = text)]), _execution_count))
+                let bundle = LIST[(mime: string, payload: string)]([(mime = "text/plain", payload = text)])
+
+                bundle.add_range(_result_images)
+
+                _publish(request, "execute_result", CONTENT.execute_result(bundle, _execution_count))
             fi
 
             channel.send(

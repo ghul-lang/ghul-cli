@@ -312,6 +312,23 @@ namespace Ghul.Repl.Host is
 
         set_display_sink(sink: Ghul.DisplaySink) is si
 
+        /// Receives each record the cells' runtime writes for `display`,
+        /// `update_display` and a renderable final value. With none set, a
+        /// shown value's text is written to standard output as a line, as
+        /// `display` writes it with no host, and a result is dropped, since
+        /// its text comes back as the cell's value.
+        display_handler: ((DISPLAY_RECORD) -> void)? public
+
+        _display(record: DISPLAY_RECORD) is
+            if let handler = display_handler then
+                handler(record)
+            elif !(record.kind =~ "result") then
+                if let text = record.text then
+                    Std.out.write_line(text)
+                fi
+            fi
+        si
+
         add_reference(path: string) -> ADDED_REFERENCES =>
             ADDED_REFERENCES(Collections.LIST[string](), "references not supported on llvm")
 
@@ -992,6 +1009,10 @@ namespace Ghul.Repl.Host is
             start_info.argument_list.add("--serve")
             start_info.argument_list.add(commands)
 
+            // The cells' runtime writes what they display as records, for
+            // _run_in_host to hand to the display handler.
+            start_info.environment["GHUL_DISPLAY_RECORDS"] = "1"
+
             let host = Ghul.Project.PROCESS_START.start(start_info)
 
             if !host? then
@@ -1151,13 +1172,17 @@ namespace Ghul.Repl.Host is
 
                 let ch = cast char(c)
 
-                if ch == DONE_MARK \/ ch == VALUE_MARK then
+                if ch == DONE_MARK \/ ch == VALUE_MARK \/ ch == DISPLAY_RECORD.MARK then
                     Std.out.write(text.to_string())
                     text.clear()
 
                     let line = output.read_line() ?? ""
 
-                    if ch == VALUE_MARK then
+                    if ch == DISPLAY_RECORD.MARK then
+                        if let record = DISPLAY_RECORD.parse(line) then
+                            _display(record)
+                        fi
+                    elif ch == VALUE_MARK then
                         value = line
                     elif line.starts_with("cell-lost ") then
                         _in_host = false
