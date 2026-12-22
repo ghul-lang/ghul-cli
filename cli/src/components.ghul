@@ -83,7 +83,7 @@ namespace Ghul.Cli is
         si
     si
 
-    /// The ghul-llvm tool the llvm target links with.
+    /// The ghul-llvm tool the native target links with.
     class LLVM_COMPONENT(_machine: MACHINE): Component is
         title() -> string => "ghul-llvm"
 
@@ -132,7 +132,7 @@ namespace Ghul.Cli is
     si
 
     /// The ghul-runtime scripts are built with: its sources, which a wasm or
-    /// llvm build compiles in, and its assembly, which a dotnet build
+    /// native build compiles in, and its assembly, which a dotnet build
     /// references, each where this machine has it.
     ///
     /// - cache: where fetched libraries are kept

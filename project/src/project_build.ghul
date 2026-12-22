@@ -172,7 +172,7 @@ namespace Ghul.Project is
             od
 
             // The project's own native code goes into the build too: an
-            // object file an llvm build links, or the module a wasm build
+            // object file a native build links, or the module a wasm build
             // copies beside its output.
             let native = project.manifest.native.resolved(project.directory)
 
@@ -207,7 +207,7 @@ namespace Ghul.Project is
         ///   dotnet build references where the manifest names no release, or
         ///   null
         /// - cache: where fetched libraries are kept
-        /// - linker: the `ghul-llvm` executable an llvm build links with,
+        /// - linker: the `ghul-llvm` executable a native build links with,
         ///   handed to the compiler as `GHUL_LLVM`, or null
         /// - mode: how the build is made: debug information, and the
         ///   optimisation level
@@ -233,7 +233,7 @@ namespace Ghul.Project is
         /// - compiler_version: the compiler's version
         /// - runtime_assembly: the ghul-runtime the compiler carries, or null
         /// - cache: where fetched libraries are kept
-        /// - linker: the `ghul-llvm` executable an llvm build links with, or
+        /// - linker: the `ghul-llvm` executable a native build links with, or
         ///   null
         /// - mode: how the build is made
         /// - say: where a problem of the build's own is reported
@@ -488,8 +488,8 @@ namespace Ghul.Project is
         INVARIANT_GLOBALIZATION: string static => "System.Globalization.Invariant"
 
 
-        /// Checks the C libraries an llvm program and the libraries it
-        /// compiles in declare under `llvm.native`, as
+        /// Checks the C libraries a native program and the libraries it
+        /// compiles in declare under `native.system-libraries`, as
         /// `NATIVE_DEPENDENCIES.resolve` does, and answers `native` with the
         /// names they are linked by added to its libraries. Reports every
         /// problem through `say` and answers null where there is one; answers
@@ -672,7 +672,7 @@ namespace Ghul.Project is
     /// program under the wasm host the project, the machine's global
     /// defaults or the built-in default chooses - the wasmtime host, or
     /// Node through the loader the compiler writes beside the module - and
-    /// an llvm program directly.
+    /// a native program directly.
     class PROJECT_RUN is
         /// The program that runs `output` and the arguments it is given, or
         /// null with the reason the build cannot be run.

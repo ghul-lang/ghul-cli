@@ -29,8 +29,8 @@ namespace Ghul.Cli is
     si
 
     // What this tool caches lives under one directory: the compiled
-    // scripts, the libraries a wasm or llvm build fetches, the ghul-llvm
-    // releases an llvm build links with, the compilers a manifest's
+    // scripts, the libraries a wasm or native build fetches, the ghul-llvm
+    // releases a native build links with, the compilers a manifest's
     // `compiler_version` resolves to, and the starting cells of native
     // REPL sessions. All of it is
     // re-materialisable and none of it is installed, so `ghul cache clear`
@@ -381,7 +381,7 @@ namespace Ghul.Cli is
 
     // The oldest release of each tool a new project is written with, which is
     // the release in use: the compiler always, and ghul-llvm where the project
-    // builds for llvm. A tool with no release installed takes the newest
+    // builds for native. A tool with no release installed takes the newest
     // release, and one that cannot be found out leaves no floor.
     new_project_floors(targets: Collections.List[Ghul.Project.BuildTarget]) -> Collections.List[(tool: string, version: string)] is
         let floors = Collections.LIST[(tool: string, version: string)]()
@@ -750,7 +750,7 @@ namespace Ghul.Cli is
     // `ghul install <thing>`: the argument names the host or toolchain, not
     // a specific package - `compiler` for the ghul.compiler a build runs
     // under, `wasmtime` for the host that runs wasm programs, `llvm` for
-    // the ghul-llvm toolchain an llvm build links with.
+    // the ghul-llvm toolchain a native build links with.
     cmd_install(rest: Collections.List[string]) -> int is
         let positional = Collections.LIST[string]()
         let llvm_built mut = false
@@ -1050,7 +1050,7 @@ namespace Ghul.Cli is
         return update_project_llvm(manifest, check_only) /\ libraries_updated
     si
 
-    // Fetches the newest ghul-llvm the manifest's `llvm.requires` admits,
+    // Fetches the newest ghul-llvm the manifest's `native.requires` admits,
     // where that leaves out the newest release, which `ghul update` fetches
     // for every project.
     update_project_llvm(manifest: Ghul.Project.MANIFEST, check_only: bool) -> bool is
@@ -1156,7 +1156,7 @@ namespace Ghul.Cli is
 
         // The same build, into the same cache entry, that running the script
         // makes; what is printed is what runs: a wasm build's loader, which
-        // Node runs, or the llvm build's executable.
+        // Node runs, or the native build's executable.
         let built = build_native_script(source, shown_script(script_ref), chosen.target!, chosen.reason, no_cache)
 
         if !built.project? then
@@ -1992,8 +1992,8 @@ namespace Ghul.Cli is
 
             let linker: string? mut = null
 
-            // A program or an object for the llvm target is linked by the
-            // compiler, with ghul-llvm, and a listing of any llvm build
+            // A program or an object for the native target is linked by the
+            // compiler, with ghul-llvm, and a listing of any native build
             // is written by it.
             if project.target == Ghul.Project.BuildTarget.LLVM /\ (project.manifest.kind != Ghul.Project.ManifestKind.LIBRARY \/ mode.emit?) then
                 let found =

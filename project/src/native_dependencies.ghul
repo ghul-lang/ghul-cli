@@ -38,7 +38,7 @@ namespace Ghul.Project is
     class DECLARED_NATIVE(declarer: string public, dependency: NATIVE_DEPENDENCY public) is si
 
     /// Checks the C libraries a program and its libraries declare under
-    /// `llvm.native` against what the machine has, and gives the names to
+    /// `native.system-libraries` against what the machine has, and gives the names to
     /// link them by.
     class NATIVE_DEPENDENCIES is
         /// The library names to pass as `--native-library`, each once, or

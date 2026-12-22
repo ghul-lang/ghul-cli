@@ -125,7 +125,7 @@ namespace Ghul.Project is
         /// where it is, where the project says nothing about the tool, or
         /// where the version is a build of the tool rather than a release.
         ///
-        /// - tools: the floors the manifest's `requires` and `llvm.requires` name
+        /// - tools: the floors the manifest's `requires` and `native.requires` name
         /// - tool: the tool's name there
         /// - version: the version in use
         problem(tools: Collections.Map[string, VERSION_RANGE], tool: string, version: string) -> string? static is

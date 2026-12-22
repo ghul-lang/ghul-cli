@@ -81,7 +81,7 @@ namespace Ghul.Project is
     si
 
     /// The native code a project brings to a build: object files and
-    /// static archives an llvm build links in, the libraries it links by
+    /// static archives a native build links in, the libraries it links by
     /// name and the directories it searches for them, and the JavaScript
     /// module supplying a wasm program's `@extern` functions.
     ///
@@ -230,14 +230,14 @@ namespace Ghul.Project is
         wasm_compiler_options: Collections.List[string] public
 
         // `llvm.compiler-options`: options given after `compiler_options` on
-        // an llvm build alone.
+        // a native build alone.
         llvm_compiler_options: Collections.List[string] public
 
         // `dotnet.compiler-options`: options given after `compiler_options`
         // on a dotnet build alone.
         dotnet_compiler_options: Collections.List[string] public
 
-        // `llvm.code-generator`: what generates an llvm build's machine code.
+        // `native.code-generator`: what generates a native build's machine code.
         code_generator: CodeGenerator public
 
         init(..) is

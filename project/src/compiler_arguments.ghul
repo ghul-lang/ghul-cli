@@ -39,8 +39,8 @@ namespace Ghul.Project is
     /// the project are given the same options.
     class COMPILER_ARGUMENTS is
         /// The arguments that build `manifest` for `target` into `output`:
-        /// the options, `--debug` for a debug build and `--optimise` for an
-        /// llvm build at a chosen level, the native code an llvm program
+        /// the options, `--debug` for a debug build and `--optimise` for a
+        /// native build at a chosen level, the native code a native program
         /// links with, then `-o` and the output, then `sources`.
         ///
         /// - manifest: the project being built
@@ -291,7 +291,7 @@ namespace Ghul.Project is
             return result
         si
 
-        /// What an llvm program or object links with: `--native-input` for each object
+        /// What a native program or object links with: `--native-input` for each object
         /// file and archive, `--native-library` for each library named and
         /// `--native-library-path` for each directory searched, the
         /// project's own first and then each library's, a library after

@@ -236,9 +236,8 @@ that replaced it.
 
 A project that lists the `native` target builds a native executable for Linux
 on x64 or arm64 into `out/native/`, and `ghul run --target native` runs it
-directly. With
-ghul.compiler 65.8.0 or newer, an x64 executable needs an x86-64-v3 CPU (one
-with AVX2 and BMI2, from about 2013 on).
+directly. With ghul.compiler 65.8.0 or newer, an x64 executable needs an
+x86-64-v3 CPU (one with AVX2 and BMI2, from about 2013 on).
 
 The first native build also fetches the newest release of `ghul-llvm`, the
 linker and runtime that the build links with, into the same cache. Later
