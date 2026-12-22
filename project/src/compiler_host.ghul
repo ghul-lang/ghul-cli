@@ -7,11 +7,9 @@ namespace Ghul.Project is
         /// The managed compiler, run by the .NET host.
         DOTNET,
 
-        /// The Native AOT compiler, run as an executable of its own.
-        NATIVE,
-
-        /// The compiler built for llvm, run as an executable of its own.
-        LLVM
+        /// The compiler built by itself for the native target, run as an
+        /// executable of its own.
+        NATIVE
     si
 
     /// Which host the compiler runs under, as the user names it: by
@@ -42,7 +40,7 @@ namespace Ghul.Project is
         /// The host `value` names, or the problem with it, naming `what`
         /// gave it.
         ///
-        /// - value: the name: wasm, dotnet, native or llvm
+        /// - value: the name: wasm, dotnet or native, or llvm, the old name of native
         /// - what: the option or key the name came from
         named(value: string, what: string) -> (host: CompilerHost?, problem: string?) static is
             let name = value.trim().to_lower_invariant()
@@ -51,10 +49,10 @@ namespace Ghul.Project is
                 return (host = CompilerHost.WASM, problem = null)
             elif name =~ "dotnet" then
                 return (host = CompilerHost.DOTNET, problem = null)
-            elif name =~ "native" then
+            elif name =~ OLD_NAMES.NATIVE \/ name =~ OLD_NAMES.LLVM then
+                OLD_NAMES.check(name, what)
+
                 return (host = CompilerHost.NATIVE, problem = null)
-            elif name =~ "llvm" then
-                return (host = CompilerHost.LLVM, problem = null)
             fi
 
             return (host = null, problem = "{what}: unknown host: {value}")

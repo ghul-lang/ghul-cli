@@ -197,5 +197,16 @@ namespace Ghul.Cli.Tests is
             assert test.dependencies.contains_key("ghul-testing")
             assert files |> Ghul.Pipes.any(f => f.path.ends_with("example_tests.ghul") /\ f.text.contains("@test()"))
         si
+
+        @Test()
+        a_test_build_keeps_the_projects_code_generator() is
+            let manifest = _manifest(_testing)
+
+            manifest.options.code_generator = Ghul.Project.CodeGenerator.GHUL
+
+            let built = TEST_BUILD.project_for(LOADED_PROJECT(manifest, "/project", BuildTarget.LLVM))!
+
+            assert built.manifest.options.code_generator == Ghul.Project.CodeGenerator.GHUL
+        si
     si
 si

@@ -15,7 +15,7 @@ namespace Ghul.Project is
     /// know, or no longer reads, is a problem naming it, never ignored.
     ///
     /// ```json
-    /// { "defaults": { "engine": { "wasm": "wasmtime" }, "compiler-host": "llvm" } }
+    /// { "defaults": { "engine": { "wasm": "wasmtime" }, "compiler-host": "native" } }
     /// ```
     class GLOBAL_DEFAULTS(
         /// The program that runs a wasm program, where the manifest's wasm

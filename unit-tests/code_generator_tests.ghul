@@ -1,0 +1,92 @@
+namespace Ghul.Cli.Tests is
+    use Collections.MAP
+
+    use Ghul.Project.BuildTarget
+    use Ghul.Project.CODE_GENERATOR_CHOICE
+    use Ghul.Project.CodeGenerator
+    use Ghul.Project.COMPILER_REQUEST
+    use Ghul.Project.ManifestKind
+    use Ghul.Project.PROJECT_TOOLS
+    use Ghul.Project.VERSION_RANGE
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    // Which code generator a build uses, when it can't, and what is said
+    // when the compiler is too old to have it.
+    @TestClass()
+    class CODE_GENERATOR_TESTS is
+        init() is si
+
+        _same(expected: string, actual: string?) is
+            assert expected =~ actual else actual ?? "null"
+        si
+
+        _option: CODE_GENERATOR_CHOICE static => CODE_GENERATOR_CHOICE(CodeGenerator.GHUL, true)
+        _key: CODE_GENERATOR_CHOICE static => CODE_GENERATOR_CHOICE(CodeGenerator.GHUL, false)
+
+        _requires(range: string) -> MAP[string, VERSION_RANGE] is
+            let tools = MAP[string, VERSION_RANGE]()
+
+            tools[PROJECT_TOOLS.COMPILER] = VERSION_RANGE.parse(range)!
+
+            return tools
+        si
+
+        @Test()
+        the_command_line_overrides_the_manifest() is
+            assert !CODE_GENERATOR_CHOICE.of(CodeGenerator.LLVM, CodeGenerator.GHUL).is_ghul
+            assert CODE_GENERATOR_CHOICE.of(CodeGenerator.GHUL, CodeGenerator.LLVM).is_option
+
+            let from_manifest = CODE_GENERATOR_CHOICE.of(null, CodeGenerator.GHUL)
+
+            assert from_manifest.is_ghul /\ !from_manifest.is_option
+        si
+
+        @Test()
+        a_static_program_on_a_supported_machine_can_use_it() is
+            assert !_option.problem(ManifestKind.PROGRAM, BuildTarget.LLVM, false, false, true)?
+            assert !_key.problem(ManifestKind.PROGRAM, BuildTarget.LLVM, false, false, true)?
+        si
+
+        @Test()
+        what_it_cannot_build_is_refused_naming_where_it_was_chosen() is
+            _same("--code-generator ghul: not valid for a library", _option.problem(ManifestKind.LIBRARY, BuildTarget.LLVM, false, false, true))
+            _same("--code-generator ghul: not valid for an object", _option.problem(ManifestKind.OBJECT, BuildTarget.LLVM, true, false, true))
+            _same("--code-generator ghul: not valid with link-mode dynamic", _option.problem(ManifestKind.PROGRAM, BuildTarget.LLVM, true, false, true))
+            _same("native.code-generator: ghul: not valid with --emit, which lists the code LLVM generates", _key.problem(ManifestKind.PROGRAM, BuildTarget.LLVM, false, true, true))
+            _same("native.code-generator: ghul: x86-64 Linux only", _key.problem(ManifestKind.PROGRAM, BuildTarget.LLVM, false, false, false))
+        si
+
+        @Test()
+        the_llvm_generator_builds_everything() is
+            let llvm = CODE_GENERATOR_CHOICE(CodeGenerator.LLVM, true)
+
+            assert !llvm.problem(ManifestKind.LIBRARY, BuildTarget.LLVM, true, true, false)?
+        si
+
+        @Test()
+        only_the_option_is_refused_for_another_target() is
+            _same("--code-generator: native target only", _option.problem(ManifestKind.PROGRAM, BuildTarget.WASM, false, false, true))
+            assert !_key.problem(ManifestKind.PROGRAM, BuildTarget.WASM, false, false, false)?
+        si
+
+        @Test()
+        a_compiler_without_it_is_named_with_its_version() is
+            _same("--code-generator ghul: not supported by compiler 97.5.0; run ghul update", _option.not_supported("97.5.0", "run ghul update"))
+            _same("native.code-generator: ghul: not supported by compiler 97.5.0; --compiler chose it", _key.not_supported("97.5.0", "--compiler chose it"))
+        si
+
+        @Test()
+        an_update_is_suggested_only_where_it_can_help() is
+            let none = MAP[string, VERSION_RANGE]()
+
+            _same("run ghul update", COMPILER_REQUEST.remedy(null, null, none))
+            _same("run ghul update", COMPILER_REQUEST.remedy(null, " ", _requires(">=97.0.0")))
+            _same("--compiler chose it", COMPILER_REQUEST.remedy("mine", "theirs", none))
+            _same("GHUL_COMPILER chose it", COMPILER_REQUEST.remedy(null, "theirs", _requires("97.5.0")))
+            _same("requires allows only 97.5.0", COMPILER_REQUEST.remedy(null, null, _requires("97.5.0")))
+            _same("run ghul update, or change requires ^97.4.0 if it excludes newer releases", COMPILER_REQUEST.remedy(null, null, _requires("^97.4.0")))
+        si
+    si
+si

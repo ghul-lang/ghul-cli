@@ -23,7 +23,7 @@ namespace Ghul.Project is
         /// relative to its directory; empty for every other kind.
         members: Collections.LIST[string] public
 
-        /// The native code the manifest's `llvm` and `wasm` sections bring
+        /// The native code the manifest's `native` and `wasm` sections bring
         /// to a build, with paths as written: relative to the manifest's
         /// directory.
         native: NATIVE_INPUTS public
@@ -46,6 +46,32 @@ namespace Ghul.Project is
         /// doesn't name one, and for every other kind of project.
         runs: string? public
 
+        /// Whether the manifest, or the collection it inherits from, gives
+        /// the native target or its section the old name `llvm`.
+        has_old_names: bool public
+
+        /// The name `targets` gives the native target, `native` or `llvm`,
+        /// or null where it doesn't list it.
+        native_target_name: string? public
+
+        /// The name of the directory under `out/` that builds for `target`
+        /// go in: the target's name as the manifest spells it, so a project
+        /// that still says `llvm` finds its builds where they were.
+        ///
+        /// - target: the target built for
+        directory_name(target: BuildTarget) -> string =>
+            if target != BuildTarget.LLVM then BUILD_TARGETS.name(target)
+            else native_target_name ?? (if has_old_names then OLD_NAMES.LLVM else OLD_NAMES.NATIVE fi) fi
+
+        /// Copies the names `other` uses for the native target, for a
+        /// manifest made from it.
+        ///
+        /// - other: the manifest this one was made from
+        take_names(other: MANIFEST) is
+            has_old_names = other.has_old_names
+            native_target_name = other.native_target_name
+        si
+
         init(..) is
             pre_build = Collections.LIST[Collections.List[string]]()
             post_build = Collections.LIST[Collections.List[string]]()
@@ -55,7 +81,7 @@ namespace Ghul.Project is
     si
 
     /// The native code a project brings to a build: object files and
-    /// static archives an llvm build links in, the libraries it links by
+    /// static archives a native build links in, the libraries it links by
     /// name and the directories it searches for them, and the JavaScript
     /// module supplying a wasm program's `@extern` functions.
     ///
@@ -89,8 +115,8 @@ namespace Ghul.Project is
             return result
         si
 
-        /// The C libraries the project declares it needs under the llvm
-        /// section's `native` key, each checked and linked by name when a
+        /// The system libraries the project declares it needs under the native
+        /// section's `system-libraries` key, each checked and linked by name when a
         /// program that uses the project is built.
         dependencies: Collections.LIST[NATIVE_DEPENDENCY] public
 
@@ -102,7 +128,8 @@ namespace Ghul.Project is
             IO.Path.get_full_path(IO.Path.combine(root, path))
     si
 
-    /// A C library a project declares under the llvm section's `native` key:
+    /// A system library a project declares under the native section's
+    /// `system-libraries` key:
     /// the shared library a dynamically linked program needs, or the static
     /// archive a statically linked one links in.
     ///
@@ -203,18 +230,22 @@ namespace Ghul.Project is
         wasm_compiler_options: Collections.List[string] public
 
         // `llvm.compiler-options`: options given after `compiler_options` on
-        // an llvm build alone.
+        // a native build alone.
         llvm_compiler_options: Collections.List[string] public
 
         // `dotnet.compiler-options`: options given after `compiler_options`
         // on a dotnet build alone.
         dotnet_compiler_options: Collections.List[string] public
 
+        // `native.code-generator`: what generates a native build's machine code.
+        code_generator: CodeGenerator public
+
         init(..) is
             compiler_options = Collections.LIST[string]()
             wasm_compiler_options = Collections.LIST[string]()
             llvm_compiler_options = Collections.LIST[string]()
             dotnet_compiler_options = Collections.LIST[string]()
+            code_generator = CodeGenerator.LLVM
         si
 
         // The options given as written on a build for `target`: those for

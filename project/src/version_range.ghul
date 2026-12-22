@@ -102,18 +102,18 @@ si
 
 namespace Ghul.Project is
     /// The tools a manifest names the oldest release of: the compiler under
-    /// `requires`, and ghul-llvm under the llvm section's `requires`.
+    /// `requires`, and ghul-llvm under the native section's `requires`.
     class PROJECT_TOOLS is
         /// The compiler.
         COMPILER: string static => "compiler"
 
-        /// The assembler, optimiser and linker the llvm target links with.
+        /// The assembler, optimiser and linker the native target links with.
         LLVM: string static => "ghul-llvm"
 
         /// The manifest key that names `tool`'s floor.
         ///
         /// - tool: COMPILER or LLVM
-        key(tool: string) -> string static => if tool =~ LLVM then "llvm.requires" else "requires" fi
+        key(tool: string) -> string static => if tool =~ LLVM then "native.requires" else "requires" fi
     si
 si
 
@@ -125,7 +125,7 @@ namespace Ghul.Project is
         /// where it is, where the project says nothing about the tool, or
         /// where the version is a build of the tool rather than a release.
         ///
-        /// - tools: the floors the manifest's `requires` and `llvm.requires` name
+        /// - tools: the floors the manifest's `requires` and `native.requires` name
         /// - tool: the tool's name there
         /// - version: the version in use
         problem(tools: Collections.Map[string, VERSION_RANGE], tool: string, version: string) -> string? static is

@@ -15,7 +15,7 @@ namespace Ghul.Cli.Tests is
         init() is si
 
         COLLECTION: string static =>
-            "{{ \"kind\": \"collection\", \"defaults\": {{ \"targets\": [\"llvm\"], \"sources\": [\"*.ghul\"], \"dependencies\": {{ \"ghul-runtime\": {{ \"version\": \"61.0.1\" }}, \"ghul-raster\": {{ \"git\": \"https://github.com/ghul-lang/ghul-raster\", \"version\": \"1.1.14\" }} }}, \"diagnostics\": {{ \"suppress\": [\"file-private-function\"] }} }} }}"
+            "{{ \"kind\": \"collection\", \"defaults\": {{ \"targets\": [\"native\"], \"sources\": [\"*.ghul\"], \"dependencies\": {{ \"ghul-runtime\": {{ \"version\": \"61.0.1\" }}, \"ghul-raster\": {{ \"git\": \"https://github.com/ghul-lang/ghul-raster\", \"version\": \"1.1.14\" }} }}, \"diagnostics\": {{ \"suppress\": [\"file-private-function\"] }} }} }}"
 
         _root() -> string is
             let root = Path.join([Path.get_temp_path(), "ghul-cli-tests-{System.Guid.new_guid().to_string("N")}"])
@@ -114,7 +114,7 @@ namespace Ghul.Cli.Tests is
         a_path_in_the_defaults__is_relative_to_the_collection() is
             let root = _root()
 
-            _write(root, "{{ \"kind\": \"collection\", \"defaults\": {{ \"targets\": [\"llvm\"], \"dependencies\": {{ \"shared\": {{ \"path\": \"libs/shared\" }} }}, \"llvm\": {{ \"library-paths\": [\"native\"] }} }} }}")
+            _write(root, "{{ \"kind\": \"collection\", \"defaults\": {{ \"targets\": [\"native\"], \"dependencies\": {{ \"shared\": {{ \"path\": \"libs/shared\" }} }}, \"native\": {{ \"library-paths\": [\"native\"] }} }} }}")
 
             let app = Path.combine([root, "group", "app"])
 
@@ -124,6 +124,39 @@ namespace Ghul.Cli.Tests is
 
             assert cast Ghul.Project.DEPENDENCY.PATH(manifest.dependencies["shared"]).path =~ Path.combine([root, "libs", "shared"]);
             assert manifest.native.library_paths[0] =~ Path.combine(root, "native");
+        si
+
+        // The old name of the native section, `llvm`, in the project, the
+        // collection or both: the two are one section when they merge.
+        @Test()
+        the_native_section__merges_whichever_name_each_file_gives_it() is
+            for (outer, inner) in [("llvm", "native"), ("native", "llvm"), ("llvm", "llvm")] do
+                let root = _root()
+
+                _write(root, "{{ \"kind\": \"collection\", \"defaults\": {{ \"targets\": [\"wasm\"], \"{outer}\": {{ \"optimise\": 3, \"link\": [\"a.o\"] }} }} }}")
+
+                let app = Path.combine(root, "app")
+
+                _write(app, "{{ \"{inner}\": {{ \"optimise\": 1 }} }}")
+
+                let manifest = _read(app)
+
+                assert manifest.options.optimise! == 1 else "{outer} then {inner}"
+                assert manifest.native.link[0] =~ Path.combine(root, "a.o") else "{outer} then {inner}"
+            od
+        si
+
+        @Test()
+        a_problem_in_a_section_with_its_old_name__is_reported_under_that_name() is
+            let root = _root()
+
+            _write(root, "{{ \"kind\": \"collection\", \"defaults\": {{ \"targets\": [\"wasm\"], \"llvm\": {{ \"optimise\": 9 }} }} }}")
+
+            let app = Path.combine(root, "app")
+
+            _write(app, "{{}}")
+
+            assert _messages(app).contains("defaults.llvm.optimise") else _messages(app)
         si
 
         @Test()

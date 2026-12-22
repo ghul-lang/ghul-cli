@@ -10,6 +10,7 @@ namespace Ghul.Project is
     // is not a manifest, so a walk that found any returns nothing.
     class MANIFEST_PARSER is
         _problems: Collections.LIST[MANIFEST_PROBLEM]
+        _native_target_name: string?
 
         init() is
             _problems = LIST[MANIFEST_PROBLEM]()
@@ -42,7 +43,7 @@ namespace Ghul.Project is
             let tools = MAP[string, VERSION_RANGE]()
             _requires(root, "requires", PROJECT_TOOLS.COMPILER, tools)
             let wasm = _target_section(root, "wasm", _wasm_keys())
-            let llvm = _target_section(root, "llvm", _llvm_keys())
+            let llvm = _target_section(root, OLD_NAMES.NATIVE, _llvm_keys())
             let dotnet = _dotnet_section(root)
             let host_wasm = _engine(wasm)
             let optimise = _optimise(llvm)
@@ -53,13 +54,14 @@ namespace Ghul.Project is
             native.dependencies.add_range(_native_dependencies(llvm))
 
             if let section = llvm then
-                _requires(section, "llvm.requires", PROJECT_TOOLS.LLVM, tools)
+                _requires(section, "native.requires", PROJECT_TOOLS.LLVM, tools)
             fi
             let options = _options(root, optimise, parallel_gc, dynamic_link)
 
+            options.code_generator = _code_generator(llvm, kind, dynamic_link)
             options.compiler_options = _compiler_options(root, "compiler-options")
             options.wasm_compiler_options = _compiler_options(wasm, "wasm.compiler-options")
-            options.llvm_compiler_options = _compiler_options(llvm, "llvm.compiler-options")
+            options.llvm_compiler_options = _compiler_options(llvm, "native.compiler-options")
             options.dotnet_compiler_options = _compiler_options(dotnet, "dotnet.compiler-options")
             let dependencies = _dependencies(root)
             let test = _test(root)
@@ -82,6 +84,8 @@ namespace Ghul.Project is
             manifest.pre_build = pre_build
             manifest.post_build = post_build
             manifest.runs = runs
+            manifest.native_target_name = _native_target_name
+            manifest.has_old_names = _native_target_name? /\ _native_target_name =~ OLD_NAMES.LLVM
 
             return manifest
         si
@@ -594,7 +598,7 @@ namespace Ghul.Project is
             let value: JsonElement mut
 
             if root.try_get_property("tools", value ref) then
-                _report("tools", "obsolete; use requires and llvm.requires")
+                _report("tools", "obsolete; use requires and native.requires")
             fi
 
             if root.try_get_property("compiler", value ref) then
@@ -602,7 +606,7 @@ namespace Ghul.Project is
             fi
 
             if root.try_get_property("options", value ref) then
-                _report("options", "obsolete; use language, diagnostics and llvm.optimise")
+                _report("options", "obsolete; use language, diagnostics and native.optimise")
             fi
 
             if root.try_get_property("prefer", value ref) then
@@ -779,7 +783,7 @@ namespace Ghul.Project is
         si
 
         // The compiler options: `language`, which change the program, and
-        // `diagnostics`, which change only what is reported, with the llvm
+        // `diagnostics`, which change only what is reported, with the native
         // section's optimisation level.
         _options(root: JsonElement, optimise: int?, parallel_gc: bool, dynamic_link: bool) -> MANIFEST_OPTIONS is
             let underscore_access: string? mut = null
@@ -902,16 +906,16 @@ namespace Ghul.Project is
             return _option_boolean("dotnet.invariant-globalization", value)
         si
 
-        _llvm_keys() -> ARRAY[string] static => ["collector", "compiler-options", "library-paths", "libraries", "link", "link-mode", "native", "optimise", "requires"]
+        _llvm_keys() -> ARRAY[string] static => ["code-generator", "collector", "compiler-options", "library-paths", "libraries", "link", "link-mode", "native", "optimise", "requires", "system-libraries"]
 
-        // The native code the llvm and wasm sections bring: the object files,
-        // archives, libraries and library directories an llvm build links
+        // The native code the native and wasm sections bring: the object files,
+        // archives, libraries and library directories a native build links
         // with, and the module supplying a wasm program's externs.
         _native(llvm: JsonElement?, wasm: JsonElement?) -> NATIVE_INPUTS =>
             NATIVE_INPUTS(
-                _section_list(llvm, "llvm", "link"),
-                _section_list(llvm, "llvm", "libraries"),
-                _section_list(llvm, "llvm", "library-paths"),
+                _section_list(llvm, OLD_NAMES.NATIVE, "link"),
+                _section_list(llvm, OLD_NAMES.NATIVE, "libraries"),
+                _section_list(llvm, OLD_NAMES.NATIVE, "library-paths"),
                 _section_string(wasm, "wasm", "externs"))
 
         // A list of strings under `key` in a target's section, or an empty
@@ -938,7 +942,7 @@ namespace Ghul.Project is
             return _string_option("{section_name}.{key}", value)
         si
 
-        // Which types a wasm or llvm build describes for reflection: null for
+        // Which types a wasm or native build describes for reflection: null for
         // none, `roots` for the types marked `@reflected()` and those they
         // reach, or `all`.
         _reflection(key: string, value: JsonElement) -> string? is
@@ -955,7 +959,7 @@ namespace Ghul.Project is
             return null
         si
 
-        // Whether the llvm section asks for the collector that marks with
+        // Whether the native section asks for the collector that marks with
         // several threads: `parallel`, against `default`.
         _collector(llvm: JsonElement?) -> bool is
             let value: JsonElement mut
@@ -969,13 +973,13 @@ namespace Ghul.Project is
             if text =~ "parallel" then
                 return true
             elif text !~ "default" then
-                _report("llvm.collector", "must be default or parallel")
+                _report("native.collector", "must be default or parallel")
             fi
 
             return false
         si
 
-        // Whether the llvm section asks for a program linked dynamically
+        // Whether the native section asks for a program linked dynamically
         // against the system's glibc and shared libraries: `dynamic`,
         // against `static`. Only a program is linked, so only a program
         // chooses. The C compiler links an object, against the system's
@@ -989,7 +993,7 @@ namespace Ghul.Project is
             fi
 
             if is_object \/ kind == ManifestKind.LIBRARY then
-                _report("llvm.link-mode", "not valid for {if is_object then "an object" else "a library" fi}")
+                _report("native.link-mode", "not valid for {if is_object then "an object" else "a library" fi}")
                 return is_object
             fi
 
@@ -998,24 +1002,58 @@ namespace Ghul.Project is
             if text =~ "dynamic" then
                 return true
             elif text !~ "static" then
-                _report("llvm.link-mode", "must be static or dynamic")
+                _report("native.link-mode", "must be static or dynamic")
             fi
 
             return false
         si
 
-        // The C libraries the llvm section's `native` key declares, each
-        // under its own name.
+        // What generates the machine code of a native build: `llvm`, or `ghul`
+        // for ghūl's own generator, which only a statically linked program
+        // can use.
+        _code_generator(llvm: JsonElement?, kind: ManifestKind, dynamic_link: bool) -> CodeGenerator is
+            let value: JsonElement mut
+
+            if !llvm? \/ !llvm.try_get_property("code-generator", value ref) then
+                return CodeGenerator.LLVM
+            fi
+
+            let text = if value.value_kind == JsonValueKind.STRING then value.get_string() ?? "" else "" fi
+            let named = CODE_GENERATOR_CHOICE.parse(text)
+
+            if !named? then
+                _report(CODE_GENERATOR_CHOICE.KEY, "must be llvm or ghul")
+                return CodeGenerator.LLVM
+            fi
+
+            if named == CodeGenerator.GHUL then
+                if kind == ManifestKind.LIBRARY \/ kind == ManifestKind.OBJECT then
+                    _report(CODE_GENERATOR_CHOICE.KEY, "ghul not valid for {if kind == ManifestKind.OBJECT then "an object" else "a library" fi}")
+                elif dynamic_link then
+                    _report(CODE_GENERATOR_CHOICE.KEY, "ghul not valid with link-mode dynamic")
+                fi
+            fi
+
+            return named
+        si
+
+        // The system libraries the native section declares, each under its own
+        // name. The section's own `native` key was their name when the section
+        // was called `llvm`.
         _native_dependencies(llvm: JsonElement?) -> Collections.List[NATIVE_DEPENDENCY] is
             let result = LIST[NATIVE_DEPENDENCY]()
             let value: JsonElement mut
 
-            if !llvm? \/ !llvm.try_get_property("native", value ref) then
+            if llvm? /\ llvm.try_get_property(OLD_NAMES.NATIVE, value ref) then
+                _report("native.native", "unknown key; use native.{OLD_NAMES.SYSTEM_LIBRARIES}")
+            fi
+
+            if !llvm? \/ !llvm.try_get_property(OLD_NAMES.SYSTEM_LIBRARIES, value ref) then
                 return result
             fi
 
             if value.value_kind != JsonValueKind.OBJECT then
-                _report("llvm.native", "not an object")
+                _report("native.system-libraries", "not an object")
                 return result
             fi
 
@@ -1028,10 +1066,10 @@ namespace Ghul.Project is
             return result
         si
 
-        // One C library under `native`: its soname, which is required, the
+        // One library under `system-libraries`: its soname, which is required, the
         // range of its release, the names it is linked by and the rest.
         _native_dependency(name: string, value: JsonElement) -> NATIVE_DEPENDENCY? is
-            let key = "llvm.native.{name}"
+            let key = "native.system-libraries.{name}"
 
             if value.value_kind != JsonValueKind.OBJECT then
                 _report(key, "not an object")
@@ -1093,12 +1131,12 @@ namespace Ghul.Project is
             return NATIVE_DEPENDENCY(name, soname, version, file_version, pkg_config, libraries, install)
         si
 
-        // The llvm build's optimisation level, where its section sets one.
+        // The native build's optimisation level, where its section sets one.
         _optimise(llvm: JsonElement?) -> int? is
             let value: JsonElement mut
 
             if let section = llvm /\ section.try_get_property("optimise", value ref) then
-                return _optimisation_level("llvm.optimise", value)
+                return _optimisation_level("native.optimise", value)
             fi
 
             return null
@@ -1148,7 +1186,7 @@ namespace Ghul.Project is
             let targets = _target_list("targets", value, kind)
 
             if kind == ManifestKind.OBJECT /\ targets |> Ghul.Pipes.any(target => target != BuildTarget.LLVM) then
-                _report("targets", "must be [\"llvm\"] for an object")
+                _report("targets", "must be [\"native\"] for an object")
             fi
 
             return targets
@@ -1193,6 +1231,10 @@ namespace Ghul.Project is
                 if entry.value_kind != JsonValueKind.STRING then
                     _report(key, "entry not a string")
                 elif let target = BUILD_TARGETS.named(entry.get_string() ?? "") then
+                    if target == BuildTarget.LLVM then
+                        _name_native_target(key, entry.get_string()!)
+                    fi
+
                     targets.add(target)
                 else
                     _report(key, "unknown target '{entry.get_string()}'")
@@ -1200,6 +1242,16 @@ namespace Ghul.Project is
             od
 
             return targets
+        si
+
+        // Keeps the name the manifest gives the native target, which the
+        // output directory follows. Only one of its two names can be listed.
+        _name_native_target(key: string, name: string) is
+            if let earlier = _native_target_name /\ earlier !~ name then
+                _report(key, "{OLD_NAMES.LLVM} and {OLD_NAMES.NATIVE} are the same target; use only {OLD_NAMES.NATIVE}")
+            fi
+
+            _native_target_name = name
         si
 
         // The keys a manifest's own object may carry, so a misspelling is
@@ -1214,8 +1266,8 @@ namespace Ghul.Project is
             keys.add("inherit")
             keys.add("kind")
             keys.add("language")
-            keys.add("llvm")
             keys.add("name")
+            keys.add(OLD_NAMES.NATIVE)
             keys.add(BUILD_COMMANDS.POST_BUILD)
             keys.add(BUILD_COMMANDS.PRE_BUILD)
             keys.add("requires")

@@ -208,16 +208,16 @@ echo "project: ghul new --target dotnet writes a project for dotnet..." >&2
 grep -q '"dotnet"' "$scratch/for-dotnet/ghul-project.json" || fail "ghul new --target dotnet wrote no dotnet target: $(cat "$scratch/for-dotnet/ghul-project.json")"
 
 echo "project: a target the manifest does not list is refused..." >&2
-if err="$(cd "$program" && dotnet "$cli" build --target llvm 2>&1)"; then
+if err="$(cd "$program" && dotnet "$cli" build --target native 2>&1)"; then
     fail "expected an unlisted target to fail"
 fi
-[[ "$err" == *"ghul: target llvm not in manifest; listed: wasm"* ]] || fail "unexpected message for an unlisted target: $err"
+[[ "$err" == *"ghul: target native not in manifest; listed: wasm"* ]] || fail "unexpected message for an unlisted target: $err"
 
 echo "project: --emit is refused for a wasm build..." >&2
 if err="$(cd "$program" && dotnet "$cli" build --emit asm 2>&1)"; then
     fail "expected ghul build --emit asm on a wasm project to be refused"
 fi
-[[ "$err" == *"--emit: llvm target only"* ]] || fail "unexpected message for --emit on wasm: $err"
+[[ "$err" == *"--emit: native target only"* ]] || fail "unexpected message for --emit on wasm: $err"
 
 echo "project: 'ghul build' with no manifest fails..." >&2
 empty="$scratch/empty"
@@ -243,30 +243,30 @@ mkdir -p "$editor_build"
     || fail "the compiler ghul named did not compile the project's sources with the response file"
 [[ -f "$editor_build/greeter.wasm" ]] || fail "expected the editor round trip to produce greeter.wasm"
 
-# The llvm-built compiler is published for Linux on x64 and arm64.
+# The native compiler is published for Linux on x64 and arm64.
 if [[ "$(uname -s)" == Linux && "$(uname -m)" =~ ^(x86_64|aarch64)$ ]]; then
-    echo "project: an editor gets the llvm-built compiler the configuration's compiler-host names, as a build does..." >&2
+    echo "project: an editor gets the native compiler the configuration's compiler-host names, as a build does..." >&2
     config_home="$scratch/config-home"
     mkdir -p "$config_home/ghul"
-    echo '{ "defaults": { "compiler-host": "llvm" } }' > "$config_home/ghul/config.json"
-    named="$(cd "$program" && XDG_CONFIG_HOME="$config_home" dotnet "$cli" project compiler --json 2>"$scratch/step.err")" || fail "ghul project compiler failed for compiler-host llvm"
-    [[ "$named" == *"/compilers/llvm/"*"ghul-compiler"* ]] || fail "expected ghul project compiler to name the llvm-built compiler, got: $named"
+    echo '{ "defaults": { "compiler-host": "native" } }' > "$config_home/ghul/config.json"
+    named="$(cd "$program" && XDG_CONFIG_HOME="$config_home" dotnet "$cli" project compiler --json 2>"$scratch/step.err")" || fail "ghul project compiler failed for compiler-host native"
+    [[ "$named" == *"/compilers/llvm/"*"ghul-compiler"* ]] || fail "expected ghul project compiler to name the native compiler, got: $named"
     llvm_compiler="$(cd "$program" && XDG_CONFIG_HOME="$config_home" dotnet "$cli" project compiler 2>"$scratch/step.err")"
     (cd "$program" && XDG_CONFIG_HOME="$config_home" dotnet "$cli" project response-file --output "$scratch/llvm-built.rsp" --source-globs "$scratch/llvm-built.globs") >&2 \
-        || fail "ghul project response-file failed for compiler-host llvm"
+        || fail "ghul project response-file failed for compiler-host native"
     (cd "$program" && eval "$llvm_compiler" "@$scratch/llvm-built.rsp" src/main.ghul src/greeting.ghul -o "$editor_build/llvm-built.wasm") >&2 \
-        || fail "the llvm-built compiler ghul named did not compile the project's sources with the response file"
+        || fail "the native compiler ghul named did not compile the project's sources with the response file"
     [[ -f "$editor_build/llvm-built.wasm" ]] || fail "expected the llvm-built editor round trip to produce llvm-built.wasm"
 
     echo "project: --compiler-host chooses an editor's compiler, over the configuration..." >&2
-    named="$(cd "$program" && dotnet "$cli" project compiler --json --compiler-host llvm 2>"$scratch/step.err")" || fail "ghul project compiler --compiler-host llvm failed"
-    [[ "$named" == *"/compilers/llvm/"* ]] || fail "expected --compiler-host llvm to name the llvm-built compiler, got: $named"
+    named="$(cd "$program" && dotnet "$cli" project compiler --json --compiler-host native 2>"$scratch/step.err")" || fail "ghul project compiler --compiler-host native failed"
+    [[ "$named" == *"/compilers/llvm/"* ]] || fail "expected --compiler-host native to name the native compiler, got: $named"
     named="$(cd "$program" && XDG_CONFIG_HOME="$config_home" dotnet "$cli" project compiler --json --compiler-host auto 2>"$scratch/step.err")" || fail "ghul project compiler --compiler-host auto failed"
     [[ "$named" == *"/compilers/llvm/"* ]] || fail "expected --compiler-host auto to leave the choice to the configuration's compiler-host, got: $named"
     named="$(cd "$program" && XDG_CONFIG_HOME="$config_home" dotnet "$cli" project compiler --json --compiler-host wasm 2>"$scratch/step.err")" || fail "ghul project compiler --compiler-host wasm failed"
     [[ "$named" == *"/compilers/wasm/"* ]] || fail "expected --compiler-host wasm to win over the configuration's compiler-host, got: $named"
-    (cd "$program" && dotnet "$cli" project response-file --compiler-host llvm --output "$scratch/host.rsp") >&2 \
-        || fail "ghul project response-file --compiler-host llvm failed"
+    (cd "$program" && dotnet "$cli" project response-file --compiler-host native --output "$scratch/host.rsp") >&2 \
+        || fail "ghul project response-file --compiler-host native failed"
     if err="$(cd "$program" && dotnet "$cli" project compiler --compiler-host jvm 2>&1)"; then
         fail "expected --compiler-host jvm to be refused"
     fi
@@ -336,18 +336,18 @@ fi
 
 echo "project: the runtime library's own manifest builds as its own library..." >&2
 runtime_rsp="$scratch/runtime.rsp"
-for target in wasm llvm; do
+for target in wasm native; do
     (cd "$scratch/runtime-checkout" && dotnet "$cli" project response-file --target "$target" --output "$runtime_rsp") >&2 \
         || fail "ghul project response-file failed on the runtime library's own manifest for $target"
     grep -qx -- "--library-source ghul-runtime@[^=]*=$scratch/runtime-checkout" "$runtime_rsp" \
         || fail "expected the $target response file to declare the runtime checkout as the ghul-runtime library: $(cat "$runtime_rsp")"
     grep -q '\.ghul$' "$runtime_rsp" && fail "the $target response file should not list the runtime's sources, which are the project's own"
 done
-# An editor's round trip on llvm: the response file and the project's own
+# An editor's round trip on native: the response file and the project's own
 # sources, type-checked by the compiler ghul names.
 compiler="$(cd "$scratch/runtime-checkout" && dotnet "$cli" project compiler)"
 (cd "$scratch/runtime-checkout" && eval "$compiler" "@$runtime_rsp" --type-check $(find ghul-core/src ghul-runtime/src -name '*.ghul')) >&2 \
-    || fail "the compiler did not check the runtime library's sources with its llvm response file"
+    || fail "the compiler did not check the runtime library's sources with its native response file"
 (cd "$scratch/runtime-checkout" && dotnet "$cli" build --target wasm) >&2 \
     || fail "ghul build --target wasm failed on the runtime library's own manifest"
 
@@ -374,17 +374,17 @@ fi
 echo "project: ghul new creates a project that builds and runs on wasm..." >&2
 (cd "$scratch" && dotnet "$cli" new scaffolded 2>"$scratch/step.err") || fail "ghul new failed"
 # ghul-llvm is released for Linux on x64 and arm64, where a new project lists
-# llvm first so a bare build is native; elsewhere it lists wasm first.
+# native first so a bare build is native; elsewhere it lists wasm first.
 case "$(uname -s)-$(uname -m)" in
-    Linux-x86_64|Linux-aarch64) new_targets='"targets": \["llvm", "wasm"\]' ;;
-    *) new_targets='"targets": \["wasm", "llvm"\]' ;;
+    Linux-x86_64|Linux-aarch64) new_targets='"targets": \["native", "wasm"\]' ;;
+    *) new_targets='"targets": \["wasm", "native"\]' ;;
 esac
 grep -q "$new_targets" "$scratch/scaffolded/ghul-project.json" || fail "ghul new did not list the targets in this machine's order: $(cat "$scratch/scaffolded/ghul-project.json")"
 [[ -f "$scratch/scaffolded/.gitignore" ]] || fail "ghul new wrote no .gitignore"
 grep -q '"compiler": ">=' "$scratch/scaffolded/ghul-project.json" || fail "ghul new wrote no compiler floor"
 ! grep -q '"ghul-core"' "$scratch/scaffolded/ghul-project.json" || fail "ghul new wrote a ghul-core declaration"
 grep -q '"ghul-runtime": { "version": ">=' "$scratch/scaffolded/ghul-project.json" || fail "ghul new wrote no ghul-runtime floor"
-grep -q '"ghul-llvm": ">=' "$scratch/scaffolded/ghul-project.json" || fail "ghul new wrote no ghul-llvm floor for a project with an llvm target"
+grep -q '"ghul-llvm": ">=' "$scratch/scaffolded/ghul-project.json" || fail "ghul new wrote no ghul-llvm floor for a project with a native target"
 out="$(cd "$scratch/scaffolded" && dotnet "$cli" run --target wasm 2>"$scratch/step.err")" || fail "ghul run of a new project failed on wasm"
 check "$out" "hello" "new project output on wasm"
 
@@ -488,22 +488,22 @@ if err="$(cd "$undeclared" && dotnet "$cli" build --target wasm 2>&1)"; then
 fi
 [[ "$err" == *'"ghul-runtime": { "version": ">='* && "$err" != *ghul-core* ]] || fail "unexpected message for undeclared libraries: $err"
 
-echo "project: an llvm build fetches the ghul-llvm release chosen for its compiler..." >&2
-(cd "$scratch" && dotnet "$cli" new native --target llvm 2>"$scratch/step.err") || fail "ghul new --target llvm failed"
-grep -q '"targets": \["llvm"\]' "$scratch/native/ghul-project.json" || fail "ghul new --target llvm wrote no llvm target"
-grep -q '"ghul-llvm": ">=' "$scratch/native/ghul-project.json" || fail "ghul new --target llvm wrote no ghul-llvm floor"
+echo "project: a native build fetches the ghul-llvm release chosen for its compiler..." >&2
+(cd "$scratch" && dotnet "$cli" new native --target native 2>"$scratch/step.err") || fail "ghul new --target native failed"
+grep -q '"targets": \["native"\]' "$scratch/native/ghul-project.json" || fail "ghul new --target native wrote no native target"
+grep -q '"ghul-llvm": ">=' "$scratch/native/ghul-project.json" || fail "ghul new --target native wrote no ghul-llvm floor"
 # a script run earlier may have fetched ghul-llvm already; this build must find none
 rm -rf "${XDG_CACHE_HOME:?}/ghul-cli/tools/ghul-llvm"
 if err="$(cd "$scratch/native" && GHUL_LLVM_RELEASES="file://$scratch/no-releases" dotnet "$cli" build 2>&1)"; then
-    fail "expected an llvm build with no ghul-llvm release to fail"
+    fail "expected a native build with no ghul-llvm release to fail"
 fi
 [[ "$err" == *"cannot list ghul-llvm releases: file://$scratch/no-releases: not found"* ]] || fail "unexpected message for a missing ghul-llvm release: $err"
 
-# A program built for llvm links the native code its manifest names, and the
+# A program built for native links the native code its manifest names, and the
 # native code a library it depends on names. The object is a few lines of C
 # that call nothing, so the runner's own cc can build one the musl link takes.
 if [[ "$(uname -s)" == Linux ]] && command -v cc >/dev/null; then
-    echo "project: an llvm program links the native object its manifest names..." >&2
+    echo "project: a native program links the native object its manifest names..." >&2
     adder="$scratch/adder"
     mkdir -p "$adder/src" "$adder/native"
     cat > "$adder/native/add.c" <<'C'
@@ -513,9 +513,9 @@ C
     cat > "$adder/ghul-project.json" <<'JSON'
 {
     "name": "adder",
-    "targets": ["llvm"],
+    "targets": ["native"],
     "dependencies": { "ghul-runtime": { "version": ">=0.0.0" } },
-    "llvm": { "link": ["native/add.o"] }
+    "native": { "link": ["native/add.o"] }
 }
 JSON
     cat > "$adder/src/main.ghul" <<'GHUL'
@@ -524,8 +524,8 @@ add(a: int, b: int) -> int
 
 IO.Std.write_line("1 + 2 is {add(1, 2)}")
 GHUL
-    out="$(cd "$adder" && dotnet "$cli" run 2>"$scratch/step.err")" || fail "the llvm program naming a native object failed to build or run"
-    check "$out" "1 + 2 is 3" "llvm program with a native object"
+    out="$(cd "$adder" && dotnet "$cli" run 2>"$scratch/step.err")" || fail "the native program naming a native object failed to build or run"
+    check "$out" "1 + 2 is 3" "native program with a native object"
 
     echo "project: an object links into a C program, with the header beside it..." >&2
     query="$scratch/query"
@@ -535,7 +535,7 @@ GHUL
     "name": "query",
     "kind": "object",
     "dependencies": { "ghul-runtime": { "version": ">=0.0.0" } },
-    "post-build": [["cc", "-Iout/llvm", "main.c", "out/llvm/query.o", "-lm", "-o", "out/main"]]
+    "post-build": [["cc", "-Iout/native", "main.c", "out/native/query.o", "-lm", "-o", "out/main"]]
 }
 JSON
     cat > "$query/src/query.ghul" <<'GHUL'
@@ -574,17 +574,31 @@ C
 
     echo "project: --emit asm and --emit ll write a listing to a directory of their own, and build no program..." >&2
     (cd "$adder" && dotnet "$cli" build --emit asm >&2) || fail "ghul build --emit asm failed"
-    [[ -s "$adder/out/llvm-asm/adder.s" ]] || fail "ghul build --emit asm wrote no out/llvm-asm/adder.s"
-    grep -q 'ghul_test_add' "$adder/out/llvm-asm/adder.s" || fail "the assembly listing does not call the program's native function"
-    [[ ! -e "$adder/out/llvm-asm/adder" ]] || fail "ghul build --emit asm built a program as well as the listing"
+    [[ -s "$adder/out/native-asm/adder.s" ]] || fail "ghul build --emit asm wrote no out/native-asm/adder.s"
+    grep -q 'ghul_test_add' "$adder/out/native-asm/adder.s" || fail "the assembly listing does not call the program's native function"
+    [[ ! -e "$adder/out/native-asm/adder" ]] || fail "ghul build --emit asm built a program as well as the listing"
     (cd "$adder" && dotnet "$cli" build --emit ll --optimise 3 >&2) || fail "ghul build --emit ll --optimise 3 failed"
-    grep -q '^define ' "$adder/out/llvm-O3-ll/adder.ll" || fail "ghul build --emit ll --optimise 3 wrote no IR to out/llvm-O3-ll/adder.ll"
+    grep -q '^define ' "$adder/out/native-O3-ll/adder.ll" || fail "ghul build --emit ll --optimise 3 wrote no IR to out/native-O3-ll/adder.ll"
     if err="$(cd "$adder" && dotnet "$cli" run --emit asm 2>&1)"; then
         fail "expected ghul run --emit asm to be refused"
     fi
     [[ "$err" == *"--emit: not valid with ghul run"* ]] || fail "unexpected message for ghul run --emit: $err"
 
-    echo "project: an llvm program links the native object a library it depends on names..." >&2
+    if [[ "$(uname -m)" == x86_64 ]]; then
+        echo "project: --code-generator ghul builds and runs a program in a directory of its own, and an older compiler is refused..." >&2
+        out="$(cd "$adder" && dotnet "$cli" run --code-generator ghul 2>"$scratch/step.err")" || fail "ghul run --code-generator ghul failed"
+        check "$out" "1 + 2 is 3" "native program from the ghul code generator"
+        [[ -e "$adder/out/native-ghul/adder.x86.log" ]] || fail "--code-generator ghul did not use the compiler's own code generator"
+        printf '#!/bin/sh\n[ $# = 0 ] && echo "compiler 97.5.0" && exit 0\necho "error: unknown option: --x86-codegen" >&2\nexit 2\n' > "$scratch/older-compiler"
+        chmod +x "$scratch/older-compiler"
+        touch "$adder/src/main.ghul"
+        if err="$(cd "$adder" && dotnet "$cli" run --code-generator ghul --compiler "$scratch/older-compiler" 2>&1)"; then
+            fail "expected a compiler without the ghul code generator to be refused"
+        fi
+        [[ "$err" == *"--code-generator ghul: not supported by compiler 97.5.0; --compiler chose it"* ]] || fail "unexpected message for a compiler without the ghul code generator: $err"
+    fi
+
+    echo "project: a native program links the native object a library it depends on names..." >&2
     native_library="$scratch/native-adder"
     mkdir -p "$native_library/src" "$native_library/native"
     cp "$adder/native/add.o" "$native_library/native/add.o"
@@ -608,7 +622,7 @@ GHUL
     cat > "$consumer/ghul-project.json" <<JSON
 {
     "name": "native-consumer",
-    "targets": ["llvm"],
+    "targets": ["native"],
     "dependencies": {
         "ghul-runtime": { "version": ">=0.0.0" },
         "native-adder": { "path": "$native_library" }
@@ -618,19 +632,37 @@ JSON
     cat > "$consumer/src/main.ghul" <<'GHUL'
 IO.Std.write_line("2 + 3 is {NativeAdder.add(2, 3)}")
 GHUL
-    out="$(cd "$consumer" && dotnet "$cli" run 2>"$scratch/step.err")" || fail "the llvm program depending on a library with a native object failed to build or run"
-    check "$out" "2 + 3 is 5" "llvm program with a library's native object"
+    out="$(cd "$consumer" && dotnet "$cli" run 2>"$scratch/step.err")" || fail "the native program depending on a library with a native object failed to build or run"
+    check "$out" "2 + 3 is 5" "native program with a library's native object"
+
+    [[ "$(cat "$scratch/step.err")" != *"renamed"* ]] || fail "a library's old name for the native target was warned about: $(cat "$scratch/step.err")"
+
+    # The native target's old name, llvm, still works everywhere it did. The
+    # project builds where it always has, and a run warns once.
+    echo "project: a manifest and options that say llvm still build, with one warning..." >&2
+    sed 's/\["native"\]/["llvm"]/; s/"native": {/"llvm": {/' "$adder/ghul-project.json" > "$scratch/old-names.json"
+    mv "$scratch/old-names.json" "$adder/ghul-project.json"
+    rm -rf "${adder:?}/out"
+    out="$(cd "$adder" && GHUL_TARGET=llvm dotnet "$cli" run --target llvm 2>"$scratch/step.err")" || fail "a program whose manifest says llvm failed to build or run"
+    check "$out" "1 + 2 is 3" "program whose manifest says llvm"
+    [[ -d "$adder/out/llvm" && ! -e "$adder/out/native" ]] || fail "a manifest that says llvm did not build into out/llvm: $(ls "$adder/out")"
+    [[ "$(grep -c "renamed to native" "$scratch/step.err")" == 1 ]] || fail "expected one warning for the old name llvm: $(cat "$scratch/step.err")"
+    sed -i 's/"llvm": {/"native": {}, "llvm": {/' "$adder/ghul-project.json"
+    if err="$(cd "$adder" && dotnet "$cli" build 2>&1)"; then
+        fail "expected a manifest with an llvm and a native section to be refused"
+    fi
+    [[ "$err" == *"llvm: renamed to native, which is given too"* ]] || fail "unexpected message for a manifest with both sections: $err"
 
     # ghul build chooses the target ghul run would. A node too old to run
     # wasm stands in for a machine without Node.js: wasm, listed first, is
-    # passed over for llvm, which builds and runs with what is installed.
-    echo "project: ghul build chooses llvm over wasm without a Node.js that runs it, and wasm with one..." >&2
+    # passed over for native, which builds and runs with what is installed.
+    echo "project: ghul build chooses native over wasm without a Node.js that runs it, and wasm with one..." >&2
     both="$scratch/both"
     mkdir -p "$both/src" "$scratch/old-node"
     cat > "$both/ghul-project.json" <<'JSON'
 {
     "name": "both",
-    "targets": ["wasm", "llvm"],
+    "targets": ["wasm", "native"],
     "dependencies": { "ghul-runtime": { "version": ">=0.0.0" } }
 }
 JSON
@@ -638,11 +670,11 @@ JSON
     printf '#!/bin/sh\necho v10.0.0\n' > "$scratch/old-node/node"
     chmod +x "$scratch/old-node/node"
     err="$(cd "$both" && PATH="$scratch/old-node:$PATH" dotnet "$cli" build 2>&1)" || fail "ghul build without a usable Node.js failed: $err"
-    [[ -d "$both/out/llvm" && ! -e "$both/out/wasm" ]] || fail "ghul build without a usable Node.js did not build for llvm alone: $(ls "$both/out")"
+    [[ -d "$both/out/native" && ! -e "$both/out/wasm" ]] || fail "ghul build without a usable Node.js did not build for native alone: $(ls "$both/out")"
     [[ "$err" != *"building for"* ]] || fail "ghul build reported passing over wasm, which it can build: $err"
     rm -rf "${both:?}/out"
     (cd "$both" && dotnet "$cli" build >&2) || fail "ghul build with Node.js failed"
-    [[ -d "$both/out/wasm" && ! -e "$both/out/llvm" ]] || fail "ghul build with Node.js did not build for wasm, the first target listed: $(ls "$both/out")"
+    [[ -d "$both/out/wasm" && ! -e "$both/out/native" ]] || fail "ghul build with Node.js did not build for wasm, the first target listed: $(ls "$both/out")"
 else
     echo "project: skipping the native link tests: they need Linux and a cc on the PATH" >&2
 fi
@@ -739,9 +771,9 @@ fi
 echo "project: the programs under tests/projects build and print what they should, for each target they list..." >&2
 # The runner takes its build from a configuration; this one names the CLI
 # just built, which only this script knows the path of. Each project is built
-# for every target here that its manifest lists; llvm links with a cc.
+# for every target here that its manifest lists; native links with a cc.
 if [[ "$(uname -s)" == Linux ]] && command -v cc >/dev/null; then
-    build_targets='["dotnet", "wasm", "llvm"]'
+    build_targets='["dotnet", "wasm", "native"]'
 else
     build_targets='["dotnet", "wasm"]'
 fi

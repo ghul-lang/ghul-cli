@@ -10,7 +10,7 @@ namespace Ghul.Cli is
 
     use Result.*
 
-    /// The `ghul-llvm` tool a build for the llvm target links with: an IR
+    /// The `ghul-llvm` tool a build for the native target links with: an IR
     /// assembler, optimiser and linker in one executable, released with the
     /// runtime archives it links against beside it.
     ///
@@ -212,7 +212,7 @@ namespace Ghul.Cli is
             let platform = triple()
 
             if !platform? then
-                return ERROR("llvm target: Linux x64 and arm64 only")
+                return ERROR("native target: Linux x64 and arm64 only")
             fi
 
             return executable_in(range, platform)

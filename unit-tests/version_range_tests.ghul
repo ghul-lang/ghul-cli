@@ -89,12 +89,12 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        a_ghul_llvm_outside_its_floor__names_the_llvm_sections_requires() is
+        a_ghul_llvm_outside_its_floor__names_the_native_sections_requires() is
             let tools = MAP[string, VERSION_RANGE]()
 
             tools.add(PROJECT_TOOLS.LLVM, VERSION_RANGE.parse(">=1.9.0")!)
 
-            assert (TOOL_FLOOR.problem(tools, PROJECT_TOOLS.LLVM, "1.8.0") ?? "").contains("does not satisfy llvm.requires")
+            assert (TOOL_FLOOR.problem(tools, PROJECT_TOOLS.LLVM, "1.8.0") ?? "").contains("does not satisfy native.requires")
         si
 
         @Test()

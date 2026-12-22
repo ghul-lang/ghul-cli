@@ -235,6 +235,17 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        the_ghul_code_generator_is_passed_to_an_llvm_build_only() is
+            let manifest = _manifest(ManifestKind.PROGRAM, _plain_options())
+            let mode = BUILD_MODE(false, null, null, Ghul.Project.CODE_GENERATOR_CHOICE(Ghul.Project.CodeGenerator.GHUL, true))
+            let llvm = COMPILER_ARGUMENTS.for_build(manifest, BuildTarget.LLVM, _no_libraries(), NATIVE_INPUTS.none, mode, "out/app", LIST[string](["main.ghul"]))
+            let wasm = COMPILER_ARGUMENTS.for_build(manifest, BuildTarget.WASM, _no_libraries(), NATIVE_INPUTS.none, mode, "out/app", LIST[string](["main.ghul"]))
+
+            _same("--target llvm --x86-codegen -o out/app main.ghul", _joined(llvm))
+            _same("--target wasm -o out/app main.ghul", _joined(wasm))
+        si
+
+        @Test()
         a_debug_build_passes_debug_after_the_options() is
             let manifest = _manifest(ManifestKind.PROGRAM, _plain_options())
             let build = COMPILER_ARGUMENTS.for_build(manifest, BuildTarget.LLVM, _no_libraries(), NATIVE_INPUTS.none, BUILD_MODE(true, null), "out/app", LIST[string](["main.ghul"]))

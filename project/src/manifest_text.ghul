@@ -3,26 +3,26 @@ namespace Ghul.Project is
 
     /// Pieces of manifest text the commands that write a manifest share.
     class MANIFEST_TEXT is
-        /// The `requires` and `llvm` members that name `floors`, each a
+        /// The `requires` and `native` members that name `floors`, each a
         /// line of its own after a comma, or empty where there are none: the
-        /// compiler's floor under `requires`, and ghul-llvm's under the llvm
-        /// section's `requires`, where the project builds for llvm.
+        /// compiler's floor under `requires`, and ghul-llvm's under the native
+        /// section's `requires`, where the project builds natively.
         ///
         /// - floors: the oldest release of each tool the project is written with
         /// - targets: the targets the project builds for
         requirements(floors: Collections.List[(tool: string, version: string)], targets: Collections.List[BuildTarget]) -> string static =>
             requirements(floors, targets, LIST[(name: string, json: string)]())
 
-        /// The members `requirements` writes, with `llvm_members` in the
-        /// llvm section beside its `requires`.
+        /// The members `requirements` writes, with `native_members` in the
+        /// native section beside its `requires`.
         ///
         /// - floors: the oldest release of each tool the project is written with
         /// - targets: the targets the project builds for
-        /// - llvm_members: other members of the llvm section, each a key and the JSON text of its value
+        /// - native_members: other members of the native section, each a key and the JSON text of its value
         requirements(
             floors: Collections.List[(tool: string, version: string)],
             targets: Collections.List[BuildTarget],
-            llvm_members: Collections.List[(name: string, json: string)]
+            native_members: Collections.List[(name: string, json: string)]
         ) -> string static is
             let text = LIST[string]()
 
@@ -33,20 +33,20 @@ namespace Ghul.Project is
             od
 
             if targets |> Ghul.Pipes.any(t => t == BuildTarget.LLVM) then
-                let llvm = LIST[string]()
+                let native = LIST[string]()
 
                 for floor in floors do
                     if floor.tool =~ PROJECT_TOOLS.LLVM then
-                        llvm.add("\"requires\": {{ \"{floor.tool}\": \">={floor.version}\" }}")
+                        native.add("\"requires\": {{ \"{floor.tool}\": \">={floor.version}\" }}")
                     fi
                 od
 
-                for member in llvm_members do
-                    llvm.add("\"{member.name}\": {member.json}")
+                for member in native_members do
+                    native.add("\"{member.name}\": {member.json}")
                 od
 
-                if llvm.count > 0 then
-                    text.add(",\n    \"llvm\": {{ {string.join(", ", llvm)} }}")
+                if native.count > 0 then
+                    text.add(",\n    \"native\": {{ {string.join(", ", native)} }}")
                 fi
             fi
 

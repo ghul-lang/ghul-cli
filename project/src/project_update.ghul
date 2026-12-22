@@ -144,7 +144,7 @@ namespace Ghul.Project is
             fi
         si
 
-        // ghul-runtime, as the sources a wasm or llvm build compiles in and
+        // ghul-runtime, as the sources a wasm or native build compiles in and
         // the assembly a dotnet build references. `ghul update` has already
         // reported the newest release, so nothing is said where the project
         // is at that one.

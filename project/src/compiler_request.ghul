@@ -58,6 +58,41 @@ namespace Ghul.Project is
             return CompilerRequest.INSTALLED
         si
 
+        /// How a user whose compiler is too old for something gets a newer
+        /// one, which depends on what chose the compiler.
+        ///
+        /// - command_line: the command `--compiler` gave, or null
+        /// - tools: the tool versions the project accepts
+        remedy(command_line: string?, tools: Collections.Map[string, VERSION_RANGE]) -> string static =>
+            remedy(command_line, System.Environment.get_environment_variable(COMMAND_VARIABLE), tools)
+
+        /// The same, with the environment's variable given.
+        ///
+        /// - command_line: the command `--compiler` gave, or null
+        /// - environment_command: `GHUL_COMPILER`, or null
+        /// - tools: the tool versions the project accepts
+        remedy(command_line: string?, environment_command: string?, tools: Collections.Map[string, VERSION_RANGE]) -> string static is
+            if command_line? then
+                return "--compiler chose it"
+            elif _set(environment_command)? then
+                return "{COMMAND_VARIABLE} chose it"
+            fi
+
+            let range: VERSION_RANGE mut
+
+            if !tools.try_get_value(PROJECT_TOOLS.COMPILER, range ref) \/ range.kind == RangeKind.AT_LEAST then
+                return "run ghul update"
+            fi
+
+            let key = PROJECT_TOOLS.key(PROJECT_TOOLS.COMPILER)
+
+            if range.kind == RangeKind.EXACT then
+                return "{key} allows only {range}"
+            fi
+
+            return "run ghul update, or change {key} {range} if it excludes newer releases"
+        si
+
         _set(value: string?) -> string? static is
             if let present: string = value /\ present.trim().length > 0 then
                 return present.trim()

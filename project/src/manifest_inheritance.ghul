@@ -28,6 +28,16 @@ namespace Ghul.Project is
         from_collection: Collections.List[string],
         named_from_folder: string?
     ) is
+        /// Whether the project's own keys use the old name `llvm`, which
+        /// `text` has replaced.
+        project_has_old_names: bool public
+
+        /// Whether the collection's defaults use it.
+        collection_has_old_names: bool public
+
+        /// Whether either does.
+        has_old_names: bool => project_has_old_names \/ collection_has_old_names
+
         /// What to tell the user about `problem`, found reading `text`:
         /// prefixed by the file the key it names was written in.
         ///
@@ -41,12 +51,15 @@ namespace Ghul.Project is
 
             if let path = collection then
                 if _is_inherited(problem.key) then
-                    return "{path}: defaults.{problem.describe()}"
+                    return "{path}: defaults.{_as_written(problem, collection_has_old_names).describe()}"
                 fi
             fi
 
-            return "{MANIFEST_LOCATION.FILE_NAME}: {problem.describe()}"
+            return "{MANIFEST_LOCATION.FILE_NAME}: {_as_written(problem, project_has_old_names).describe()}"
         si
+
+        _as_written(problem: MANIFEST_PROBLEM, has_old_names: bool) -> MANIFEST_PROBLEM static =>
+            if has_old_names then MANIFEST_NAMES.as_written(problem) else problem fi
 
         // Whether `key` names something only the collection wrote: the key
         // itself, or a key above it, came from the defaults.
@@ -83,7 +96,11 @@ namespace Ghul.Project is
         apply(manifest_path: string, text: string) -> EFFECTIVE_MANIFEST static is
             let none = LIST[string]()
 
-            let parsed = _parse(text)
+            // A project and its collection can each use the old name of the
+            // native section, so both are renamed before they are merged. One
+            // that has both names is left for reading it to report.
+            let names = MANIFEST_NAMES.of(text)
+            let parsed = _parse(names.text)
 
             if !parsed? then
                 // Not something to merge into; reading it reports why.
@@ -127,7 +144,8 @@ namespace Ghul.Project is
                 return EFFECTIVE_MANIFEST(null, collection_path, problems, none, null)
             fi
 
-            let collection_parsed = _parse(collection_text)
+            let collection_names = MANIFEST_NAMES.of(collection_text)
+            let collection_parsed = _parse(collection_names.text)
 
             if !collection_parsed? then
                 return EFFECTIVE_MANIFEST(text, null, none, none, null)
@@ -166,12 +184,17 @@ namespace Ghul.Project is
             writer.write_end_object()
             writer.flush()
 
-            return EFFECTIVE_MANIFEST(
+            let result = EFFECTIVE_MANIFEST(
                 Text.Encoding.utf8.get_string(buffer.to_array()),
                 collection_path,
                 none,
                 from_collection,
                 named_from_folder)
+
+            result.project_has_old_names = names.is_renamed
+            result.collection_has_old_names = collection_names.is_renamed
+
+            return result
         si
 
         /// The collection manifest the project in `project_directory`
@@ -327,10 +350,10 @@ namespace Ghul.Project is
         si
 
         // Whether the value at dotted `key` is a path or a list of paths:
-        // a path dependency's `path`, and the files the llvm and wasm
+        // a path dependency's `path`, and the files the native and wasm
         // sections link with.
         _is_path(key: string) -> bool static is
-            if key =~ "llvm.link" \/ key =~ "llvm.library-paths" \/ key =~ "wasm.externs" then
+            if key =~ "native.link" \/ key =~ "native.library-paths" \/ key =~ "wasm.externs" then
                 return true
             fi
 

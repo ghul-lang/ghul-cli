@@ -75,7 +75,7 @@ namespace Ghul.Repl.Host is
             else null fi
 
         // What the compiler this download installs is called in what it says.
-        kind() -> string => if _store.is_llvm then "llvm-built" else "Native AOT" fi
+        kind() -> string => if _store.is_llvm then "native" else "Native AOT" fi
 
         // Installs `version` from its Native AOT archive. Null on success, or
         // the failure to report, which names the version and, where the

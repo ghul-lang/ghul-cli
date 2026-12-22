@@ -178,7 +178,7 @@ namespace Ghul.Cli.Tests is
         a_static_link_with_no_archive_is_refused() is
             let problem = _problem(_resolve(_declared([("ghul-zlib", _zlib(null, false))]), false, [], [], FAKE_NATIVE_SYSTEM()))
 
-            assert problem.contains("no musl libz.a in llvm.library-paths or llvm.link") else problem
+            assert problem.contains("no musl libz.a in native.library-paths or native.link") else problem
         si
 
         @Test()

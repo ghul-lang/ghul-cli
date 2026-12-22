@@ -12,7 +12,7 @@ namespace Ghul.Cli.Tests is
     use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
     use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
 
-    // Why the test machines can't build `target`: for llvm, a reason in the
+    // Why the test machines can't build `target`: for native, a reason in the
     // real machine's words; for the others, an empty reason, which the
     // message leaves out.
     _reason(target: BuildTarget) -> string =>
@@ -54,11 +54,11 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        listing_llvm_first_builds_llvm() is
+        listing_native_first_builds_native() is
             let listed = LIST[BuildTarget]([BuildTarget.LLVM, BuildTarget.WASM])
             let chosen = TARGET_CHOICE.choose(listed, null, _MACHINE([BuildTarget.WASM, BuildTarget.LLVM]))
 
-            assert _name(chosen) =~ "llvm"
+            assert _name(chosen) =~ "native"
             assert !chosen.reason?
         si
 
@@ -69,7 +69,7 @@ namespace Ghul.Cli.Tests is
             let listed = LIST[BuildTarget]([BuildTarget.WASM, BuildTarget.LLVM])
             let chosen = TARGET_CHOICE.choose(listed, null, _FETCHING_MACHINE([BuildTarget.WASM, BuildTarget.LLVM], [BuildTarget.LLVM]))
 
-            assert _name(chosen) =~ "llvm"
+            assert _name(chosen) =~ "native"
             assert !chosen.reason?
         si
 
@@ -116,7 +116,7 @@ namespace Ghul.Cli.Tests is
         a_named_dotnet_target_is_taken_where_the_manifest_lists_it() is
             let refused = TARGET_CHOICE.choose(_all, "dotnet", _MACHINE([BuildTarget.WASM]))
 
-            assert refused.problem =~ "target dotnet not in manifest; listed: wasm, llvm" else refused.problem ?? "null"
+            assert refused.problem =~ "target dotnet not in manifest; listed: wasm, native" else refused.problem ?? "null"
 
             let chosen = TARGET_CHOICE.choose(LIST[BuildTarget]([BuildTarget.LLVM, BuildTarget.DOTNET]), "dotnet", _MACHINE([BuildTarget.WASM]))
 
@@ -127,7 +127,7 @@ namespace Ghul.Cli.Tests is
         a_named_target_the_manifest_does_not_list_is_a_problem() is
             let listed = LIST[BuildTarget]([BuildTarget.WASM])
 
-            assert (TARGET_CHOICE.choose(listed, "llvm", _MACHINE([BuildTarget.LLVM])).problem ?? "").contains("target llvm not in manifest")
+            assert (TARGET_CHOICE.choose(listed, "native", _MACHINE([BuildTarget.LLVM])).problem ?? "").contains("target native not in manifest")
         si
 
         @Test()
@@ -135,7 +135,7 @@ namespace Ghul.Cli.Tests is
             let listed = LIST[BuildTarget]([BuildTarget.LLVM])
             let chosen = TARGET_CHOICE.choose(listed, null, _MACHINE([BuildTarget.WASM]))
 
-            assert _name(chosen) =~ "llvm"
+            assert _name(chosen) =~ "native"
             assert !chosen.reason?
         si
 
@@ -147,7 +147,7 @@ namespace Ghul.Cli.Tests is
             let chosen = TARGET_CHOICE.choose(listed, null, _MACHINE([]))
 
             assert !chosen.target?
-            assert chosen.problem =~ "cannot build project for llvm or wasm\n  llvm: cannot fetch ghul-llvm: timed out" else chosen.problem ?? "null"
+            assert chosen.problem =~ "cannot build project for native or wasm\n  native: cannot fetch ghul-llvm: timed out" else chosen.problem ?? "null"
         si
 
         @Test()
@@ -155,18 +155,18 @@ namespace Ghul.Cli.Tests is
             let listed = LIST[BuildTarget]([BuildTarget.WASM, BuildTarget.DOTNET, BuildTarget.LLVM])
             let chosen = TARGET_CHOICE.choose(listed, null, _MACHINE([]))
 
-            assert chosen.problem =~ "cannot build project for wasm, dotnet or llvm\n  llvm: cannot fetch ghul-llvm: timed out" else chosen.problem ?? "null"
+            assert chosen.problem =~ "cannot build project for wasm, dotnet or native\n  native: cannot fetch ghul-llvm: timed out" else chosen.problem ?? "null"
         si
 
         @Test()
         a_script__is_built_for_the_target_ghul_target_names() is
-            let chosen = TARGET_CHOICE.for_script("llvm", false, _MACHINE([BuildTarget.WASM, BuildTarget.LLVM]))
+            let chosen = TARGET_CHOICE.for_script("native", false, _MACHINE([BuildTarget.WASM, BuildTarget.LLVM]))
 
             assert chosen.target =~ BuildTarget.LLVM else chosen.problem ?? "null"
         si
 
         @Test()
-        a_script__is_built_for_llvm_where_ghul_target_names_none_and_it_can_be_built() is
+        a_script__is_built_for_native_where_ghul_target_names_none_and_it_can_be_built() is
             let chosen = TARGET_CHOICE.for_script(null, true, _MACHINE([BuildTarget.WASM, BuildTarget.LLVM]))
 
             assert chosen.target =~ BuildTarget.LLVM else chosen.problem ?? "null"
@@ -174,7 +174,7 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        a_script__falls_back_to_wasm_saying_why_where_llvm_is_released_but_cannot_be_built() is
+        a_script__falls_back_to_wasm_saying_why_where_native_is_released_but_cannot_be_built() is
             let chosen = TARGET_CHOICE.for_script(null, true, _MACHINE([BuildTarget.WASM]))
 
             assert chosen.target =~ BuildTarget.WASM else chosen.problem ?? "null"
@@ -182,7 +182,7 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        a_script__is_built_for_wasm_saying_nothing_where_llvm_is_not_released() is
+        a_script__is_built_for_wasm_saying_nothing_where_native_is_not_released() is
             let chosen = TARGET_CHOICE.for_script(null, false, _MACHINE([BuildTarget.WASM, BuildTarget.LLVM]))
 
             assert chosen.target =~ BuildTarget.WASM else chosen.problem ?? "null"
@@ -206,7 +206,7 @@ namespace Ghul.Cli.Tests is
 
             let neither = TARGET_CHOICE.for_script(null, true, _MACHINE([]))
 
-            assert neither.problem =~ "cannot build script for llvm or wasm\n  llvm: cannot fetch ghul-llvm: timed out" else neither.problem ?? "null"
+            assert neither.problem =~ "cannot build script for native or wasm\n  native: cannot fetch ghul-llvm: timed out" else neither.problem ?? "null"
         si
     si
 si

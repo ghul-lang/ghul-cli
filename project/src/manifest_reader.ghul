@@ -30,13 +30,25 @@ namespace Ghul.Project is
             options.allow_trailing_commas = true
 
             try
-                let document = JsonDocument.parse(text, options)
+                let names = MANIFEST_NAMES.of(text)
+
+                if let problem = names.problem then
+                    return ReadOutcome.PROBLEMS(LIST[MANIFEST_PROBLEM]([problem]))
+                fi
+
+                let document = JsonDocument.parse(names.text, options)
                 let parser = MANIFEST_PARSER()
 
                 let manifest = parser.parse(document.root_element)
 
                 if manifest? then
+                    manifest.has_old_names = manifest.has_old_names \/ names.is_renamed
+
                     return ReadOutcome.OK(manifest)
+                fi
+
+                if names.is_renamed then
+                    return ReadOutcome.PROBLEMS(LIST[MANIFEST_PROBLEM](parser.problems |> Ghul.Pipes.map(p => MANIFEST_NAMES.as_written(p))))
                 fi
 
                 return ReadOutcome.PROBLEMS(parser.problems)

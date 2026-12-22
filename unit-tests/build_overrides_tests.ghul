@@ -135,7 +135,7 @@ namespace Ghul.Cli.Tests is
         project_commands__read_the_compiler_host_auto_as_named_with_none() is
             let llvm = RESPONSE_FILE_COMMAND_LINE.parse(LIST[string](["--compiler-host", "LLVM", "--json"]), false)
 
-            assert !llvm.problem? /\ llvm.host_named /\ llvm.host =~ Ghul.Project.CompilerHost.LLVM
+            assert !llvm.problem? /\ llvm.host_named /\ llvm.host =~ Ghul.Project.CompilerHost.NATIVE
             assert llvm.json
 
             let auto = RESPONSE_FILE_COMMAND_LINE.parse(LIST[string](["--compiler-host", "auto"]), false)

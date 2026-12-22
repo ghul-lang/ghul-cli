@@ -1,5 +1,5 @@
 {
     "name": "all-targets",
-    "targets": ["dotnet", "wasm", "llvm"],
+    "targets": ["dotnet", "wasm", "native"],
     "dependencies": { "ghul-runtime": { "version": ">=0.0.0" }, "greeting": { "path": "../../libraries/greeting" } }
 }

@@ -71,8 +71,8 @@ namespace Ghul.Cli.Tests is
             File.write_all_text(Path.combine(directory, "run.wasm.expected"), "wasm\n")
 
             assert (Path.get_file_name(SNAPSHOT_CASES.expectation(directory, "expected", "wasm") ?? "") ?? "") =~ "run.wasm.expected"
-            assert (Path.get_file_name(SNAPSHOT_CASES.expectation(directory, "expected", "llvm") ?? "") ?? "") =~ "run.expected"
-            assert !SNAPSHOT_CASES.expectation(directory, "exit.expected", "llvm")?
+            assert (Path.get_file_name(SNAPSHOT_CASES.expectation(directory, "expected", "native") ?? "") ?? "") =~ "run.expected"
+            assert !SNAPSHOT_CASES.expectation(directory, "exit.expected", "native")?
 
             Directory.delete(root, true)
         si
@@ -82,7 +82,7 @@ namespace Ghul.Cli.Tests is
             let root = _root()
             let directory = _case(root, "default", _files("run.exit.llvm.expected", "3\n"))
 
-            assert (Path.get_file_name(SNAPSHOT_CASES.expectation(directory, "exit.expected", "llvm") ?? "") ?? "") =~ "run.exit.llvm.expected"
+            assert (Path.get_file_name(SNAPSHOT_CASES.expectation(directory, "exit.expected", "native") ?? "") ?? "") =~ "run.exit.llvm.expected"
             assert !SNAPSHOT_CASES.expectation(directory, "exit.expected", "wasm")?
 
             Directory.delete(root, true)
@@ -169,8 +169,8 @@ namespace Ghul.Cli.Tests is
 
             File.write_all_text(Path.combine(directory, "run.err.expected"), "bad\n")
 
-            assert SNAPSHOT_RUN.judge(directory, "llvm", SNAPSHOT_OUTCOME("", "bad\n", 2, false)).count == 0
-            assert SNAPSHOT_RUN.judge(directory, "llvm", SNAPSHOT_OUTCOME("", "worse\n", 2, false)).count == 1
+            assert SNAPSHOT_RUN.judge(directory, "native", SNAPSHOT_OUTCOME("", "bad\n", 2, false)).count == 0
+            assert SNAPSHOT_RUN.judge(directory, "native", SNAPSHOT_OUTCOME("", "worse\n", 2, false)).count == 1
 
             Directory.delete(root, true)
         si

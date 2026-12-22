@@ -45,12 +45,16 @@ manifest that has a `compiler` key.
 `--debug` builds with debug information into `out/<target>-debug/`, beside
 the ordinary build rather than over it. `ghul run --debug` runs that build.
 
-`--optimise <0-3>` sets the llvm target's optimization level. Without it, the
+`--optimise <0-3>` sets the native target's optimization level. Without it, the
 level is 2, or 0 for a debug build. If you choose a level other than that
 default, `ghul` adds `-O<n>` to the output directory's name, as in
-`out/llvm-O3/` or `out/llvm-debug-O2/`. The manifest's `llvm` section can set
-a default level, `"llvm": { "optimise": 3 }`, and `--optimise` on the command
+`out/native-O3/` or `out/native-debug-O2/`. The manifest's `native` section can
+set a default level, `"native": { "optimise": 3 }`, and `--optimise` on the command
 line overrides it. Choosing a level needs ghul.compiler 65.16.0 or newer.
+
+`--code-generator <llvm|ghul>` chooses what generates the machine code of a
+native build, as described in
+[ghūl's own code generator](#ghūls-own-code-generator).
 
 ## the wasm target
 
@@ -80,7 +84,7 @@ version. The version is a range, as for any dependency
 version, while `^` stops before the next major version. `>=0.0.0` accepts any
 release. To use a checkout instead of a release, give a `path`.
 
-If a project for wasm or llvm doesn't declare ghul-runtime, `ghul` refuses to
+If a project for wasm or native doesn't declare ghul-runtime, `ghul` refuses to
 build it. The message gives the line to add.
 
 If a library needs a newer compiler than the one installed, the compile fails
@@ -190,10 +194,10 @@ like this:
    applies to every build and every editor:
 
    ```json
-   { "defaults": { "compiler-host": "llvm" } }
+   { "defaults": { "compiler-host": "native" } }
    ```
 
-3. Otherwise, on Linux x64 and arm64, where the compiler built for llvm is
+3. Otherwise, on Linux x64 and arm64, where the native compiler is
    published, `ghul` uses that compiler, and falls back to the wasm-built
    compiler if it can't. Everywhere else, `ghul` uses the wasm-built compiler
    under Node.js. This is the same whichever way you installed `ghul`.
@@ -208,12 +212,17 @@ The hosts are:
 - `wasm`: the wasm-built compiler, run by Node.js. If the machine doesn't
   have a Node.js that can run it, `ghul` fetches one.
 - `dotnet`: the managed compiler, run by the .NET host.
-- `native`: the Native AOT compiler, built for Linux x64 only.
-- `llvm`: the compiler built for llvm, a native executable, for Linux on x64
-  and arm64. It builds for wasm and llvm, and it serves an editor's analysis.
+- `native`: the native compiler, an executable that the compiler builds from
+  its own source, for Linux on x64 and arm64. It builds for wasm and native,
+  and it serves an editor's analysis.
 
 `ghul` installs each compiler when it is first needed, into its own
-directory under the compiler cache, `compilers/<host>`. If you name any other
+directory under the compiler cache, `compilers`. The native compiler's
+directory is `compilers/llvm`.
+
+Before ghul-cli 13, `native` named the Native AOT compiler, and `llvm` named
+the compiler that is now `native`. You can no longer choose the Native AOT
+compiler by name. If you name any other
 host, or a host this machine can't have, `ghul` reports an error that names
 the value.
 
@@ -225,23 +234,46 @@ that replaced it.
 
 ## native executables
 
-A project that lists the `llvm` target builds a native executable for Linux
-x86-64 into `out/llvm/`, and `ghul run --target llvm` runs it directly. With
-ghul.compiler 65.8.0 or newer, the executable needs an x86-64-v3 CPU (one
-with AVX2 and BMI2, from about 2013 on).
+A project that lists the `native` target builds a native executable for Linux
+on x64 or arm64 into `out/native/`, and `ghul run --target native` runs it
+directly. With ghul.compiler 65.8.0 or newer, an x64 executable needs an
+x86-64-v3 CPU (one with AVX2 and BMI2, from about 2013 on).
 
-The first llvm build also fetches the newest release of `ghul-llvm`, the
+The first native build also fetches the newest release of `ghul-llvm`, the
 linker and runtime that the build links with, into the same cache. Later
 builds use the one on the machine, and `ghul update` fetches a newer one. To
 use a different `ghul-llvm`, set `GHUL_LLVM` to its path.
 
 The compiler's code generation for this target is at an early stage. When a
-build uses something the compiler can't compile for llvm yet, the compiler
+build uses something the compiler can't compile for native yet, the compiler
 reports it.
+
+### the old name, llvm
+
+Before ghul-cli 13, the `native` target was called `llvm`. You can still use
+the old names, but `ghul` prints a warning, once for each run, and a later
+major version removes them:
+
+| old name | new name |
+| --- | --- |
+| `"targets": ["llvm"]` | `"targets": ["native"]` |
+| `"llvm": { ... }` | `"native": { ... }` |
+| `llvm.native` | `native.system-libraries` |
+| `--target llvm`, `GHUL_TARGET=llvm` | `--target native`, `GHUL_TARGET=native` |
+| `--compiler-host llvm` | `--compiler-host native` |
+
+A manifest can't have both an `llvm` and a `native` section, or list both
+targets. The output directory follows the name in `targets`: a project that
+lists `llvm` still builds into `out/llvm/`. When you change `targets` to
+`native`, the build moves to `out/native/`, so change any command that names
+the directory too.
+
+The code generator is still called `llvm`, and so is the `ghul-llvm` tool,
+which you still install with `ghul install llvm`.
 
 ### debugging
 
-A debug build for llvm has DWARF line tables and variables, and isn't
+A native debug build has DWARF line tables and variables, and isn't
 optimized unless you give `--optimise`. It needs ghul.compiler 65.14.0 or
 newer. If the newest compiler installed is older, `ghul` installs the newest
 release for the build. `objdump` shows the source beside the machine code,
@@ -249,31 +281,67 @@ and `gdb` steps through it:
 
 ```sh
 ghul build --debug
-objdump -d -S out/llvm-debug/<name>
-gdb out/llvm-debug/<name>
+objdump -d -S out/native-debug/<name>
+gdb out/native-debug/<name>
 ```
+
+### ghūl's own code generator
+
+By default, LLVM generates the machine code of a native executable. The
+compiler also has an x86-64 code generator of its own, which is experimental.
+To use it for one build, pass `--code-generator ghul` to `ghul build`,
+`ghul run` or `ghul test`:
+
+```sh
+ghul run --code-generator ghul
+```
+
+To use it for every native build of a project, set it in the manifest:
+
+```json
+"native": { "code-generator": "ghul" }
+```
+
+`--code-generator llvm` overrides the manifest for one build.
+
+The build goes into its own directory, such as `out/native-ghul/` or
+`out/native-O3-ghul/`. The compiler gives LLVM any function that its own
+generator can't compile, and lists those functions, with the reasons, in
+`out/native-ghul/<name>.x86.log`. LLVM still links the program.
+
+`ghul` reports an error, and doesn't build with LLVM instead, if:
+
+- the machine isn't x86-64 Linux
+- the project is a library or an object, although `ghul test
+  --code-generator ghul` can test a library
+- `native.link-mode` is `dynamic`
+- you pass `--emit`, because it lists the code LLVM generates
+- the compiler is too old to have the generator
+
+You can use `--debug`, but a debugger can't show line numbers for the code
+that this generator compiles.
 
 ### reading the generated code
 
-`ghul build --emit asm` writes the assembly the llvm target generates, for
-you to read rather than to assemble. `--emit ll` writes the llvm IR,
+`ghul build --emit asm` writes the assembly the native target generates, for
+you to read rather than to assemble. `--emit ll` writes the LLVM IR,
 optimized at the build's level.
 
 Each listing goes into its own directory beside the program's. The
 directory has the name of the build's directory with `-asm` or `-ll` added:
-`out/llvm-asm/<name>.s`, `out/llvm-O3-ll/<name>.ll`,
-`out/llvm-debug-asm/<name>.s`. `--optimise` and `--debug` work as they do
+`out/native-asm/<name>.s`, `out/native-O3-ll/<name>.ll`,
+`out/native-debug-asm/<name>.s`. `--optimise` and `--debug` work as they do
 for a program. At the default level, 2, the listing shows the same code
 `ghul build` would link.
 
 `--emit` doesn't build a program, so `ghul run` and `ghul test` refuse it,
-and so does a build for any target other than llvm. The listing covers the
+and so does a build for any target other than native. The listing covers the
 whole module, including the runtime library's code, not only the project's
 own functions.
 
 ```sh
 ghul build --emit asm
-less out/llvm-asm/<name>.s
+less out/native-asm/<name>.s
 ```
 
 ## builds for .NET
