@@ -424,7 +424,7 @@ namespace Ghul.Cli is
         let cache = Ghul.Project.LIBRARY_CACHE.for_this_user()
         let resolver = Ghul.Project.LIBRARY_RESOLVER(cache)
 
-        let runtime = resolver.latest(Ghul.Project.RUNTIME_LIBRARY.NAME, Ghul.Project.RUNTIME_LIBRARY.repository())
+        let runtime = resolver.latest_or_held(Ghul.Project.RUNTIME_LIBRARY.NAME, Ghul.Project.RUNTIME_LIBRARY.repository())
 
         if runtime? then
             libraries.add((tool = Ghul.Project.RUNTIME_LIBRARY.NAME, version = runtime!.substring(1)))
@@ -440,7 +440,7 @@ namespace Ghul.Cli is
         let resolver = Ghul.Project.LIBRARY_RESOLVER(Ghul.Project.LIBRARY_CACHE.for_this_user())
 
         if let repository = Ghul.Project.KNOWN_LIBRARIES.repository("ghul-testing") then
-            let newest = resolver.latest("ghul-testing", repository)
+            let newest = resolver.latest_or_held("ghul-testing", repository)
 
             if newest? then
                 libraries.add((tool = "ghul-testing", version = newest!.substring(1)))
@@ -514,7 +514,7 @@ namespace Ghul.Cli is
         fi
 
         let resolver = Ghul.Project.LIBRARY_RESOLVER(Ghul.Project.LIBRARY_CACHE.for_this_user())
-        let latest = resolver.latest(name, url)
+        let latest = resolver.latest_or_held(name, url)
 
         if let (problem): ERROR = latest then
             LOG.say(problem)
@@ -854,26 +854,7 @@ namespace Ghul.Cli is
     // Updates an install.sh install of this tool to the latest release by
     // running that release's install script.
     // `--check` reports whether there is anything to update and stops.
-    cmd_update_self(rest: Collections.List[string]) -> int is
-        let check_only mut = false
-        let i mut = 0
-
-        while i < rest.count do
-            let argument = rest[i]
-
-            if argument =~ "--check" then
-                check_only = true
-            elif argument =~ "--version" \/ argument.starts_with("--version=") then
-                LOG.say("update: takes no version")
-                return 1
-            else
-                Std.error.write_line("usage: ghul update [--check]")
-                return 1
-            fi
-
-            i = i + 1
-        od
-
+    update_self(check_only: bool) -> int is
         // The .NET tool is replaced by dotnet, which a running tool cannot
         // ask to replace itself.
         if !SELF_UPDATE.is_native() then
@@ -993,24 +974,29 @@ namespace Ghul.Cli is
         yrt
     si
 
-    // Updates ghul itself, then every managed component the machine
+    // Updates ghul itself, every managed component the machine
     // already holds: the compilers in the two stores, the ghul-llvm and
     // ghul-runtime that scripts are built with, the wasmtime host, and any
-    // node in its store. `--check` reports what is stale without changing anything and without
+    // node in its store; and then, in a directory with a manifest, the
+    // libraries and the ghul-llvm the project uses, as far as its ranges
+    // allow. One that fails doesn't stop the others. `--check` reports what is stale without changing anything and without
     // failing - the report is the answer, and a script that wants to know
     // reads it. A component not installed is reported rather than
     // installed - `update` refreshes what exists, and `ghul install <thing>`
     // brings a thing in.
     cmd_update(rest: Collections.List[string]) -> int is
-        let check_only = rest |> any(argument => argument =~ "--check")
+        for argument in rest do
+            if argument =~ "--version" \/ argument.starts_with("--version=") then
+                LOG.say("update: takes no version")
+                return 1
+            elif argument !~ "--check" then
+                Std.error.write_line("usage: ghul update [--check]")
+                return 1
+            fi
+        od
 
-        let self_status = cmd_update_self(rest)
-
-        if self_status != 0 then
-            return self_status
-        fi
-
-        let status mut = 0
+        let check_only = rest.count > 0
+        let status mut = update_self(check_only)
 
         for component in COMPONENTS.held(MACHINE.this_machine()) do
             if COMPONENT_VERBS.refresh(component, check_only) != 0 then
@@ -1018,7 +1004,92 @@ namespace Ghul.Cli is
             fi
         od
 
+        if !update_project(check_only) then
+            status = 1
+        fi
+
         return status
+    si
+
+    // Moves the project in the current directory, where there is one, to
+    // the newest releases its manifest admits. False where any of it failed.
+    update_project(check_only: bool) -> bool is
+        let directory = Directory.get_current_directory()
+
+        if !Ghul.Project.MANIFEST_LOCATION.find_in(directory)? then
+            return true
+        fi
+
+        let read = Ghul.Project.PROJECT_LOADER.read_manifest(directory)
+
+        if !read.manifest? then
+            for message in read.messages do
+                LOG.say(message)
+            od
+
+            return false
+        fi
+
+        let manifest = read.manifest!
+        let store = COMPILER_PLAN.store(CompilerKind.MANAGED)
+        let managed = store.highest_version()
+
+        let update =
+            Ghul.Project.PROJECT_UPDATE(
+                Ghul.Project.LIBRARY_CACHE.for_this_user(),
+                managed?,
+                if managed? then store.runtime_assembly(managed) else null fi,
+                check_only,
+                (message: string) -> void => LOG.say(message))
+
+        let libraries_updated = update.run(manifest, directory)
+
+        return update_project_llvm(manifest, check_only) /\ libraries_updated
+    si
+
+    // Fetches the newest ghul-llvm the manifest's `llvm.requires` admits,
+    // where that leaves out the newest release, which `ghul update` fetches
+    // for every project.
+    update_project_llvm(manifest: Ghul.Project.MANIFEST, check_only: bool) -> bool is
+        let range = _tool_range(manifest, Ghul.Project.PROJECT_TOOLS.LLVM)
+        let toolchain = LLVM_TOOLCHAIN.for_this_user()
+        let platform = toolchain.triple()
+
+        if
+            !range? \/ !platform? \/
+            !(manifest.targets |> any(t => t == Ghul.Project.BuildTarget.LLVM))
+        then
+            return true
+        fi
+
+        let newest = toolchain.latest_tag(range)
+
+        if let (problem): ERROR = newest then
+            LOG.say(problem)
+            return false
+        fi
+
+        let tag = newest!
+
+        if toolchain.is_kept(tag, platform) then
+            return true
+        fi
+
+        if check_only then
+            LOG.say("ghul-llvm {LOG.version(tag)} available for {range}")
+            return true
+        fi
+
+        let work = LOG.begin("installing ghul-llvm {LOG.version(tag)}")
+
+        if let (problem): ERROR = toolchain.executable(tag, platform) then
+            work.finish("ghul-llvm {LOG.version(tag)} not installed: {problem}")
+            return false
+        fi
+
+        work.finish("ghul-llvm {LOG.version(tag)} installed")
+
+        return true
     si
 
     cmd_cache(rest: Collections.List[string]) -> int is
@@ -1279,7 +1350,7 @@ namespace Ghul.Cli is
         let linker: string? mut = null
 
         if target == Ghul.Project.BuildTarget.LLVM then
-            let found = LLVM_TOOLCHAIN.for_this_user().script_executable()
+            let found = LLVM_TOOLCHAIN.for_this_user().executable(null)
 
             if let (error): ERROR = found then
                 say(error)
@@ -1893,7 +1964,7 @@ namespace Ghul.Cli is
             let linker: string? mut = null
 
             // A program or an object for the llvm target is linked by the
-            // compiler, with the newest ghul-llvm release, and a listing of any llvm build
+            // compiler, with ghul-llvm, and a listing of any llvm build
             // is written by it.
             if project.target == Ghul.Project.BuildTarget.LLVM /\ (project.manifest.kind != Ghul.Project.ManifestKind.LIBRARY \/ mode.emit?) then
                 let found =

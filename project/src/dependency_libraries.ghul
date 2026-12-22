@@ -39,15 +39,24 @@ namespace Ghul.Project is
             cache: LIBRARY_CACHE,
             target: BuildTarget
         ) -> Result[Collections.List[SOURCE_LIBRARY], string] static is
-            let walk = _DEPENDENCY_WALK(cache, target)
+            do
+                let walk = _DEPENDENCY_WALK(cache, target)
 
-            let visited = walk.visit_all(manifest.dependencies, manifest_directory, manifest.name)
+                let visited = walk.visit_all(manifest.dependencies, manifest_directory, manifest.name)
 
-            if let (problem): Result.ERROR = visited then
-                return ERROR(problem)
-            fi
+                if let (problem): Result.ERROR = visited then
+                    // Two ranges for one library can settle on different
+                    // releases where the second needed a newer one than this
+                    // machine had. That one is here now, so both can take it.
+                    if walk.has_conflict /\ walk.has_fetched then
+                        continue
+                    fi
 
-            return OK(walk.ordered)
+                    return ERROR(problem)
+                fi
+
+                return OK(walk.ordered)
+            od
         si
 
         /// The files a build reads from the libraries `manifest` depends on
@@ -116,6 +125,12 @@ namespace Ghul.Project is
 
         ordered: LIST[SOURCE_LIBRARY]
 
+        // Whether one library was found in two places.
+        has_conflict: bool
+
+        // Whether a release was fetched for a version range.
+        has_fetched: bool
+
         init(cache: LIBRARY_CACHE, target: BuildTarget) is
             _cache = cache
             _target = target
@@ -160,6 +175,8 @@ namespace Ghul.Project is
 
             if _roots.try_get_value(name, seen ref) then
                 if seen !~ root then
+                    has_conflict = true
+
                     return ERROR("{name}: declared at both {seen} and {root}")
                 fi
 
@@ -207,23 +224,17 @@ namespace Ghul.Project is
             // paths read relative to the library rather than the program.
             library.native = manifest.native.resolved(root)
 
+            let runtime: DEPENDENCY mut
+
+            if manifest.dependencies.try_get_value(RUNTIME_LIBRARY.NAME, runtime ref) then
+                if let git: DEPENDENCY.GIT = runtime then
+                    library.runtime = git
+                fi
+            fi
+
             ordered.add(library)
 
             return OK(unit())
-        si
-
-        // The release a git dependency is read at: its tag, or the newest
-        // release its version range admits.
-        _tag(name: string, git: DEPENDENCY.GIT) -> Result[string, string] is
-            if let range = git.version then
-                return LIBRARY_RESOLVER(_cache).matching(name, git.url, range)
-            fi
-
-            if let tag = git.tag then
-                return OK(tag)
-            fi
-
-            return ERROR("{name}: needs version, branch or path")
         si
 
         // The directory a dependency's library is in, fetching it where it is
@@ -249,24 +260,32 @@ namespace Ghul.Project is
                 fi
             fi
 
-            let resolved = _tag(name, git)
+            if let range = git.version then
+                let found = LIBRARY_RESOLVER(_cache).find(name, git.url, range)
 
-            if let (problem): Result.ERROR = resolved then
-                return ERROR(problem)
+                if let (problem): Result.ERROR = found then
+                    return ERROR(problem)
+                fi
+
+                has_fetched = has_fetched \/ found!.is_new
+
+                return OK((root = _within(found!.directory, git.directory), version = _version_of(found!.tag)))
             fi
 
-            let tag = resolved!
-            let fetched = _cache.fetch_tag(git.url, tag)
+            if let tag = git.tag then
+                let fetched = _cache.fetch_tag(git.url, tag)
 
-            if let (problem): Result.ERROR = fetched then
-                return ERROR(problem)
+                if let (problem): Result.ERROR = fetched then
+                    return ERROR(problem)
+                fi
+
+                return OK((root = _within(fetched!.directory, git.directory), version = _version_of(tag)))
             fi
 
-            let found = fetched!
-            let version = if tag.starts_with("v") then tag.substring(1) else tag fi
-
-            return OK((root = _within(found.directory, git.directory), version = version))
+            return ERROR("{name}: needs version, branch or path")
         si
+
+        _version_of(tag: string) -> string => if tag.starts_with("v") then tag.substring(1) else tag fi
 
         // The library's directory within what was fetched: the `directory`
         // the dependency names, or the whole repository.

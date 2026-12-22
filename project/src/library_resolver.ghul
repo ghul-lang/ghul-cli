@@ -1,75 +1,125 @@
 namespace Ghul.Project is
     use Collections.LIST
-    use IO.Directory
-    use IO.File
-    use IO.Path
 
     use Result.*
 
-    /// The release of a source library a build uses: the newest one the
-    /// library's repository has published.
+    /// The release of a source library a build uses: the highest one on this
+    /// machine that the manifest's version range admits.
     ///
-    /// The newest release is looked up each time. The one used last is kept
-    /// in the cache, and used again when the repository cannot be reached.
+    /// The library's repository is asked for its releases only where none on
+    /// this machine is in the range, and the newest that is gets fetched.
+    /// `ghul update` fetches newer ones.
     class LIBRARY_RESOLVER(cache: LIBRARY_CACHE) is
-        /// The newest release tag of `name`, or why there is none.
+        /// The newest release tag the repository at `url` has published, or
+        /// why there is none.
         ///
         /// - name: the library, for messages
         /// - url: its repository
-        latest(name: string, url: string) -> Result[string, string] => matching(name, url, null)
+        latest(name: string, url: string) -> Result[string, string] =>
+            newest_of(name, url, null, releases(url))
 
-        /// The newest release tag of `name` the range admits, or the newest
-        /// where there is no range, or why there is none.
+        /// The newest release tag of `name`, or the highest on this machine
+        /// where the repository cannot be read, or why there is neither.
         ///
         /// - name: the library, for messages
         /// - url: its repository
-        /// - range: the versions the project accepts, or null for any
-        matching(name: string, url: string, range: VERSION_RANGE?) -> Result[string, string] =>
-            latest_of(
-                Path.join([cache.root, LIBRARY_CACHE.repository_directory_name(url), "chosen", if range? then file_name(range!) else "latest" fi]),
-                name,
-                url,
-                range,
-                () -> Result[Collections.List[(tag: string, version: System.Version)], string] is
-                    let listed = GIT.run(LIST[string](["ls-remote", "--tags", "--refs", url]), null)
+        latest_or_held(name: string, url: string) -> Result[string, string] is
+            let newest = latest(name, url)
 
-                    if !listed.succeeded then
-                        return ERROR(listed.problem("cannot list releases: {url}"))
-                    fi
+            if !newest? then
+                if let held = cache.highest_release(url) then
+                    return OK(held)
+                fi
+            fi
 
-                    return OK(release_tags(listed.output))
-                si)
+            return newest
+        si
 
-        /// The newest of the tags `list` answers, recorded at `record` for
-        /// next time. Where the tags cannot be listed, the tag recorded last
-        /// is used.
+        /// The files of the release of `name` a build uses, and whether it
+        /// had to be fetched, or why there is none. The reason names the
+        /// range and the releases on this machine.
         ///
-        /// - record: where the choice is kept
         /// - name: the library, for messages
+        /// - url: its repository
+        /// - range: the versions the project accepts
+        find(name: string, url: string, range: VERSION_RANGE) -> Result[(tag: string, directory: string, is_new: bool), string] is
+            let held = cache.highest_release(url, range)
+            let tag mut = held
+
+            if !tag? then
+                let newest = newest_of(name, url, range, releases(url))
+
+                if let (problem): Result.ERROR = newest then
+                    return ERROR(_none_held(name, url, range, problem))
+                fi
+
+                tag = newest!
+            fi
+
+            let fetched = cache.fetch_tag(url, tag!)
+
+            if let (problem): Result.ERROR = fetched then
+                return ERROR(_none_held(name, url, range, problem))
+            fi
+
+            return OK((tag = tag!, directory = fetched!.directory, is_new = !held?))
+        si
+
+        _none_held(name: string, url: string, range: VERSION_RANGE, problem: string) -> string =>
+            none_held(name, range, problem, cache.releases(url) |> Ghul.Pipes.map(r => r.version))
+
+        /// The message where no release on this machine is in a range and
+        /// none could be fetched.
+        ///
+        /// - name: the library or tool
+        /// - range: the versions accepted
+        /// - problem: why none could be fetched
+        /// - held: the releases on this machine, newest first
+        none_held(name: string, range: VERSION_RANGE, problem: string, held: System.Version{}) -> string static is
+            let listed = held |> Ghul.Pipes.map(v => v.to_string()) |> Ghul.Pipes.list()
+            let shown = string.join(", ", listed |> Ghul.Pipes.take(5))
+
+            let on_machine =
+                if listed.count == 0 then "none"
+                elif listed.count > 5 then "{shown} and {listed.count - 5} older"
+                else shown fi
+
+            return "{name} {range}: {problem}; on this machine: {on_machine}"
+        si
+
+        /// The releases the repository at `url` has published, newest first,
+        /// or why they cannot be listed.
+        ///
+        /// - url: the repository
+        releases(url: string) -> Result[Collections.List[(tag: string, version: System.Version)], string] static is
+            let listed = GIT.run(LIST[string](["ls-remote", "--tags", "--refs", url]), null)
+
+            if !listed.succeeded then
+                return ERROR(listed.problem("cannot list releases: {url}"))
+            fi
+
+            return OK(release_tags(listed.output))
+        si
+
+        /// The newest of the releases `listed` holds that the range admits,
+        /// as its tag, or why there is none.
+        ///
+        /// - name: the library or tool, for messages
         /// - source: where the releases come from, for messages
         /// - range: the versions accepted, or null for any
-        /// - list: the release tags, newest first, or why they cannot be had
-        latest_of(
-            record: string,
+        /// - listed: the releases, newest first, or why they cannot be had
+        newest_of(
             name: string,
             source: string,
             range: VERSION_RANGE?,
-            list: () -> Result[Collections.List[(tag: string, version: System.Version)], string]
+            listed: Result[Collections.List[(tag: string, version: System.Version)], string]
         ) -> Result[string, string] static is
-            let listed = list()
-
             if let (problem): Result.ERROR = listed then
-                if let tag = kept_choice(record) then
-                    return OK(tag)
-                fi
-
                 return ERROR(problem)
             fi
 
             for candidate in listed! do
                 if !range? \/ range!.admits(candidate.version) then
-                    keep_choice(record, candidate.tag)
-
                     return OK(candidate.tag)
                 fi
             od
@@ -80,12 +130,6 @@ namespace Ghul.Project is
 
             return ERROR("{name}: {source}: no releases")
         si
-
-        /// The name a range is recorded under.
-        ///
-        /// - range: the range
-        file_name(range: VERSION_RANGE) -> string static =>
-            range.to_string().replace("^", "caret-").replace("~", "tilde-").replace(">=", "atleast-")
 
         /// The release tags in `ls-remote` output, as `vX.Y.Z` with their
         /// versions, newest first. Anything else is left out.
@@ -110,34 +154,6 @@ namespace Ghul.Project is
             result.sort((a, b) => b.version.compare_to(a.version))
 
             return result
-        si
-
-        /// The tag a choice recorded at `record` holds, or null where there is
-        /// none.
-        ///
-        /// - record: where the choice is kept
-        kept_choice(record: string) -> string? static is
-            if !File.exists(record) then
-                return null
-            fi
-
-            let tag = File.read_all_text(record).trim()
-
-            return if tag.length > 0 then tag else null fi
-        si
-
-        /// Records `tag` as the choice at `record`. Written beside it and
-        /// renamed into place, so a reader sees the whole choice or none.
-        ///
-        /// - record: where the choice is kept
-        /// - tag: the tag chosen
-        keep_choice(record: string, tag: string) static is
-            Directory.create_directory(Path.get_directory_name(record)!)
-
-            let scratch = "{record}.tmp-{System.Guid.new_guid().to_string("N").substring(0, 8)}"
-
-            File.write_all_text(scratch, tag)
-            File.move(scratch, record, true)
         si
     si
 si

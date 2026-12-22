@@ -237,7 +237,10 @@ looks for them.
   carrying both the core and the runtime sources, to a wasm build at the
   release the manifest declares, through `LIBRARY_CACHE` (a tag fetched by
   `GIT` into a read-only per-user cache entry, found again with no `git`
-  call); the wasm loader is its `ghul-core/host/loader.mjs`. `DEPENDENCY_LIBRARIES` supplies a
+  call). `LIBRARY_RESOLVER` picks the release: the highest one already held
+  that the range admits, with the repository's releases listed only where
+  none is. Nothing records the choice. `PROJECT_UPDATE` is what moves a
+  project on, for `ghul update`; the wasm loader is its `ghul-core/host/loader.mjs`. `DEPENDENCY_LIBRARIES` supplies a
   wasm build the other source libraries the manifest's dependencies name,
   each after the libraries it depends on. `TEST_BUILD` turns a project into
   what `ghul test` builds: its `test` section's sources and libraries added,
@@ -268,7 +271,8 @@ looks for them.
 - `tests/update.sh` — end-to-end test of `ghul update`, given a Native AOT
   `ghul`: installs it with `install.sh` from a release mirror on the file
   system, then checks `--check`, an already-current install, a checksum
-  mismatch that leaves the tool alone, and an update to a newer release.
+  mismatch that leaves the tool alone, an update to a newer release, and a
+  project's libraries moving with it.
   The release job runs it, since only that job builds the AOT tool; locally,
   `dotnet publish cli/ghul-cli.ghulproj -c Release -r linux-x64
   -p:PublishAot=true -o <dir>` builds one, with `-p:CppCompilerAndLinker=gcc`
@@ -300,3 +304,5 @@ dotnet test unit-tests
   compiler or ghul-llvm the environment names. A cached run looks up no
   version, starts no `git` and uses no network. Raise `SCRIPT_CACHE_FORMAT`
   when this tool can no longer run what an earlier one cached.
+- A project's build doesn't start `git` or use the network if this machine
+  has a release in each of its ranges. `tests/project.sh` checks it.

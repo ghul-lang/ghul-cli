@@ -60,47 +60,142 @@ namespace Ghul.Cli.Tests is
             fi
         si
 
-        _latest(scratch: string) -> Result[string, string] is
-            let url = IO.Uri(_repository(scratch)).absolute_uri
-            let resolver = LIBRARY_RESOLVER(LIBRARY_CACHE(Path.combine(scratch, "cache")))
+        _resolver(scratch: string) -> LIBRARY_RESOLVER => LIBRARY_RESOLVER(LIBRARY_CACHE(Path.combine(scratch, "cache")))
 
-            return resolver.latest("lib", url)
+        _url(repository: string) -> string => IO.Uri(repository).absolute_uri
+
+        _range(text: string) -> Ghul.Project.VERSION_RANGE => Ghul.Project.VERSION_RANGE.parse(text)!
+
+        // The release a build with `range` uses, or the problem.
+        _chosen(resolver: LIBRARY_RESOLVER, url: string, range: string) -> string is
+            let found = resolver.find("lib", url, _range(range))
+
+            if let (problem): Result.ERROR = found then
+                return problem
+            fi
+
+            return found!.tag
         si
 
         @Test()
-        the_newest_release_is_chosen() is
+        the_newest_release_in_the_range_is_fetched_where_none_is_held() is
             let scratch = _scratch()
 
             try
-                assert (_latest(scratch)!) =~ "v1.2.0"
+                let repository = _repository(scratch)
+                let found = _resolver(scratch).find("lib", _url(repository), _range(">=1.0.0"))!
+
+                assert found.tag =~ "v1.2.0"
+                assert found.is_new
+                assert File.read_all_text(Path.combine(found.directory, "lib.ghul")) =~ "v1.2.0"
             finally
                 _delete(scratch)
             yrt
         si
 
         @Test()
-        where_the_releases_cannot_be_listed_the_last_choice_is_used() is
+        a_release_held_in_the_range_is_used_though_a_newer_one_is_published() is
             let scratch = _scratch()
 
             try
-                assert (_latest(scratch)!) =~ "v1.2.0"
+                let repository = _repository(scratch)
+                let resolver = _resolver(scratch)
 
-                _delete(Path.combine(scratch, "repository"))
+                assert _chosen(resolver, _url(repository), "1.1.0") =~ "v1.1.0"
+                assert _chosen(resolver, _url(repository), "^1.0.0") =~ "v1.1.0"
+                assert !resolver.find("lib", _url(repository), _range("^1.0.0"))!.is_new
+            finally
+                _delete(scratch)
+            yrt
+        si
 
-                assert (_latest(scratch)!) =~ "v1.2.0"
+        // The repository is gone by the second build, so any git call would
+        // fail.
+        @Test()
+        a_second_build_makes_no_git_call() is
+            let scratch = _scratch()
+
+            try
+                let repository = _repository(scratch)
+                let resolver = _resolver(scratch)
+
+                assert _chosen(resolver, _url(repository), ">=1.0.0") =~ "v1.2.0"
+
+                _delete(repository)
+
+                assert _chosen(resolver, _url(repository), ">=1.0.0") =~ "v1.2.0"
+                assert _chosen(resolver, _url(repository), "^1.1.0") =~ "v1.2.0"
             finally
                 _delete(scratch)
             yrt
         si
 
         @Test()
-        where_the_releases_cannot_be_listed_and_none_was_chosen_it_is_a_problem() is
+        an_edited_range_that_nothing_held_is_in_fetches_a_release() is
             let scratch = _scratch()
 
             try
-                let resolver = LIBRARY_RESOLVER(LIBRARY_CACHE(Path.combine(scratch, "cache")))
+                let repository = _repository(scratch)
+                let resolver = _resolver(scratch)
 
-                assert !resolver.latest("lib", IO.Uri(Path.combine(scratch, "missing")).absolute_uri)?
+                assert _chosen(resolver, _url(repository), "1.0.0") =~ "v1.0.0"
+                assert _chosen(resolver, _url(repository), ">=1.1.0") =~ "v1.2.0"
+            finally
+                _delete(scratch)
+            yrt
+        si
+
+        @Test()
+        where_nothing_held_is_in_the_range_and_none_can_be_fetched_the_problem_names_both() is
+            let scratch = _scratch()
+
+            try
+                let repository = _repository(scratch)
+                let resolver = _resolver(scratch)
+
+                assert _chosen(resolver, _url(repository), "1.0.0") =~ "v1.0.0"
+                assert _chosen(resolver, _url(repository), "1.1.0") =~ "v1.1.0"
+
+                let unmatched = _chosen(resolver, _url(repository), "^2.0.0")
+
+                assert unmatched.contains("no release matching ^2.0.0") else unmatched
+                assert unmatched.ends_with("; on this machine: 1.1.0, 1.0.0") else unmatched
+
+                _delete(repository)
+
+                let unreachable = _chosen(resolver, _url(repository), "^2.0.0")
+
+                assert unreachable.starts_with("lib ^2.0.0: cannot list releases") else unreachable
+                assert unreachable.ends_with("; on this machine: 1.1.0, 1.0.0") else unreachable
+            finally
+                _delete(scratch)
+            yrt
+        si
+
+        @Test()
+        many_releases_held_are_named_by_the_newest_of_them() is
+            let held = 1::7 |> Ghul.Pipes.map(n => System.Version(1, 8 - n, 0))
+            let message = LIBRARY_RESOLVER.none_held("lib", _range("^2.0.0"), "offline", held)
+
+            assert message =~ "lib ^2.0.0: offline; on this machine: 1.7.0, 1.6.0, 1.5.0, 1.4.0, 1.3.0 and 2 older" else message
+            assert LIBRARY_RESOLVER.none_held("lib", _range("^2.0.0"), "offline", LIST[System.Version]()).ends_with("on this machine: none")
+        si
+
+        @Test()
+        the_newest_release_is_looked_up_and_the_highest_held_stands_in_for_it() is
+            let scratch = _scratch()
+
+            try
+                let repository = _repository(scratch)
+                let resolver = _resolver(scratch)
+
+                assert _chosen(resolver, _url(repository), "1.1.0") =~ "v1.1.0"
+                assert resolver.latest("lib", _url(repository))! =~ "v1.2.0"
+
+                _delete(repository)
+
+                assert !resolver.latest("lib", _url(repository))?
+                assert resolver.latest_or_held("lib", _url(repository))! =~ "v1.1.0"
             finally
                 _delete(scratch)
             yrt

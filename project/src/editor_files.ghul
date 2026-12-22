@@ -72,7 +72,7 @@ namespace Ghul.Project is
                 return false
             fi
 
-            let references = PROJECT_BUILD.dotnet_references(project, cache, runtime_assembly, say)
+            let references = PROJECT_BUILD.dotnet_references(project, cache, runtime_assembly, libraries, say)
 
             if project.target == BuildTarget.DOTNET /\ !references? then
                 return false

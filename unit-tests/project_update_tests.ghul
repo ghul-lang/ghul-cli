@@ -1,0 +1,208 @@
+namespace Ghul.Cli.Tests is
+    use Collections.LIST
+    use IO.Directory
+    use IO.File
+    use IO.Path
+
+    use Ghul.Project.GIT
+    use Ghul.Project.LIBRARY_CACHE
+    use Ghul.Project.LIBRARY_RESOLVER
+    use Ghul.Project.MANIFEST
+    use Ghul.Project.MANIFEST_READER
+    use Ghul.Project.PROJECT_UPDATE
+    use Ghul.Project.ReadOutcome
+    use Ghul.Project.VERSION_RANGE
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    // Moving a project's libraries to the newest releases its ranges admit.
+    @TestClass()
+    class PROJECT_UPDATE_TESTS is
+        init() is si
+
+        _scratch() -> string =>
+            Path.combine(Path.get_temp_path(), "ghul-pu-{System.Guid.new_guid().to_string("N").substring(0, 8)}")
+
+        _delete(path: string) is
+            if Directory.exists(path) then
+                for file in Directory.get_files(path, "*", IO.SearchOption.ALL_DIRECTORIES) do
+                    File.set_attributes(file, IO.FileAttributes.NORMAL)
+                od
+
+                Directory.delete(path, true)
+            fi
+        si
+
+        _git(directory: string, arguments: ARRAY[string]) is
+            let result = GIT.run(LIST[string](arguments), directory)
+
+            assert result.succeeded else "git {string.join(" ", arguments)} failed: {result.error}"
+        si
+
+        // A repository called `name` holding a library with `dependencies`,
+        // on the branch main, with a commit for each of `tags`.
+        _repository(scratch: string, name: string, dependencies: string, tags: ARRAY[string]) -> string is
+            let repository = Path.combine(scratch, name)
+
+            Directory.create_directory(repository)
+
+            _git(repository, ["init", "--quiet", "--initial-branch=main"])
+            _git(repository, ["config", "user.email", "test@example.com"])
+            _git(repository, ["config", "user.name", "test"])
+
+            File.write_all_text(
+                Path.combine(repository, "ghul-project.json"),
+                "{{ \"name\": \"{name}\", \"kind\": \"library\", \"targets\": [\"wasm\"], \"sources\": [\"*.ghul\"], \"dependencies\": {{ {dependencies} }} }}")
+
+            for tag in tags do
+                _release(repository, tag)
+            od
+
+            return IO.Uri(repository).absolute_uri
+        si
+
+        _release(repository: string, tag: string) is
+            File.write_all_text(Path.combine(repository, "lib.ghul"), "// {tag}")
+            _git(repository, ["add", "."])
+            _git(repository, ["commit", "--quiet", "-m", tag])
+            _git(repository, ["tag", tag])
+        si
+
+        _manifest(dependencies: string) -> MANIFEST =>
+            (cast ReadOutcome.OK(
+                MANIFEST_READER.read(
+                    "{{ \"name\": \"app\", \"targets\": [\"wasm\"], \"sources\": [\"*.ghul\"], \"dependencies\": {{ {dependencies} }} }}",
+                    "ghul-project.json"))).manifest
+
+        _update(scratch: string, cache: LIBRARY_CACHE, check_only: bool, dependencies: string) -> (succeeded: bool, said: string) is
+            let said = LIST[string]()
+            let update = PROJECT_UPDATE(cache, false, null, check_only, (line: string) -> void => said.add(line))
+            let succeeded = update.run(_manifest(dependencies), scratch)
+
+            return (succeeded = succeeded, said = string.join("\n", said))
+        si
+
+        @Test()
+        a_library_moves_to_the_newest_release_in_its_range_and_builds_then_use_it() is
+            let scratch = _scratch()
+
+            try
+                let url = _repository(scratch, "lib", "", ["v1.0.0", "v1.1.0", "v2.0.0"])
+                let cache = LIBRARY_CACHE(Path.combine(scratch, "cache"))
+                let declared = "\"lib\": {{ \"git\": \"{url}\", \"version\": \"^1.0.0\" }}"
+
+                assert cache.fetch_tag(url, "v1.0.0")?
+
+                let checked = _update(scratch, cache, true, declared)
+
+                assert checked.succeeded
+                assert checked.said =~ "lib 1.1.0 available, 1.0.0 installed; 2.0.0 is outside ^1.0.0" else checked.said
+                assert (cache.highest_release(url) ?? "none") =~ "v1.0.0"
+
+                let updated = _update(scratch, cache, false, declared)
+
+                assert updated.succeeded
+                assert updated.said =~ "lib updated 1.0.0 to 1.1.0; 2.0.0 is outside ^1.0.0" else updated.said
+                assert LIBRARY_RESOLVER(cache).find("lib", url, VERSION_RANGE.parse("^1.0.0")!)!.tag =~ "v1.1.0"
+
+                let again = _update(scratch, cache, false, declared)
+
+                assert again.said =~ "lib 1.1.0 up to date; 2.0.0 is outside ^1.0.0" else again.said
+            finally
+                _delete(scratch)
+            yrt
+        si
+
+        @Test()
+        the_libraries_a_library_uses_move_too() is
+            let scratch = _scratch()
+
+            try
+                let far = _repository(scratch, "far", "", ["v1.0.0"])
+                let near = _repository(scratch, "near", "\"far\": {{ \"git\": \"{far}\", \"version\": \"^1.0.0\" }}", ["v1.0.0"])
+                let cache = LIBRARY_CACHE(Path.combine(scratch, "cache"))
+                let declared = "\"near\": {{ \"git\": \"{near}\", \"version\": \"^1.0.0\" }}"
+
+                assert _update(scratch, cache, false, declared).said =~ "near 1.0.0 installed\nfar 1.0.0 installed"
+
+                _release(Path.combine(scratch, "far"), "v1.1.0")
+
+                let updated = _update(scratch, cache, false, declared)
+
+                assert updated.said =~ "near 1.0.0 up to date\nfar updated 1.0.0 to 1.1.0" else updated.said
+            finally
+                _delete(scratch)
+            yrt
+        si
+
+        @Test()
+        a_branch_moves_to_its_head() is
+            let scratch = _scratch()
+
+            try
+                let url = _repository(scratch, "lib", "", ["v1.0.0"])
+                let cache = LIBRARY_CACHE(Path.combine(scratch, "cache"))
+                let declared = "\"lib\": {{ \"git\": \"{url}\", \"branch\": \"main\" }}"
+
+                let first = cache.fetch_branch(url, "main")!.commit
+
+                assert _update(scratch, cache, false, declared).said =~ "lib main {first.substring(0, 7)} up to date"
+
+                _release(Path.combine(scratch, "lib"), "v1.1.0")
+
+                let head = cache.branch_head(url, "main")!
+
+                assert _update(scratch, cache, true, declared).said =~ "lib main {head.substring(0, 7)} available, {first.substring(0, 7)} installed"
+                assert cache.fetch_branch(url, "main")!.commit =~ first
+
+                assert _update(scratch, cache, false, declared).said =~ "lib main updated {first.substring(0, 7)} to {head.substring(0, 7)}"
+                assert cache.fetch_branch(url, "main")!.commit =~ head
+            finally
+                _delete(scratch)
+            yrt
+        si
+
+        @Test()
+        a_library_that_cannot_be_looked_up_fails_and_the_rest_are_updated() is
+            let scratch = _scratch()
+
+            try
+                let url = _repository(scratch, "lib", "", ["v1.0.0"])
+                let cache = LIBRARY_CACHE(Path.combine(scratch, "cache"))
+                let missing = IO.Uri(Path.combine(scratch, "missing")).absolute_uri
+
+                let updated =
+                    _update(
+                        scratch, cache, false,
+                        "\"a\": {{ \"git\": \"{missing}\", \"version\": \"^1.0.0\" }}, \"lib\": {{ \"git\": \"{url}\", \"version\": \"^1.0.0\" }}")
+
+                assert !updated.succeeded
+                assert updated.said.starts_with("a: cannot list releases") else updated.said
+                assert updated.said.ends_with("lib 1.0.0 installed") else updated.said
+            finally
+                _delete(scratch)
+            yrt
+        si
+
+        @Test()
+        ghul_runtime_is_reported_only_where_there_is_something_to_say() is
+            let scratch = _scratch()
+
+            try
+                let url = _repository(scratch, "ghul-runtime", "", ["v1.0.0"])
+                let cache = LIBRARY_CACHE(Path.combine(scratch, "cache"))
+                let declared = "\"ghul-runtime\": {{ \"git\": \"{url}\", \"version\": \"^1.0.0\" }}"
+
+                assert _update(scratch, cache, false, declared).said =~ "ghul-runtime 1.0.0 installed"
+                assert _update(scratch, cache, false, declared).said =~ ""
+
+                _release(Path.combine(scratch, "ghul-runtime"), "v2.0.0")
+
+                assert _update(scratch, cache, false, declared).said =~ "ghul-runtime 1.0.0 up to date; 2.0.0 is outside ^1.0.0"
+            finally
+                _delete(scratch)
+            yrt
+        si
+    si
+si

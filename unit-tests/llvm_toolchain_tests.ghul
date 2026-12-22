@@ -104,24 +104,66 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        where_releases_cannot_be_listed_the_last_one_chosen_is_used() is
+        the_highest_release_kept_in_the_range_is_used_and_nothing_is_looked_up() is
             let scratch = _scratch()
 
             try
-                let toolchain = _releases(scratch)
+                let releases = Path.combine(scratch, "releases")
+                let toolchain = LLVM_TOOLCHAIN(Path.combine(scratch, "cache"), IO.Uri(releases).absolute_uri)
 
-                assert toolchain.latest_tag(null)! =~ "v1.10.0"
+                for tag in ["v1.9.0", "v1.10.0", "v2.0.0"] do
+                    _publish(releases, tag, true)
 
-                Directory.delete(Path.combine(scratch, "releases"), true)
+                    assert toolchain.executable(tag, TRIPLE)?
+                od
 
-                assert toolchain.latest_tag(null)! =~ "v1.10.0"
+                Directory.delete(releases, true)
+
+                assert _tag(toolchain, "^1.2.0") =~ "v1.10.0"
+                assert _tag(toolchain, ">=1.2.0") =~ "v2.0.0"
+                assert _tag(toolchain, "1.9.0") =~ "v1.9.0"
+
+                let problem = _tag(toolchain, "^3.0.0")
+
+                assert problem.starts_with("ghul-llvm ^3.0.0: cannot list ghul-llvm releases") else problem
+                assert problem.ends_with("; on this machine: 2.0.0, 1.10.0, 1.9.0") else problem
             finally
                 Directory.delete(scratch, true)
             yrt
         si
 
         @Test()
-        no_releases_and_none_chosen_before_is_a_problem() is
+        the_newest_release_in_the_range_is_fetched_where_none_kept_is_in_it() is
+            let scratch = _scratch()
+
+            try
+                let releases = Path.combine(scratch, "releases")
+                let toolchain = LLVM_TOOLCHAIN(Path.combine(scratch, "cache"), IO.Uri(releases).absolute_uri)
+
+                for tag in ["v1.9.0", "v1.10.0", "v2.0.0"] do
+                    _publish(releases, tag, true)
+                od
+
+                assert toolchain.executable("v2.0.0", TRIPLE)?
+                assert _tag(toolchain, "^1.2.0") =~ "v1.10.0"
+            finally
+                Directory.delete(scratch, true)
+            yrt
+        si
+
+        // The release a build with `range` links with, or the problem.
+        _tag(toolchain: LLVM_TOOLCHAIN, range: string) -> string is
+            let found = toolchain.executable_in(Ghul.Project.VERSION_RANGE.parse(range)!, TRIPLE)
+
+            if let (problem): ERROR = found then
+                return problem
+            fi
+
+            return "v{toolchain.release_version(found!)}"
+        si
+
+        @Test()
+        no_releases_to_list_is_a_problem() is
             let scratch = _scratch()
 
             try

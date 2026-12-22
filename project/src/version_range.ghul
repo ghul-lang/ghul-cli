@@ -82,6 +82,13 @@ namespace Ghul.Project is
             esac
         si
 
+        /// This range with `floor` as the version written, where that is
+        /// higher and in the range, and this range as it is otherwise.
+        ///
+        /// - floor: a release something else needs at least
+        raised_to(floor: System.Version) -> VERSION_RANGE =>
+            if floor > lower /\ admits(floor) then VERSION_RANGE(kind, floor) else self fi
+
         /// The range as written, without a leading `v`.
         to_string() -> string =>
             case kind

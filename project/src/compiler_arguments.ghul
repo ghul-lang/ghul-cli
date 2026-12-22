@@ -13,6 +13,10 @@ namespace Ghul.Project is
         /// compiles it in, with paths resolved against `root`.
         native: NATIVE_INPUTS public
 
+        /// The ghul-runtime the library's own manifest declares, or null
+        /// where it declares none or takes it from a directory.
+        runtime: DEPENDENCY.GIT? public
+
         init(..) is
             native = NATIVE_INPUTS.none
         si

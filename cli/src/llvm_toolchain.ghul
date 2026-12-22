@@ -14,8 +14,8 @@ namespace Ghul.Cli is
     /// assembler, optimiser and linker in one executable, released with the
     /// runtime archives it links against beside it.
     ///
-    /// A build gets the newest release, fetched once into `<root>/<tag>/`
-    /// and kept there. Setting `GHUL_LLVM` to a `ghul-llvm` executable uses that instead.
+    /// A build gets the highest release kept in `<root>/<tag>/` that its
+    /// project accepts, and the newest one is fetched where none is. Setting `GHUL_LLVM` to a `ghul-llvm` executable uses that instead.
     ///
     /// - root: where fetched releases are kept
     /// - releases: the release download base, which `GHUL_LLVM_RELEASES`
@@ -61,33 +61,47 @@ namespace Ghul.Cli is
         /// null where none is.
         ///
         /// - triple: the platform
-        highest_kept(triple: string) -> string? is
-            if !Directory.exists(root) then
-                return null
-            fi
+        highest_kept(triple: string) -> string? => highest_kept(triple, null)
 
-            let best: string? mut = null
-            let best_version: System.Version? mut = null
+        /// The highest release of `ghul-llvm` kept for `triple` that the range
+        /// admits, as its tag, or null where none is.
+        ///
+        /// - triple: the platform
+        /// - range: the versions accepted, or null for any
+        highest_kept(triple: string, range: Ghul.Project.VERSION_RANGE?) -> string? =>
+            for version in kept(triple) do
+                if !range? \/ range!.admits(version) then
+                    break "v{version}"
+                fi
+            od
+
+        /// The releases of `ghul-llvm` kept for `triple`, newest first.
+        ///
+        /// - triple: the platform
+        kept(triple: string) -> Collections.List[System.Version] is
+            let result = Collections.LIST[System.Version]()
+
+            if !Directory.exists(root) then
+                return result
+            fi
 
             for directory in Directory.get_directories(root) do
                 let tag = Path.get_file_name(directory) ?? ""
                 let version: System.Version? mut
 
-                if !tag.starts_with("v") \/ !System.Version.try_parse(tag.substring(1), version ref) \/ !version? then
-                    continue
-                fi
-
-                if !File.exists(Path.join([directory, triple, "bin", "ghul-llvm"])) then
-                    continue
-                fi
-
-                if !best_version? \/ version! > best_version! then
-                    best = tag
-                    best_version = version
+                if
+                    tag.starts_with("v") /\
+                    System.Version.try_parse(tag.substring(1), version ref) /\
+                    version? /\
+                    is_kept(tag, triple)
+                then
+                    result.add(version)
                 fi
             od
 
-            return best
+            result.sort((a, b) => b.compare_to(a))
+
+            return result
         si
 
         /// Whether some release of `ghul-llvm` for `triple` is already in the
@@ -184,10 +198,10 @@ namespace Ghul.Cli is
         archive_name(triple: string) -> string static =>
             "ghul-llvm-{triple}.tar.gz"
 
-        /// The `ghul-llvm` executable to link with, fetching the newest
-        /// release first if it is not already kept, or the reason there is
-        /// none. Where the releases cannot be listed, the newest release
-        /// already kept is used.
+        /// The `ghul-llvm` executable to link with: the highest release kept
+        /// that the range admits, or the newest one, fetched, where none is.
+        ///
+        /// - range: the versions the project accepts, or null for any
         executable(range: Ghul.Project.VERSION_RANGE?) -> Result[string, string] is
             let named = System.Environment.get_environment_variable("GHUL_LLVM")
 
@@ -201,52 +215,47 @@ namespace Ghul.Cli is
                 return ERROR("llvm target: Linux x64 and arm64 only")
             fi
 
-            let tag = latest_tag(range)
-
-            if let (problem): ERROR = tag then
-                if let kept = highest_kept(platform!) /\ _admitted(range, kept) then
-                    return executable(kept, platform!)
-                fi
-
-                return ERROR(problem)
-            fi
-
-            return executable(tag!, platform!)
+            return executable_in(range, platform)
         si
 
-        /// The `ghul-llvm` executable a script is linked with: the highest
-        /// release already kept, or the newest one, fetched, where none is.
-        script_executable() -> Result[string, string] is
-            let named = System.Environment.get_environment_variable("GHUL_LLVM")
-
-            if !named? \/ named.length == 0 then
-                if let platform = triple(), kept = highest_kept(platform) then
-                    return executable(kept, platform)
-                fi
+        /// The `ghul-llvm` executable for `triple` that `executable` gives,
+        /// whatever this machine is and `GHUL_LLVM` names.
+        ///
+        /// - range: the versions the project accepts, or null for any
+        /// - triple: the platform
+        executable_in(range: Ghul.Project.VERSION_RANGE?, triple: string) -> Result[string, string] is
+            if let held = highest_kept(triple, range) then
+                return executable(held, triple)
             fi
 
-            return executable(null)
+            let newest = latest_tag(range)
+
+            if let (problem): ERROR = newest then
+                return ERROR(_none_held(range, triple, problem))
+            fi
+
+            let fetched = executable(newest!, triple)
+
+            if let (problem): ERROR = fetched then
+                return ERROR(_none_held(range, triple, problem))
+            fi
+
+            return fetched
         si
 
-        /// The newest release of `ghul-llvm` the range admits, or the one used
-        /// last where the releases cannot be listed. Nothing is fetched.
+        _none_held(range: Ghul.Project.VERSION_RANGE?, triple: string, problem: string) -> string =>
+            if range? then
+                Ghul.Project.LIBRARY_RESOLVER.none_held("ghul-llvm", range!, problem, kept(triple))
+            else
+                problem
+            fi
+
+        /// The newest release of `ghul-llvm` the range admits, or why it
+        /// cannot be found out. Nothing is fetched.
         ///
         /// - range: the versions the project accepts, or null for any
         latest_tag(range: Ghul.Project.VERSION_RANGE?) -> Result[string, string] =>
-            Ghul.Project.LIBRARY_RESOLVER.latest_of(
-                Path.join([root, "chosen", if range? then Ghul.Project.LIBRARY_RESOLVER.file_name(range!) else "latest" fi]),
-                "ghul-llvm", releases, range, () => _release_tags())
-
-        // Whether the release `tag` is one the range admits.
-        _admitted(range: Ghul.Project.VERSION_RANGE?, tag: string) -> bool is
-            let version: System.Version? mut
-
-            if !range? then
-                return true
-            fi
-
-            return System.Version.try_parse(tag.substring(1), version ref) /\ version? /\ range!.admits(version)
-        si
+            Ghul.Project.LIBRARY_RESOLVER.newest_of("ghul-llvm", releases, range, _release_tags())
 
         /// Whether the cell host of release `tag` is in the cache for `triple`.
         ///

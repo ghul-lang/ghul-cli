@@ -67,8 +67,9 @@ namespace Ghul.Project is
 
 
         /// The problem with a project that declares no library to compile
-        /// with, naming the line to add with the newest release as the
-        /// floor, or null where one is declared.
+        /// with, naming the line to add with the highest release on
+        /// this machine as the floor, or the newest published where there is
+        /// none, or null where one is declared.
         ///
         /// - manifest: the project's manifest
         /// - cache: where fetched libraries are kept
@@ -77,8 +78,11 @@ namespace Ghul.Project is
                 return null
             fi
 
-            let newest = LIBRARY_RESOLVER(cache).latest(RUNTIME_LIBRARY.NAME, RUNTIME_LIBRARY.repository())
-            let floor = if newest? then newest!.substring(1) else "0.0.0" fi
+            let repository = RUNTIME_LIBRARY.repository()
+            let held = cache.highest_release(repository)
+            let newest = if held? then null else LIBRARY_RESOLVER(cache).latest(RUNTIME_LIBRARY.NAME, repository) fi
+            let release = held ?? (if newest? then newest! else "v0.0.0" fi)
+            let floor = release.substring(1)
 
             return "dependencies: ghul-runtime missing; add \"ghul-runtime\": {{ \"version\": \">={floor}\" }}"
         si
@@ -104,8 +108,15 @@ namespace Ghul.Project is
                 return null
             fi
 
+            let dependencies = DEPENDENCY_LIBRARIES.find(project.manifest, project.directory, cache, project.target)
+
+            if let (problem): Result.ERROR = dependencies then
+                say(problem)
+                return null
+            fi
+
             if project.target != BuildTarget.DOTNET then
-                let runtime = RUNTIME_LIBRARY.find(project.manifest, project.directory, cache)
+                let runtime = RUNTIME_LIBRARY.find(project.manifest, project.directory, cache, dependencies!)
 
                 if let (problem): Result.ERROR = runtime then
                     say(problem)
@@ -113,13 +124,6 @@ namespace Ghul.Project is
                 fi
 
                 result.add(runtime!)
-            fi
-
-            let dependencies = DEPENDENCY_LIBRARIES.find(project.manifest, project.directory, cache, project.target)
-
-            if let (problem): Result.ERROR = dependencies then
-                say(problem)
-                return null
             fi
 
             result.add_range(dependencies!)
@@ -321,7 +325,7 @@ namespace Ghul.Project is
                 return 1
             fi
 
-            let references = dotnet_references(project, cache, runtime_assembly, say)
+            let references = dotnet_references(project, cache, runtime_assembly, compiled_in, say)
 
             if project.target == BuildTarget.DOTNET /\ !references? then
                 return 1
@@ -385,13 +389,20 @@ namespace Ghul.Project is
         /// - project: the project being built
         /// - cache: where fetched libraries are kept
         /// - bundled: the ghul-runtime the compiler carries, or null
+        /// - libraries: the libraries the build compiles in
         /// - say: where a problem is reported
-        dotnet_references(project: LOADED_PROJECT, cache: LIBRARY_CACHE, bundled: string?, say: (string) -> void) -> DOTNET_REFERENCES? static is
+        dotnet_references(
+            project: LOADED_PROJECT,
+            cache: LIBRARY_CACHE,
+            bundled: string?,
+            libraries: Collections.List[SOURCE_LIBRARY],
+            say: (string) -> void
+        ) -> DOTNET_REFERENCES? static is
             if project.target != BuildTarget.DOTNET then
                 return null
             fi
 
-            let runtime = RUNTIME_ASSEMBLY.find(project.manifest, cache, bundled)
+            let runtime = RUNTIME_ASSEMBLY.find(project.manifest, cache, bundled, libraries)
 
             if let (problem): Result.ERROR = runtime then
                 say(problem)

@@ -49,6 +49,21 @@ namespace Ghul.Cli.Tests is
             return path
         si
 
+        _no_libraries: Collections.List[Ghul.Project.SOURCE_LIBRARY] => LIST[Ghul.Project.SOURCE_LIBRARY]()
+
+        // A range over a repository that isn't there, so that listing its
+        // releases would fail.
+        _ranged(range: string) -> DEPENDENCY =>
+            DEPENDENCY.GIT("file:///nowhere/ghul-runtime", null, null, null, VERSION_RANGE.parse(range)!)
+
+        // Puts releases in the cache as if they had been downloaded.
+        _hold(cache: LIBRARY_CACHE, versions: ARRAY[string]) is
+            for version in versions do
+                Directory.create_directory(RUNTIME_ASSEMBLY.directory(cache, version))
+                File.write_all_text(Path.combine(RUNTIME_ASSEMBLY.directory(cache, version), RUNTIME_ASSEMBLY.FILE_NAME), "")
+            od
+        si
+
         _problem[T](outcome: Result[T, string]) -> string =>
             if let (problem): Result.ERROR = outcome then problem else "no problem" fi
 
@@ -59,7 +74,7 @@ namespace Ghul.Cli.Tests is
             let scratch = _scratch()
 
             try
-                let version = RUNTIME_ASSEMBLY.version(_manifest("app", _tagged("v61.0.1")), _cache(scratch))
+                let version = RUNTIME_ASSEMBLY.version(_manifest("app", _tagged("v61.0.1")), _cache(scratch), null, _no_libraries)
 
                 assert (version! ?? "") =~ "61.0.1" else "{version}"
             finally
@@ -89,11 +104,61 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        a_range__is_the_highest_release_held_in_it_and_nothing_is_looked_up() is
+            let scratch = _scratch()
+
+            try
+                let cache = _cache(scratch)
+
+                _hold(cache, ["900.9.0", "900.10.0", "901.0.0"])
+
+                assert (RUNTIME_ASSEMBLY.version(_manifest("app", _ranged("^900.1.0")), cache, null, _no_libraries)! ?? "") =~ "900.10.0"
+                assert (RUNTIME_ASSEMBLY.version(_manifest("app", _ranged("900.9.0")), cache, null, _no_libraries)! ?? "") =~ "900.9.0"
+                assert (RUNTIME_ASSEMBLY.version(_manifest("app", _ranged(">=900.9.0")), cache, null, _no_libraries)! ?? "") =~ "901.0.0"
+            finally
+                Directory.delete(scratch, true)
+            yrt
+        si
+
+        @Test()
+        a_range_none_held_is_in__is_a_problem_naming_it_and_what_is_held() is
+            let scratch = _scratch()
+
+            try
+                let cache = _cache(scratch)
+
+                _hold(cache, ["900.9.0"])
+
+                let problem = _problem(RUNTIME_ASSEMBLY.version(_manifest("app", _ranged("^902.0.0")), cache, null, _no_libraries))
+
+                assert problem.starts_with("ghul-runtime ^902.0.0: cannot list releases") else problem
+                assert problem.contains("on this machine: 900.9.0") else problem
+            finally
+                Directory.delete(scratch, true)
+            yrt
+        si
+
+        @Test()
+        a_runtime_too_old_for_a_library__is_passed_over() is
+            let library = Ghul.Project.SOURCE_LIBRARY("lib", "1.0.0", "/lib", LIST[string]())
+            let url = "file:///nowhere/ghul-runtime"
+
+            library.runtime = cast DEPENDENCY.GIT(_ranged(">=63.0.0"))
+
+            let libraries = LIST[Ghul.Project.SOURCE_LIBRARY]([library])
+
+            assert RUNTIME_LIBRARY.range_for(VERSION_RANGE.parse(">=60.0.0")!, url, libraries).to_string() =~ ">=63.0.0"
+            assert RUNTIME_LIBRARY.range_for(VERSION_RANGE.parse(">=64.0.0")!, url, libraries).to_string() =~ ">=64.0.0"
+            assert RUNTIME_LIBRARY.range_for(VERSION_RANGE.parse("^60.0.0")!, url, libraries).to_string() =~ "^60.0.0"
+            assert RUNTIME_LIBRARY.range_for(VERSION_RANGE.parse(">=60.0.0")!, "file:///elsewhere", libraries).to_string() =~ ">=60.0.0"
+        si
+
+        @Test()
         a_runtime_on_a_path__names_no_release() is
             let scratch = _scratch()
 
             try
-                let version = RUNTIME_ASSEMBLY.version(_manifest("app", DEPENDENCY.PATH("../ghul-runtime")), _cache(scratch))
+                let version = RUNTIME_ASSEMBLY.version(_manifest("app", DEPENDENCY.PATH("../ghul-runtime")), _cache(scratch), null, _no_libraries)
 
                 assert version? /\ !(version!)? else "{version}"
             finally
@@ -106,7 +171,7 @@ namespace Ghul.Cli.Tests is
             let scratch = _scratch()
 
             try
-                let version = RUNTIME_ASSEMBLY.version(_manifest("app", null), _cache(scratch))
+                let version = RUNTIME_ASSEMBLY.version(_manifest("app", null), _cache(scratch), null, _no_libraries)
 
                 assert !version? else "{version}"
             finally
@@ -119,7 +184,7 @@ namespace Ghul.Cli.Tests is
             let scratch = _scratch()
 
             try
-                let version = RUNTIME_ASSEMBLY.version(_manifest(RUNTIME_LIBRARY.NAME, null), _cache(scratch))
+                let version = RUNTIME_ASSEMBLY.version(_manifest(RUNTIME_LIBRARY.NAME, null), _cache(scratch), null, _no_libraries)
 
                 assert _problem(version).contains(".ghulproj") else _problem(version)
             finally
@@ -132,11 +197,11 @@ namespace Ghul.Cli.Tests is
             let scratch = _scratch()
 
             try
-                let found = RUNTIME_ASSEMBLY.find(_manifest("app", DEPENDENCY.PATH("../ghul-runtime")), _cache(scratch), "/c/ghul-runtime.dll")
+                let found = RUNTIME_ASSEMBLY.find(_manifest("app", DEPENDENCY.PATH("../ghul-runtime")), _cache(scratch), "/c/ghul-runtime.dll", _no_libraries)
 
                 assert (found!) =~ "/c/ghul-runtime.dll" else "{found}"
 
-                let missing = RUNTIME_ASSEMBLY.find(_manifest("app", DEPENDENCY.PATH("../ghul-runtime")), _cache(scratch), null)
+                let missing = RUNTIME_ASSEMBLY.find(_manifest("app", DEPENDENCY.PATH("../ghul-runtime")), _cache(scratch), null, _no_libraries)
 
                 assert _problem(missing).contains("no version declared") else _problem(missing)
             finally
@@ -157,7 +222,7 @@ namespace Ghul.Cli.Tests is
                 Directory.create_directory(directory)
                 File.write_all_text(cached, "")
 
-                let found = RUNTIME_ASSEMBLY.find(_manifest("app", _tagged("v0.0.1-test")), cache, null)
+                let found = RUNTIME_ASSEMBLY.find(_manifest("app", _tagged("v0.0.1-test")), cache, null, _no_libraries)
 
                 assert (found!) =~ cached else "{found}"
             finally
