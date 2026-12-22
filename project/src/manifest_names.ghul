@@ -1,0 +1,139 @@
+namespace Ghul.Project is
+    use IO.MemoryStream
+    use System.Text.Json.JsonCommentHandling
+    use System.Text.Json.JsonDocument
+    use System.Text.Json.JsonDocumentOptions
+    use System.Text.Json.JsonElement
+    use System.Text.Json.JsonValueKind
+    use System.Text.Json.JsonWriterOptions
+    use System.Text.Json.Utf8JsonWriter
+
+    /// A manifest's text with the section it calls `llvm` under its present
+    /// name, `native`, and the C libraries that section calls `native` under
+    /// `system-libraries`. A collection's `defaults` are renamed in the same
+    /// way. The names in `targets` are left as they are, since the output
+    /// directory follows them.
+    ///
+    /// - text: the renamed text, or the text as it was where it has no old name
+    /// - is_renamed: whether anything was renamed
+    /// - problem: what is wrong with a manifest that has both sections, or null
+    class MANIFEST_NAMES(text: string, is_renamed: bool, problem: MANIFEST_PROBLEM?) is
+        /// The manifest `text` with its old names replaced. Text that is not
+        /// a JSON object is returned as it is, for reading it to report.
+        ///
+        /// - text: what the manifest reads
+        of(text: string) -> MANIFEST_NAMES static is
+            let options: JsonDocumentOptions mut = _
+
+            options.comment_handling = JsonCommentHandling.SKIP
+            options.allow_trailing_commas = true
+
+            try
+                let use document = JsonDocument.parse(text, options)
+                let root = document.root_element
+
+                if root.value_kind != JsonValueKind.OBJECT then
+                    return MANIFEST_NAMES(text, false, null)
+                fi
+
+                let defaults: JsonElement mut
+                let has_defaults = root.try_get_property("defaults", defaults ref) /\ defaults.value_kind == JsonValueKind.OBJECT
+
+                if _has(root, OLD_NAMES.LLVM) /\ _has(root, OLD_NAMES.NATIVE) then
+                    return MANIFEST_NAMES(text, false, _both(""))
+                elif has_defaults /\ _has(defaults, OLD_NAMES.LLVM) /\ _has(defaults, OLD_NAMES.NATIVE) then
+                    return MANIFEST_NAMES(text, false, _both("defaults."))
+                elif !_has(root, OLD_NAMES.LLVM) /\ !(has_defaults /\ _has(defaults, OLD_NAMES.LLVM)) then
+                    return MANIFEST_NAMES(text, false, null)
+                fi
+
+                let use buffer = MemoryStream()
+                let writer_options: JsonWriterOptions mut = _
+
+                writer_options.indented = true
+                writer_options.encoder = System.Text.Encodings.Web.JavaScriptEncoder.unsafe_relaxed_json_escaping
+
+                let use writer = Utf8JsonWriter(buffer, writer_options)
+
+                _write(writer, root, true)
+                writer.flush()
+
+                return MANIFEST_NAMES(Text.Encoding.utf8.get_string(buffer.to_array()), true, null)
+            catch e: System.Text.Json.JsonException
+                return MANIFEST_NAMES(text, false, null)
+            yrt
+        si
+
+        /// `problem` as it reads in a manifest that uses the old names, whose
+        /// keys were renamed before it was found.
+        ///
+        /// - problem: a problem found reading renamed text
+        as_written(problem: MANIFEST_PROBLEM) -> MANIFEST_PROBLEM static is
+            let prefix = if problem.key.starts_with("defaults.") then "defaults." else "" fi
+            let key = problem.key.substring(prefix.length)
+            let section = OLD_NAMES.NATIVE
+
+            if key !~ section /\ !key.starts_with("{section}.") then
+                return problem
+            fi
+
+            let libraries = ".{OLD_NAMES.SYSTEM_LIBRARIES}"
+            let rest = key.substring(section.length)
+
+            let old_rest =
+                if rest =~ libraries \/ rest.starts_with("{libraries}.") then
+                    ".{OLD_NAMES.NATIVE}{rest.substring(libraries.length)}"
+                else
+                    rest
+                fi
+
+            return MANIFEST_PROBLEM("{prefix}{OLD_NAMES.LLVM}{old_rest}", problem.message)
+        si
+
+        _both(prefix: string) -> MANIFEST_PROBLEM static =>
+            MANIFEST_PROBLEM("{prefix}{OLD_NAMES.LLVM}", "renamed to {OLD_NAMES.NATIVE}, which is given too; use only {OLD_NAMES.NATIVE}")
+
+        _has(element: JsonElement, name: string) -> bool static is
+            let value: JsonElement mut
+
+            return element.try_get_property(name, value ref)
+        si
+
+        // Writes `element`, a manifest or a collection's defaults, with its
+        // section renamed.
+        _write(writer: Utf8JsonWriter, element: JsonElement, is_root: bool) static is
+            writer.write_start_object()
+
+            for member in element.enumerate_object() do
+                if member.name =~ OLD_NAMES.LLVM then
+                    writer.write_property_name(OLD_NAMES.NATIVE)
+                    _write_section(writer, member.value)
+                elif is_root /\ member.name =~ "defaults" /\ member.value.value_kind == JsonValueKind.OBJECT then
+                    writer.write_property_name(member.name)
+                    _write(writer, member.value, false)
+                else
+                    writer.write_property_name(member.name)
+                    member.value.write_to(writer)
+                fi
+            od
+
+            writer.write_end_object()
+        si
+
+        _write_section(writer: Utf8JsonWriter, section: JsonElement) static is
+            if section.value_kind != JsonValueKind.OBJECT then
+                section.write_to(writer)
+                return
+            fi
+
+            writer.write_start_object()
+
+            for member in section.enumerate_object() do
+                writer.write_property_name(if member.name =~ OLD_NAMES.NATIVE then OLD_NAMES.SYSTEM_LIBRARIES else member.name fi)
+                member.value.write_to(writer)
+            od
+
+            writer.write_end_object()
+        si
+    si
+si

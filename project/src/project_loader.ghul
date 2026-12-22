@@ -54,6 +54,12 @@ namespace Ghul.Project is
 
             let manifest = cast ReadOutcome.OK(outcome).manifest
 
+            manifest.has_old_names = manifest.has_old_names \/ effective.has_old_names
+
+            if manifest.has_old_names then
+                OLD_NAMES.warn("{MANIFEST_LOCATION.FILE_NAME}: {OLD_NAMES.LLVM}", OLD_NAMES.NATIVE)
+            fi
+
             return (manifest = manifest, messages = messages)
         si
 
@@ -135,14 +141,12 @@ namespace Ghul.Project is
         /// - targets: the targets the manifest lists
         /// - target_name: the target asked for, or null
         choose_target(targets: Collections.List[BuildTarget], target_name: string?) -> (target: BuildTarget, problem: string?) static is
-            let listed = string.join(", ", targets |> Ghul.Pipes.map(t => COMPILER_ARGUMENTS.target_name(t)))
+            let listed = string.join(", ", targets |> Ghul.Pipes.map(t => BUILD_TARGETS.name(t)))
 
             if let name: string = target_name then
-                for target in targets do
-                    if COMPILER_ARGUMENTS.target_name(target) =~ name then
-                        return (target = target, problem = null)
-                    fi
-                od
+                if let target = BUILD_TARGETS.named(name) /\ targets |> Ghul.Pipes.any(t => t == target) then
+                    return (target = target, problem = null)
+                fi
 
                 return (target = BuildTarget.WASM, problem = "target {name} not in manifest; listed: {listed}")
             fi

@@ -230,7 +230,7 @@ namespace Ghul.Project is
                     fi
                 else
                     problems.add(_missing(first, false,
-                        "no musl {archive} in llvm.library-paths or llvm.link"))
+                        "no musl {archive} in native.library-paths or native.link"))
                 fi
             od
 

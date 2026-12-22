@@ -26,7 +26,7 @@ cells after it:
   a library changes. The cache keeps the three most recently used copies.
 - The .NET session compiles each cell to a .NET assembly and runs it inside
   `ghul`. `ghul` installed as a .NET tool uses this session, on every
-  platform. `ghul repl --target llvm` starts the native session instead.
+  platform. `ghul repl --target native` starts the native session instead.
 
 Both sessions need compiler 97.5.0 or later. With an older compiler,
 `ghul repl` stops and tells you to run `ghul update`.
@@ -412,7 +412,7 @@ closes. A `.` line and a line that ends in `\` work as they do at a terminal.
 `ghul repl --protocol` starts a session for another program to use rather than
 a person. The program writes one JSON request per line to standard input, and
 the session writes one JSON reply per line to standard output. It works with
-both sessions, so `--target llvm` and `--target dotnet` take it as usual.
+both sessions, so `--target native` and `--target dotnet` take it as usual.
 
 ```json
 {"id": 1, "op": "evaluate", "source": "6 * 7"}

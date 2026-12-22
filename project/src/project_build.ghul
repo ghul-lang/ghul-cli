@@ -39,7 +39,8 @@ namespace Ghul.Project is
     /// Builds a loaded project into `out/<target>/` beside its manifest by
     /// running the compiler once.
     class PROJECT_BUILD is
-        /// Where the build of `project` is written: `out/<target>/`, with
+        /// Where the build of `project` is written: `out/<target>/`, the
+        /// target named as the manifest spells it, with
         /// `-debug` for a debug build, `-O<n>` for a level other than the
         /// default and `-asm` or `-ll` for a listing, so builds of different
         /// modes do not overwrite each other. A listing is `<name>.s` or
@@ -48,7 +49,7 @@ namespace Ghul.Project is
         /// - project: the project being built
         /// - mode: how the build is made
         output_path(project: LOADED_PROJECT, mode: BUILD_MODE) -> string static is
-            let target = COMPILER_ARGUMENTS.target_name(project.target)
+            let target = project.manifest.directory_name(project.target)
             let directory = Path.join([project.directory, "out", "{target}{mode.directory_suffix(project.target)}"])
             let name = project.manifest.name
 

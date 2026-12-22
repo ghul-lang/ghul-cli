@@ -4,7 +4,7 @@ namespace Ghul.Cli is
     use IO.Std
     use Result.*
 
-    // `ghul jupyter [--target dotnet|llvm] kernel|install|uninstall|version`:
+    // `ghul jupyter [--target dotnet|native] kernel|install|uninstall|version`:
     // the Jupyter kernel, running cells in the session `ghul repl` would.
     // Where this machine can't host .NET cells - the Native AOT build, or a
     // machine without .NET - that is the native session, so the kernel needs
@@ -17,13 +17,16 @@ namespace Ghul.Cli is
 
         while i < args.count do
             if args[i] =~ "--target" then
-                if i + 1 >= args.count \/ !(args[i + 1] =~ "llvm" \/ args[i + 1] =~ "dotnet") then
-                    Std.error.write_line("usage: ghul jupyter [--target dotnet|llvm] kernel|install|uninstall|version")
+                if i + 1 >= args.count \/ !(args[i + 1] =~ "native" \/ args[i + 1] =~ "llvm" \/ args[i + 1] =~ "dotnet") then
+                    Std.error.write_line("usage: ghul jupyter [--target dotnet|native] kernel|install|uninstall|version")
 
                     return 1
                 fi
 
-                target = args[i + 1]
+                Ghul.Project.OLD_NAMES.check(args[i + 1], "--target")
+
+                // An installed kernel's kernelspec can still say `llvm`.
+                target = if args[i + 1] =~ "llvm" then "native" else args[i + 1] fi
                 i = i + 2
             else
                 rest.add(args[i])
@@ -54,7 +57,7 @@ namespace Ghul.Cli is
 
         let want_llvm =
             if let named = target then
-                named =~ "llvm"
+                named =~ "native"
             else
                 cannot_host_dotnet /\ LLVM_TOOLCHAIN.triple()?
             fi

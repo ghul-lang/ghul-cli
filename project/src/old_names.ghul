@@ -1,0 +1,49 @@
+namespace Ghul.Project is
+    /// The names ghul gave the native target before it was called `native`:
+    /// `llvm` for the target, the manifest section and the compiler host,
+    /// and `llvm.native` for the system libraries. Each still works, and a
+    /// run that meets one gives one warning, naming the first.
+    class OLD_NAMES is
+        /// The old name of the target, its manifest section and its compiler host.
+        LLVM: string static => "llvm"
+
+        /// The name that replaced it.
+        NATIVE: string static => "native"
+
+        /// The manifest key for the C libraries a project needs, inside the
+        /// native section.
+        SYSTEM_LIBRARIES: string static => "system-libraries"
+
+        _has_warned: bool static;
+
+        /// Where the warning goes. Null, as it is until it is set, gives none.
+        handler: ((string) -> void)? static public;
+
+        /// Warns that `old` is now called `new_name`, unless this run has
+        /// warned already.
+        ///
+        /// - old: the old name, with the option or the file it was found in
+        /// - new_name: what to write instead
+        warn(old: string, new_name: string) static is
+            if let say = handler /\ !_has_warned then
+                _has_warned = true
+                say("warning: {old}: renamed to {new_name}")
+            fi
+        si
+
+        /// Warns where `value` is the old name.
+        ///
+        /// - value: what the user gave, or null
+        /// - what: the option or variable it was given to
+        check(value: string?, what: string) static is
+            if value? /\ value =~ LLVM then
+                warn("{what} {LLVM}", NATIVE)
+            fi
+        si
+
+        /// Lets the next old name be warned about again, for a test.
+        reset() static is
+            _has_warned = false
+        si
+    si
+si

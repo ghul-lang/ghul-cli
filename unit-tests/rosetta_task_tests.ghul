@@ -110,7 +110,7 @@ namespace Ghul.Cli.Tests is
         a_part_runs_first_native_then_wasm() is
             let found = ROSETTA_TASK.find(_index, "abc-words")
 
-            _same("llvm,wasm", _targets(found!.part.targets))
+            _same("native,wasm", _targets(found!.part.targets))
         si
 
         @Test()
@@ -203,7 +203,7 @@ namespace Ghul.Cli.Tests is
             let manifest = (cast ReadOutcome.OK(read)).manifest
 
             assert manifest.kind == ManifestKind.OBJECT else text
-            _same("out/llvm/query", manifest.runs ?? "")
+            _same("out/native/query", manifest.runs ?? "")
         si
 
         @Test()
@@ -244,7 +244,7 @@ namespace Ghul.Cli.Tests is
             let found = ROSETTA_TASK.find(_index, "pair/02-two")
 
             _same("tasks/pair/02-two/02-two.ghul", found!.part.source)
-            _same("llvm", _targets(found!.part.targets))
+            _same("native", _targets(found!.part.targets))
             _same("pair-02-two", ROSETTA_TASK.directory_name(found!.part))
         si
 
@@ -281,7 +281,7 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        the_manifest_has_the_libraries_and_llvm_settings_the_index_gives_a_part() is
+        the_manifest_has_the_libraries_and_native_settings_the_index_gives_a_part() is
             let index =
                 "{{ \"tasks\": [ {{ \"slug\": \"clicks\", \"parts\": [ {{ \"id\": \"clicks\", \"source\": \"tasks/clicks/clicks.ghul\", \"native\": true, "
                 "\"dependencies\": {{ \"ghul-gui\": {{\n  \"git\": \"https://github.com/ghul-lang/ghul-gui\",\n  \"version\": \">=0.2.0\" }} }}, "
@@ -297,7 +297,7 @@ namespace Ghul.Cli.Tests is
             fi
 
             assert text.contains("\"ghul-runtime\": {{ \"version\": \">=3.4.0\" }}, \"ghul-gui\": {{ \"git\": \"https://github.com/ghul-lang/ghul-gui\", \"version\": \">=0.2.0\" }}") else text
-            assert text.contains("\"llvm\": {{ \"requires\": {{ \"ghul-llvm\": \">=1.15.0\" }}, \"link-mode\": \"dynamic\", \"native\": {{ \"x11\"") else text
+            assert text.contains("\"native\": {{ \"requires\": {{ \"ghul-llvm\": \">=1.15.0\" }}, \"link-mode\": \"dynamic\", \"system-libraries\": {{ \"x11\"") else text
         si
 
         @Test()
@@ -318,15 +318,15 @@ namespace Ghul.Cli.Tests is
 
             assert !text.contains("ghul-raster") else text
             assert text.contains("\"ghul-runtime\": {{ \"version\": \">=3.4.0\" }}") else text
-            assert text.contains("\"targets\": [\"llvm\", \"wasm\"]") else text
+            assert text.contains("\"targets\": [\"native\", \"wasm\"]") else text
         si
 
         @Test()
-        a_part_lists_llvm_first_where_the_machine_builds_native_executables() is
+        a_part_lists_native_first_where_the_machine_builds_native_executables() is
             let both = LIST[BuildTarget]([BuildTarget.WASM, BuildTarget.LLVM])
 
-            _same("llvm,wasm", _targets(ROSETTA_TASK.ordered_targets(both, true)))
-            _same("wasm,llvm", _targets(ROSETTA_TASK.ordered_targets(both, false)))
+            _same("native,wasm", _targets(ROSETTA_TASK.ordered_targets(both, true)))
+            _same("wasm,native", _targets(ROSETTA_TASK.ordered_targets(both, false)))
             _same("wasm", _targets(ROSETTA_TASK.ordered_targets(LIST[BuildTarget]([BuildTarget.WASM]), true)))
         si
 

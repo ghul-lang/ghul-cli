@@ -42,13 +42,13 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        default_targets_put_llvm_first_where_the_machine_builds_native_executables() is
-            _same("llvm,wasm", _targets(LIST[BuildTarget](PROJECT_SCAFFOLD.default_targets(true))))
+        default_targets_put_native_first_where_the_machine_builds_native_executables() is
+            _same("native,wasm", _targets(LIST[BuildTarget](PROJECT_SCAFFOLD.default_targets(true))))
         si
 
         @Test()
         default_targets_put_wasm_first_where_the_machine_builds_no_native_executables() is
-            _same("wasm,llvm", _targets(LIST[BuildTarget](PROJECT_SCAFFOLD.default_targets(false))))
+            _same("wasm,native", _targets(LIST[BuildTarget](PROJECT_SCAFFOLD.default_targets(false))))
         si
 
         @Test()
@@ -56,32 +56,32 @@ namespace Ghul.Cli.Tests is
             let parsed = PROJECT_SCAFFOLD.parse(LIST[string](["hello"]), PROJECT_SCAFFOLD.default_targets(true))
 
             assert parsed? else (cast Result.ERROR(parsed)).error
-            _same("llvm,wasm", _targets(parsed!.targets))
+            _same("native,wasm", _targets(parsed!.targets))
         si
 
         @Test()
         target_names_both_targets_in_the_order_given() is
-            let parsed = PROJECT_SCAFFOLD.parse(LIST[string](["--target", "llvm,wasm", "hello"]), [BuildTarget.WASM])
+            let parsed = PROJECT_SCAFFOLD.parse(LIST[string](["--target", "native,wasm", "hello"]), [BuildTarget.WASM])
 
             assert parsed? else (cast Result.ERROR(parsed)).error
-            _same("llvm,wasm", _targets(parsed!.targets))
+            _same("native,wasm", _targets(parsed!.targets))
         si
 
         // An explicit --target outranks the default, whichever it is.
         @Test()
-        target_names_the_llvm_target() is
-            let parsed = PROJECT_SCAFFOLD.parse(LIST[string](["--target", "wasm,llvm", "hello"]), [BuildTarget.WASM])
+        target_names_the_native_target() is
+            let parsed = PROJECT_SCAFFOLD.parse(LIST[string](["--target", "wasm,native", "hello"]), [BuildTarget.WASM])
 
             assert parsed? else (cast Result.ERROR(parsed)).error
-            assert PROJECT_SCAFFOLD.manifest_text("hello", parsed!.targets, LIST[(tool: string, version: string)](), LIST[(tool: string, version: string)]()).contains("\"targets\": [\"wasm\", \"llvm\"]")
+            assert PROJECT_SCAFFOLD.manifest_text("hello", parsed!.targets, LIST[(tool: string, version: string)](), LIST[(tool: string, version: string)]()).contains("\"targets\": [\"wasm\", \"native\"]")
         si
 
         @Test()
         target_named_overrides_the_default() is
-            let parsed = PROJECT_SCAFFOLD.parse(LIST[string](["--target", "llvm", "hello"]), [BuildTarget.WASM])
+            let parsed = PROJECT_SCAFFOLD.parse(LIST[string](["--target", "native", "hello"]), [BuildTarget.WASM])
 
             assert parsed? else (cast Result.ERROR(parsed)).error
-            _same("llvm", _targets(parsed!.targets))
+            _same("native", _targets(parsed!.targets))
         si
 
         @Test()
@@ -109,7 +109,7 @@ namespace Ghul.Cli.Tests is
             let manifest = cast ReadOutcome.OK(read).manifest
 
             _same("hello", manifest.name)
-            _same("wasm,llvm", _targets(manifest.targets))
+            _same("wasm,native", _targets(manifest.targets))
         si
 
         @Test()
@@ -122,7 +122,7 @@ namespace Ghul.Cli.Tests is
             let text = PROJECT_SCAFFOLD.manifest_text("hello", LIST[BuildTarget]([BuildTarget.WASM, BuildTarget.LLVM]), floors, LIST[(tool: string, version: string)]())
 
             assert text.contains("\"requires\": {{ \"compiler\": \">=66.7.0\" }}") else text
-            assert text.contains("\"llvm\": {{ \"requires\": {{ \"ghul-llvm\": \">=1.0.0\" }} }}") else text
+            assert text.contains("\"native\": {{ \"requires\": {{ \"ghul-llvm\": \">=1.0.0\" }} }}") else text
 
             let read = MANIFEST_READER.read(text, "ghul-project.json")
 

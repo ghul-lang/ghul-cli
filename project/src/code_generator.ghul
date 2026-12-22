@@ -2,7 +2,7 @@ namespace Ghul.Project is
     use System.Runtime.InteropServices.Architecture
     use System.Runtime.InteropServices.RuntimeInformation
 
-    /// What generates the machine code of an llvm build.
+    /// What generates the machine code of a native build.
     enum CodeGenerator is
         /// LLVM, for the whole program.
         LLVM,
@@ -22,7 +22,7 @@ namespace Ghul.Project is
         OPTION: string static => "--code-generator"
 
         /// The manifest key that chooses one.
-        KEY: string static => "llvm.code-generator"
+        KEY: string static => "native.code-generator"
 
         /// The compiler option that selects ghūl's own generator.
         COMPILER_OPTION: string static => "--x86-codegen"
@@ -58,7 +58,7 @@ namespace Ghul.Project is
 
         /// Why the build can't use the generator chosen, or null if it can.
         /// The manifest's choice says nothing about a build for a target
-        /// other than llvm.
+        /// other than native.
         ///
         /// - kind: the kind of project being built
         /// - target: what the build produces
@@ -68,7 +68,7 @@ namespace Ghul.Project is
         ///   generator compiles for
         problem(kind: ManifestKind, target: BuildTarget, dynamic_link: bool, emit: bool, is_supported_machine: bool) -> string? is
             if target != BuildTarget.LLVM then
-                return if is_option then "{OPTION}: llvm target only" else null fi
+                return if is_option then "{OPTION}: native target only" else null fi
             fi
 
             if !is_ghul then
@@ -80,7 +80,7 @@ namespace Ghul.Project is
             elif kind == ManifestKind.OBJECT then
                 return "{_written}: not valid for an object"
             elif dynamic_link then
-                return "{_written}: not valid with llvm.link-mode dynamic"
+                return "{_written}: not valid with link-mode dynamic"
             elif emit then
                 return "{_written}: not valid with --emit, which lists the code LLVM generates"
             elif !is_supported_machine then

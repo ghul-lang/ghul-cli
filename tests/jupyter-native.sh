@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End-to-end test of the Jupyter kernel in the native session, which needs
-# no .NET: `ghul jupyter --target llvm install` writes a kernelspec, and the
+# no .NET: `ghul jupyter --target native install` writes a kernelspec, and the
 # test client starts the kernel from it the way a front end launched from a
 # desktop does, then drives it through what a notebook does.
 #
@@ -46,16 +46,16 @@ mkdir -p "$HOME"
 
 echo "jupyter-native: installing the native compiler and ghul-llvm under the scratch HOME..." >&2
 
-"${ghul[@]}" install compiler --compiler-host llvm >/dev/null
+"${ghul[@]}" install compiler --compiler-host native >/dev/null
 "${ghul[@]}" install llvm >/dev/null
 
 export JUPYTER_DATA_DIR="$scratch/jupyter"
 
-"${ghul[@]}" jupyter --target llvm install >/dev/null
+"${ghul[@]}" jupyter --target native install >/dev/null
 
 spec="$JUPYTER_DATA_DIR/kernels/ghul/kernel.json"
 
-for want in '"jupyter"' '"--target","llvm"' '"kernel"' '"{connection_file}"'; do
+for want in '"jupyter"' '"--target","native"' '"kernel"' '"{connection_file}"'; do
     if ! grep -qF -- "$want" "$spec"; then
         echo "jupyter-native: the kernelspec is missing $want" >&2
         cat "$spec" >&2

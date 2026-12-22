@@ -10,14 +10,14 @@ targets it builds for and where its sources are:
     "name": "greeter",
     "kind": "program",
     "version": "0.1.0",
-    "targets": ["wasm", "llvm"],
+    "targets": ["wasm", "native"],
     "sources": ["src/**/*.ghul"],
     "requires": { "compiler": ">=71.12.0" },
     "dependencies": { "ghul-runtime": { "version": ">=38.12.0" } },
     "language": { "underscore-access": "private", "default-use": ["Collections"] },
     "diagnostics": { "suppress": ["redundant-semicolon"], "warn-as-error": ["cast-may-throw"] },
     "wasm": { "engine": "node" },
-    "llvm": { "optimise": 3, "requires": { "ghul-llvm": ">=1.9.0" } }
+    "native": { "optimise": 3, "requires": { "ghul-llvm": ">=1.9.0" } }
 }
 ```
 
@@ -31,10 +31,10 @@ Only `name` is required. The other keys are:
   it.
 - `kind`: `program`, the default, `library`, or `object`, an object file that
   a C program links, as described in [objects for C](#objects-for-c).
-- `targets`: the targets the project can be built for, from `wasm`, `llvm`
+- `targets`: the targets the project can be built for, from `wasm`, `native`
   and `dotnet`, with the most preferred first. Unless you give `--target`,
-  `ghul new` writes `["llvm", "wasm"]` on Linux x64 and arm64, where
-  ghul-llvm is released, and `["wasm", "llvm"]` everywhere else. A build
+  `ghul new` writes `["native", "wasm"]` on Linux x64 and arm64, where
+  ghul-llvm is released, and `["wasm", "native"]` everywhere else. A build
   uses the first target in the list that the machine can build. So by
   default a project builds natively on Linux and for wasm elsewhere, unless
   `--target` names the other one. `dotnet` builds only on a machine that has
@@ -51,7 +51,7 @@ Only `name` is required. The other keys are:
   [the wasm target](targets.md#the-wasm-target).
 - `language`: the options that change what the program means:
   `underscore-access`, `global-namespace`, `default-use`, `define` and
-  `reflection`. `reflection` says which types a wasm or llvm build describes
+  `reflection`. `reflection` says which types a wasm or native build describes
   for reflection:
   - `none`, the default
   - `roots`: the types marked `@reflected()`, and the types their
@@ -63,7 +63,7 @@ Only `name` is required. The other keys are:
 - `diagnostics`: the options that change only what the compiler reports:
   `suppress`, `warn-as-error`, `warn` and `warn-as-hint`. Each is a list of
   diagnostic names.
-- `compiler-options`, `wasm.compiler-options`, `llvm.compiler-options` and
+- `compiler-options`, `wasm.compiler-options`, `native.compiler-options` and
   `dotnet.compiler-options`: lists of arguments that `ghul` passes to the
   compiler as written. Use them for a compiler option that ghul-cli doesn't
   have a key for, such as an experimental one.
@@ -87,41 +87,44 @@ Only `name` is required. The other keys are:
   [build commands](#build-commands).
 - `runs`: the program that `ghul run` and `ghul test` run for an `object`
   project, as described in [objects for C](#objects-for-c).
-- `wasm`, `llvm` and `dotnet`: settings that only that target reads.
+- `wasm`, `native` and `dotnet`: settings that only that target reads.
+  `native` was called `llvm` before ghul-cli 12.5, and `ghul` still accepts
+  [the old name](targets.md#the-old-name-llvm).
   - `wasm.engine` chooses what runs the module (see
     [engines and global defaults](targets.md)).
-  - `llvm.optimise` is the default optimization level.
-  - `llvm.requires` names the oldest `ghul-llvm` release the project works
+  - `native.optimise` is the default optimization level.
+  - `native.requires` names the oldest `ghul-llvm` release the project works
     with, as `requires` does for the compiler. `ghul new` writes it for a
-    project that builds for llvm.
-  - `llvm.code-generator` is `llvm`, the default, or `ghul`, which is
+    project that builds for native.
+  - `native.code-generator` is `llvm`, the default, or `ghul`, which is
     experimental and only for programs (see
     [ghūl's own code generator](targets.md#ghūls-own-code-generator)).
-  - `llvm.collector` is `default` or `parallel`. The `parallel` collector
+  - `native.collector` is `default` or `parallel`. The `parallel` collector
     marks with several threads, which helps a program that keeps a large
     heap. It costs a small program memory and speed, so it isn't the
     default.
-- `llvm.link`, `llvm.libraries` and `llvm.library-paths`: native code that an
-  llvm program links with.
+- `native.link`, `native.libraries` and `native.library-paths`: native code that a
+  native program links with.
   - `link` lists object files and static archives. `ghul` passes each one to
     the compiler as `--native-input`.
   - `libraries` lists library names, linked as `lib<name>.a`. `ghul` passes
     each one as `--native-library`.
   - `library-paths` lists the directories to search for them. `ghul` passes
     each one as `--native-library-path`.
-- `llvm.link-mode`: `static`, the default, or `dynamic`. A program linked
+- `native.link-mode`: `static`, the default, or `dynamic`. A program linked
   statically runs on any Linux of its architecture. A program linked
   dynamically is linked against the system's glibc and shared libraries, and
   needs them on the machine where it runs. Only a program sets `link-mode`,
   because a library isn't linked.
-- `llvm.native`: the C libraries the project needs, each under a name of its
+- `native.system-libraries`: the system libraries the project needs, such as
+  zlib or SQLite, each under a name of its
   own. When `ghul` builds a program that uses the project, it checks these
-  libraries and links them. This lets a library project bring its C
-  dependency with it:
+  libraries and links them. This lets a library project bring its
+  system dependency with it:
 
   ```json
-  "llvm": {
-      "native": {
+  "native": {
+      "system-libraries": {
           "zlib": {
               "soname": "libz.so.1",
               "version": "^1.2.11",
@@ -152,11 +155,11 @@ Only `name` is required. The other keys are:
 
   In a dynamic link, `ghul` finds each library the way
   `ghul-llvm --find-library` does: where the dynamic loader looks, or in
-  `llvm.library-paths`, through the runtime file its soname names. So the
+  `native.library-paths`, through the runtime file its soname names. So the
   library's runtime package is enough (`zlib1g`, not `zlib1g-dev`).
 
   In a static link, each library must be a static archive built for musl,
-  either named in `llvm.link` or found in `llvm.library-paths`. `ghul`
+  either named in `native.link` or found in `native.library-paths`. `ghul`
   refuses glibc's own archives. For either problem, the message tells you to
   link dynamically instead.
 
@@ -181,9 +184,9 @@ Only `name` is required. The other keys are:
   imports that file when the program runs. If two modules export the same
   function, `ghul` reports an error that names both.
 
-Paths in `llvm` and `wasm` are relative to the manifest's directory. A
-dependency's own `llvm.link`, `llvm.libraries`, `llvm.library-paths`,
-`llvm.native` and `wasm.externs` apply to every program that compiles the
+Paths in `native` and `wasm` are relative to the manifest's directory. A
+dependency's own `native.link`, `native.libraries`, `native.library-paths`,
+`native.system-libraries` and `wasm.externs` apply to every program that compiles the
 dependency in. Their paths stay relative to the dependency's own root.
 
 If the manifest has a key `ghul` doesn't know, `ghul` reports an error; it
@@ -207,7 +210,7 @@ several, `ghul` chooses the target like this:
 3. Otherwise, `ghul` builds for the first target in `targets` that the
    machine can build and run with what is already installed. If it can't
    build and run any of them that way, it builds for the first target it can
-   build. llvm needs ghul-llvm, which only supports Linux on x64 and arm64 and
+   build. native needs ghul-llvm, which only supports Linux on x64 and arm64 and
    is fetched by the first build. wasm can always be built; running it needs
    Node.js, which a run fetches when it isn't installed. So a project that
    also lists a target the machine can already build and run builds for that
@@ -218,7 +221,7 @@ saying which target it built for instead. Otherwise it doesn't print
 anything about the choice. If it can't build any listed target, it says why
 for each one and doesn't build anything.
 
-A script doesn't have a manifest. `ghul` builds a script for llvm where
+A script doesn't have a manifest. `ghul` builds a script for native where
 ghul-llvm is released and for wasm elsewhere, unless `GHUL_TARGET` names a
 target.
 
@@ -226,7 +229,7 @@ target.
 
 `ghul test` builds the project with its `test` section's sources and
 libraries added, as a separate program in `out/<target>/<name>-tests`, and
-runs it. `ghul test` builds for wasm and llvm.
+runs it. `ghul test` builds for wasm and native.
 
 The test build describes the program's types for reflection, as
 `"reflection": "roots"` does, unless the manifest asks for `all`. The test
@@ -258,7 +261,8 @@ directory that holds one or more of the files below. `ghul test` runs the
 cases in name order. The files are the same ones ghul-test uses:
 
 - `run.expected`: what the program prints on standard output.
-  `run.wasm.expected` or `run.llvm.expected` replaces it on that target.
+  `run.wasm.expected` or `run.native.expected` replaces it on that target. You
+  can also name the native file `run.llvm.expected`.
 - `run.err.expected`: what the program prints on standard error. `ghul test`
   checks standard error only when this file exists.
 - `run.exit.expected`: the program's exit status. Without this file, the
@@ -299,7 +303,7 @@ project, read its `pre-build` and `post-build` before you build it.
 
 ```json
 "pre-build": [["cc", "-c", "query.c"]],
-"post-build": [["cp", "out/llvm/greeter", "dist/greeter"]]
+"post-build": [["cp", "out/native/greeter", "dist/greeter"]]
 ```
 
 Each is a list of commands, and each command is a list that holds a program
@@ -348,36 +352,36 @@ use Ghul.Pipes
 sum_of_squares(count: int) -> int => 1::count |> map(n => n * n) |> sum()
 ```
 
-`ghul build` writes `out/llvm/query.o` and the C header `out/llvm/query.h`,
+`ghul build` writes `out/native/query.o` and the C header `out/native/query.h`,
 which declares each function:
 
 ```sh
 ghul build
-cc -Iout/llvm main.c out/llvm/query.o -lm
+cc -Iout/native main.c out/native/query.o -lm
 ```
 
 The object holds the ghūl runtime, so the C program doesn't need any other
-file. An object builds only for the `llvm` target, which is its default, and it
-links against the system's C library, so you can't set `llvm.link-mode`.
+file. An object builds only for the `native` target, which is its default, and it
+links against the system's C library, so you can't set `native.link-mode`.
 
 To link the C program as part of the build, name the command in `post-build`.
 To run that program with `ghul run`, and check it with `ghul test`, name it in
 `runs`:
 
 ```json
-"post-build": [["cc", "-Iout/llvm", "main.c", "out/llvm/query.o", "-lm", "-o", "out/llvm/query"]],
-"runs": "out/llvm/query"
+"post-build": [["cc", "-Iout/native", "main.c", "out/native/query.o", "-lm", "-o", "out/native/query"]],
+"runs": "out/native/query"
 ```
 
 The path in `runs` is relative to the project's directory, and must be inside
 it. If `post-build` doesn't write the program, the build fails. Without `runs`,
 `ghul run` reports an error, because an object can't be run. With `--debug`, or
 another `--optimise` level, `ghul` writes the object to a directory of its own,
-such as `out/llvm-debug`, so a command that names `out/llvm/query.o` doesn't
+such as `out/native-debug`, so a command that names `out/native/query.o` doesn't
 link it.
 
-If the project or a library it uses names C libraries in `llvm.native` or
-`llvm.libraries`, pass those to `cc` too. The comment at the top of the header
+If the project or a library it uses names libraries in `native.system-libraries` or
+`native.libraries`, pass those to `cc` too. The comment at the top of the header
 lists them. The [compiler's documentation](https://github.com/ghul-lang/ghul/blob/main/docs/targets.md#functions-c-calls)
 describes `@export`, and the limits on linking an object.
 
@@ -421,7 +425,7 @@ so you write them once instead of in each project:
 {
     "kind": "collection",
     "defaults": {
-        "targets": ["llvm", "wasm"],
+        "targets": ["native", "wasm"],
         "sources": ["*.ghul"],
         "dependencies": { "ghul-runtime": { "version": ">=61.0.1" } },
         "diagnostics": { "warn-as-error": ["null-deref"] }
@@ -488,7 +492,7 @@ The repository's index says what the solution needs. `ghul rosetta` fetches
 everything at the commit the index was made from: the solution's sources into
 `src/`, and any file the solution reads beside the manifest, because the
 program runs from there. The manifest lists the targets the solution passes
-on: `llvm` if it builds and passes as a native executable, and `wasm` if it
+on: `native` if it builds and passes as a native executable, and `wasm` if it
 runs as WebAssembly.
 
 A few solutions build only for .NET. `ghul rosetta` doesn't fetch those. It
@@ -502,12 +506,12 @@ with, into the snapshot case `tests/snapshots/default/`, and the manifest's
 `test` section names that directory. So `ghul test` checks the program
 against what the repository expects of it. If the index gives the diagnostic
 options the repository builds the solution with, the manifest has them too. It
-also has any other libraries the solution uses, and any `llvm` settings the
+also has any other libraries the solution uses, and any `native` settings the
 solution needs.
 
 ```sh
 ghul rosetta 100-doors
 cd 100-doors
-ghul run --target llvm
+ghul run --target native
 ghul test --target wasm
 ```

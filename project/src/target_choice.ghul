@@ -53,11 +53,9 @@ namespace Ghul.Project is
             availability: TargetAvailability
         ) -> CHOSEN_TARGET static is
             if let name: string = named then
-                for target in listed do
-                    if BUILD_TARGETS.name(target) =~ name then
-                        return CHOSEN_TARGET(target, null, null)
-                    fi
-                od
+                if let target = BUILD_TARGETS.named(name) /\ _lists(listed, target) then
+                    return CHOSEN_TARGET(target, null, null)
+                fi
 
                 return CHOSEN_TARGET(null, null, "target {name} not in manifest; listed: {_names(listed)}")
             fi

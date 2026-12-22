@@ -47,14 +47,8 @@ namespace Ghul.Cli is
 
                     kinds.add(CompilerKind.MANAGED)
                 when Ghul.Project.CompilerHost.NATIVE then
-                    if !machine.native_is_built then
-                        return ERROR("compiler host native: no Native AOT compiler for {platform}")
-                    fi
-
-                    kinds.add(CompilerKind.NATIVE)
-                when Ghul.Project.CompilerHost.LLVM then
                     if !machine.llvm_compiler_is_built then
-                        return ERROR("compiler host llvm: no llvm-built compiler for {platform}")
+                        return ERROR("compiler host native: no native compiler for {platform}")
                     fi
 
                     kinds.add(CompilerKind.LLVM_BUILT)
@@ -106,9 +100,9 @@ namespace Ghul.Cli is
         title(kind: CompilerKind) -> string static =>
             case kind
             when CompilerKind.MANAGED then "ghul.compiler (dotnet)"
-            when CompilerKind.NATIVE then "ghul.compiler (native)"
+            when CompilerKind.NATIVE then "ghul.compiler (Native AOT)"
             when CompilerKind.WASM then "ghul.compiler (wasm)"
-            when CompilerKind.LLVM_BUILT then "ghul.compiler (llvm-built)"
+            when CompilerKind.LLVM_BUILT then "ghul.compiler (native)"
             esac
 
         /// The first release whose llvm-built compiler serves analysis mode

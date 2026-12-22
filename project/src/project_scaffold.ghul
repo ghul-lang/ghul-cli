@@ -56,6 +56,8 @@ namespace Ghul.Project is
                     for name in arguments[i + 1].split([',']) do
                         let target = BUILD_TARGETS.named(name.trim())
 
+                        OLD_NAMES.check(name.trim(), "--target")
+
                         if !target? then
                             return ERROR("unknown target: {name}")
                         fi
@@ -136,7 +138,7 @@ namespace Ghul.Project is
             let quoted = LIST[string]()
 
             for target in targets do
-                quoted.add("\"{COMPILER_ARGUMENTS.target_name(target)}\"")
+                quoted.add("\"{BUILD_TARGETS.name(target)}\"")
             od
 
             let tools_text = MANIFEST_TEXT.requirements(floors, targets)

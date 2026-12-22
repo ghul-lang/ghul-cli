@@ -418,20 +418,33 @@ namespace Ghul.Project is
                 od
             fi
 
-            return ROSETTA_PART(_string(part, "id") ?? "", _string(part, "source") ?? "", extra_sources, files, args, raster, _targets(part), tests, _members(part, "dependencies"), _members(part, "llvm"), _commands(part), _string(part, "kind") =~ "object")
+            return ROSETTA_PART(_string(part, "id") ?? "", _string(part, "source") ?? "", extra_sources, files, args, raster, _targets(part), tests, _members(part, "dependencies"), _native_members(part), _commands(part), _string(part, "kind") =~ "object")
         si
 
         // The commands `part` is built with and the program they link, under
         // the keys a manifest has them under, each with the JSON text of its
-        // value on one line.
+        // value on one line. A task's own manifest can build into `out/llvm/`,
+        // and the fetched one builds into `out/native/`.
         _commands(part: JsonElement) -> LIST[(name: string, json: string)] static is
             let result = LIST[(name: string, json: string)]()
             let value: JsonElement mut
 
             for name in [BUILD_COMMANDS.PRE_BUILD, BUILD_COMMANDS.POST_BUILD, "runs"] do
                 if part.try_get_property(name, value ref) then
-                    result.add((name = name, json = _one_line(value)))
+                    result.add((name = name, json = _one_line(value).replace("out/{OLD_NAMES.LLVM}/", "out/{OLD_NAMES.NATIVE}/")))
                 fi
+            od
+
+            return result
+        si
+
+        // The members of the native section `part` needs, which the index
+        // calls `llvm`, under the names a manifest gives them.
+        _native_members(part: JsonElement) -> LIST[(name: string, json: string)] static is
+            let result = LIST[(name: string, json: string)]()
+
+            for member in _members(part, OLD_NAMES.LLVM) do
+                result.add((name = if member.name =~ OLD_NAMES.NATIVE then OLD_NAMES.SYSTEM_LIBRARIES else member.name fi, json = member.json))
             od
 
             return result

@@ -27,7 +27,7 @@ namespace Ghul.Cli.Tests is
             "    \"name\": \"example-app\",\n"
             "    \"version\": \"0.1.0\",\n"
             "    \"kind\": \"program\",\n"
-            "    \"targets\": [\"wasm\", \"llvm\"],\n"
+            "    \"targets\": [\"wasm\", \"native\"],\n"
             "    \"sources\": [\"src/**/*.ghul\", \"extra/*.ghul\"],\n"
             "    \"language\": {{\"underscore-access\": \"private\", \"global-namespace\": true, \"default-use\": [\"Collections\", \"IO.Std.write_line\"], \"define\": [\"DEBUG\"]}},\n"
             "    \"diagnostics\": {{\"suppress\": [\"redundant-semicolon\"], \"warn-as-error\": [\"cast-may-throw\"], \"warn\": [\"implicit-mutable-let\"], \"warn-as-hint\": [\"non-snake-case-name\"]}},\n"
@@ -35,8 +35,8 @@ namespace Ghul.Cli.Tests is
             "}}"
 
     EXPLICIT_FALSE: string static => "{{\"name\": \"app\", \"language\": {{\"global-namespace\": false}}}}"
-    COMPILER_OPTIONS: string static => "{{\"name\": \"app\", \"compiler-options\": [\"--union-variance\"], \"wasm\": {{\"compiler-options\": [\"--define\", \"WASM\"]}}, \"llvm\": {{\"compiler-options\": [\"--llvm-only\"]}}}}"
-    RESERVED_COMPILER_OPTION: string static => "{{\"name\": \"app\", \"llvm\": {{\"compiler-options\": [\"-o\", \"elsewhere\"]}}}}"
+    COMPILER_OPTIONS: string static => "{{\"name\": \"app\", \"compiler-options\": [\"--union-variance\"], \"wasm\": {{\"compiler-options\": [\"--define\", \"WASM\"]}}, \"native\": {{\"compiler-options\": [\"--llvm-only\"]}}}}"
+    RESERVED_COMPILER_OPTION: string static => "{{\"name\": \"app\", \"native\": {{\"compiler-options\": [\"-o\", \"elsewhere\"]}}}}"
 
     DEFAULT: string static => "{{\"name\": \"small\"}}"
     NO_NAME: string static => "{{\"version\": \"0.1.0\"}}"
@@ -49,10 +49,10 @@ namespace Ghul.Cli.Tests is
     UNKNOWN_KEY: string static => "{{\"name\": \"app\", \"nmae\": \"typo\"}}"
     UNKNOWN_OPTION: string static => "{{\"name\": \"app\", \"language\": {{\"under-score-access\": \"private\"}}}}"
     UNKNOWN_DEPENDENCY_KEY: string static => "{{\"name\": \"app\", \"dependencies\": {{\"lib\": {{\"git\": \"u\", \"version\": \"1.0.0\", \"rev\": \"abc\"}}}}}}"
-    OPTIMISE: string static => "{{\"name\": \"app\", \"llvm\": {{\"optimise\": 3}}}}"
-    BAD_OPTIMISE: string static => "{{\"name\": \"app\", \"llvm\": {{\"optimise\": 4}}}}"
-    UNKNOWN_LLVM_KEY: string static => "{{\"name\": \"app\", \"llvm\": {{\"rtti\": true}}}}"
-    LLVM_TARGET: string static => "{{\"name\": \"app\", \"targets\": [\"llvm\"]}}"
+    OPTIMISE: string static => "{{\"name\": \"app\", \"native\": {{\"optimise\": 3}}}}"
+    BAD_OPTIMISE: string static => "{{\"name\": \"app\", \"native\": {{\"optimise\": 4}}}}"
+    UNKNOWN_NATIVE_KEY: string static => "{{\"name\": \"app\", \"native\": {{\"rtti\": true}}}}"
+    LLVM_TARGET: string static => "{{\"name\": \"app\", \"targets\": [\"native\"]}}"
     UNKNOWN_TARGET: string static => "{{\"name\": \"app\", \"targets\": [\"wasm\", \"js\"]}}"
     UNKNOWN_KIND: string static => "{{\"name\": \"app\", \"kind\": \"script\"}}"
     OPTION_WRONG_TYPE: string static => "{{\"name\": \"app\", \"language\": {{\"global-namespace\": \"yes\"}}}}"
@@ -139,8 +139,8 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        requires_names_the_compiler_and_the_llvm_section_ghul_llvm() is
-            let outcome = MANIFEST_READER.read("{{ \"name\": \"app\", \"kind\": \"program\", \"targets\": [\"llvm\"], \"sources\": [\"src/*.ghul\"], \"requires\": {{ \"compiler\": \">=66.7.0\" }}, \"llvm\": {{ \"requires\": {{ \"ghul-llvm\": \"^1.0.0\" }} }} }}", "ghul-project.json")
+        requires_names_the_compiler_and_the_native_section_ghul_llvm() is
+            let outcome = MANIFEST_READER.read("{{ \"name\": \"app\", \"kind\": \"program\", \"targets\": [\"native\"], \"sources\": [\"src/*.ghul\"], \"requires\": {{ \"compiler\": \">=66.7.0\" }}, \"native\": {{ \"requires\": {{ \"ghul-llvm\": \"^1.0.0\" }} }} }}", "ghul-project.json")
             let manifest = cast ReadOutcome.OK(outcome)
 
             assert manifest.manifest.tools["compiler"].to_string() =~ ">=66.7.0";
@@ -250,16 +250,16 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        a_key_the_llvm_section_does_not_hold__is_a_problem_naming_it() is
-            let problems = _problems(UNKNOWN_LLVM_KEY)
+        a_key_the_native_section_does_not_hold__is_a_problem_naming_it() is
+            let problems = _problems(UNKNOWN_NATIVE_KEY)
 
             assert problems.count == 1
-            assert problems[0].contains("llvm.rtti") else problems[0]
+            assert problems[0].contains("native.rtti") else problems[0]
         si
 
         @Test()
-        the_llvm_and_wasm_sections_name_native_code() is
-            let manifest = _read("{{ \"name\": \"app\", \"targets\": [\"wasm\", \"llvm\"], \"llvm\": {{ \"link\": [\"native/libsqlite3.a\", \"native/ghul_sqlite.o\"], \"libraries\": [\"m\"], \"library-paths\": [\"native/lib\"] }}, \"wasm\": {{ \"externs\": \"host/sqlite-externs.mjs\" }} }}")!
+        the_native_and_wasm_sections_name_native_code() is
+            let manifest = _read("{{ \"name\": \"app\", \"targets\": [\"wasm\", \"native\"], \"native\": {{ \"link\": [\"native/libsqlite3.a\", \"native/ghul_sqlite.o\"], \"libraries\": [\"m\"], \"library-paths\": [\"native/lib\"] }}, \"wasm\": {{ \"externs\": \"host/sqlite-externs.mjs\" }} }}")!
             let native = manifest.native
 
             assert native.link.count == 2
@@ -271,8 +271,8 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        the_llvm_section_declares_native_libraries_with_their_sonames() is
-            let manifest = _read("{{ \"name\": \"ghul-zlib\", \"kind\": \"library\", \"targets\": [\"llvm\"], \"llvm\": {{ \"native\": {{ \"zlib\": {{ \"soname\": \"libz.so.1\", \"version\": \"^1.2.11\", \"file-version\": true, \"libraries\": [\"z\"], \"install\": {{ \"debian\": \"zlib1g\" }} }}, \"m\": {{ \"soname\": \"libm.so.6\" }} }} }} }}")!
+        the_native_section_declares_system_libraries_with_their_sonames() is
+            let manifest = _read("{{ \"name\": \"ghul-zlib\", \"kind\": \"library\", \"targets\": [\"native\"], \"native\": {{ \"system-libraries\": {{ \"zlib\": {{ \"soname\": \"libz.so.1\", \"version\": \"^1.2.11\", \"file-version\": true, \"libraries\": [\"z\"], \"install\": {{ \"debian\": \"zlib1g\" }} }}, \"m\": {{ \"soname\": \"libm.so.6\" }} }} }} }}")!
             let dependencies = manifest.native.dependencies
 
             assert dependencies.count == 2
@@ -294,21 +294,21 @@ namespace Ghul.Cli.Tests is
 
         @Test()
         a_native_library_names_its_soname() is
-            let problems = _problems("{{ \"name\": \"app\", \"llvm\": {{ \"native\": {{ \"zlib\": {{ \"version\": \"^1.2.11\" }} }} }} }}")
+            let problems = _problems("{{ \"name\": \"app\", \"native\": {{ \"system-libraries\": {{ \"zlib\": {{ \"version\": \"^1.2.11\" }} }} }} }}")
 
             assert problems.count == 1 else problems |> join("; ")
-            assert problems[0].contains("llvm.native.zlib") /\ problems[0].contains("soname") else problems[0]
+            assert problems[0].contains("native.system-libraries.zlib") /\ problems[0].contains("soname") else problems[0]
         si
 
         @Test()
         a_native_library_of_the_wrong_shape_is_a_problem_naming_the_key() is
             for (value, key) in [
-                ("\"libz.so.1\"", "llvm.native.zlib"),
-                ("{{ \"soname\": \"libz.so.1\", \"version\": \"newest\" }}", "llvm.native.zlib.version"),
-                ("{{ \"soname\": \"libz.so.1\", \"file-version\": \"yes\" }}", "llvm.native.zlib.file-version"),
-                ("{{ \"soname\": \"libz.so.1\", \"shared\": true }}", "llvm.native.zlib.shared")
+                ("\"libz.so.1\"", "native.system-libraries.zlib"),
+                ("{{ \"soname\": \"libz.so.1\", \"version\": \"newest\" }}", "native.system-libraries.zlib.version"),
+                ("{{ \"soname\": \"libz.so.1\", \"file-version\": \"yes\" }}", "native.system-libraries.zlib.file-version"),
+                ("{{ \"soname\": \"libz.so.1\", \"shared\": true }}", "native.system-libraries.zlib.shared")
             ] do
-                let problems = _problems("{{ \"name\": \"app\", \"llvm\": {{ \"native\": {{ \"zlib\": {value} }} }} }}")
+                let problems = _problems("{{ \"name\": \"app\", \"native\": {{ \"system-libraries\": {{ \"zlib\": {value} }} }} }}")
 
                 assert problems.count == 1 else "{key}: {problems |> join("; ")}"
                 assert problems[0].contains(key) else "{key}: {problems[0]}"
@@ -318,25 +318,25 @@ namespace Ghul.Cli.Tests is
         @Test()
         a_program_chooses_how_it_is_linked() is
             assert !(_read(DEFAULT)!).options.dynamic_link
-            assert (_read("{{ \"name\": \"app\", \"llvm\": {{ \"link-mode\": \"dynamic\" }} }}")!).options.dynamic_link
-            assert !(_read("{{ \"name\": \"app\", \"llvm\": {{ \"link-mode\": \"static\" }} }}")!).options.dynamic_link
+            assert (_read("{{ \"name\": \"app\", \"native\": {{ \"link-mode\": \"dynamic\" }} }}")!).options.dynamic_link
+            assert !(_read("{{ \"name\": \"app\", \"native\": {{ \"link-mode\": \"static\" }} }}")!).options.dynamic_link
 
-            let problems = _problems("{{ \"name\": \"app\", \"llvm\": {{ \"link-mode\": \"shared\" }} }}")
+            let problems = _problems("{{ \"name\": \"app\", \"native\": {{ \"link-mode\": \"shared\" }} }}")
 
-            assert problems.count == 1 /\ problems[0].contains("llvm.link-mode") else problems |> join("; ")
+            assert problems.count == 1 /\ problems[0].contains("native.link-mode") else problems |> join("; ")
         si
 
         @Test()
         a_program_chooses_its_code_generator() is
             assert (_read(DEFAULT)!).options.code_generator == Ghul.Project.CodeGenerator.LLVM
-            assert (_read("{{ \"name\": \"app\", \"llvm\": {{ \"code-generator\": \"ghul\" }} }}")!).options.code_generator == Ghul.Project.CodeGenerator.GHUL
-            assert (_read("{{ \"name\": \"app\", \"llvm\": {{ \"code-generator\": \"llvm\" }} }}")!).options.code_generator == Ghul.Project.CodeGenerator.LLVM
+            assert (_read("{{ \"name\": \"app\", \"native\": {{ \"code-generator\": \"ghul\" }} }}")!).options.code_generator == Ghul.Project.CodeGenerator.GHUL
+            assert (_read("{{ \"name\": \"app\", \"native\": {{ \"code-generator\": \"llvm\" }} }}")!).options.code_generator == Ghul.Project.CodeGenerator.LLVM
 
             for (manifest, message) in [
-                ("\"llvm\": {{ \"code-generator\": \"gcc\" }}", "llvm.code-generator: must be llvm or ghul"),
-                ("\"llvm\": {{ \"code-generator\": \"ghul\", \"link-mode\": \"dynamic\" }}", "llvm.code-generator: ghul not valid with llvm.link-mode dynamic"),
-                ("\"kind\": \"library\", \"llvm\": {{ \"code-generator\": \"ghul\" }}", "llvm.code-generator: ghul not valid for a library"),
-                ("\"kind\": \"object\", \"llvm\": {{ \"code-generator\": \"ghul\" }}", "llvm.code-generator: ghul not valid for an object")
+                ("\"native\": {{ \"code-generator\": \"gcc\" }}", "native.code-generator: must be llvm or ghul"),
+                ("\"native\": {{ \"code-generator\": \"ghul\", \"link-mode\": \"dynamic\" }}", "native.code-generator: ghul not valid with link-mode dynamic"),
+                ("\"kind\": \"library\", \"native\": {{ \"code-generator\": \"ghul\" }}", "native.code-generator: ghul not valid for a library"),
+                ("\"kind\": \"object\", \"native\": {{ \"code-generator\": \"ghul\" }}", "native.code-generator: ghul not valid for an object")
             ] do
                 let problems = _problems("{{ \"name\": \"app\", {manifest} }}")
 
@@ -346,14 +346,14 @@ namespace Ghul.Cli.Tests is
 
         @Test()
         a_library_does_not_choose_how_it_is_linked() is
-            let problems = _problems("{{ \"name\": \"ghul-zlib\", \"kind\": \"library\", \"llvm\": {{ \"link-mode\": \"dynamic\" }} }}")
+            let problems = _problems("{{ \"name\": \"ghul-zlib\", \"kind\": \"library\", \"native\": {{ \"link-mode\": \"dynamic\" }} }}")
 
             assert problems.count == 1 else problems |> join("; ")
-            assert problems[0].contains("llvm.link-mode") /\ problems[0].contains("not valid for a library") else problems[0]
+            assert problems[0].contains("native.link-mode") /\ problems[0].contains("not valid for a library") else problems[0]
         si
 
         @Test()
-        an_object_is_built_for_llvm_against_the_system_s_libraries() is
+        an_object_is_built_natively_against_the_system_s_libraries() is
             let manifest = _read("{{ \"name\": \"query\", \"kind\": \"object\" }}")!
 
             assert manifest.kind == ManifestKind.OBJECT
@@ -363,7 +363,7 @@ namespace Ghul.Cli.Tests is
 
         @Test()
         an_object_names_the_program_its_build_links() is
-            assert _read("{{ \"name\": \"query\", \"kind\": \"object\", \"runs\": \"out/llvm/query\" }}")!.runs =~ "out/llvm/query"
+            assert _read("{{ \"name\": \"query\", \"kind\": \"object\", \"runs\": \"out/native/query\" }}")!.runs =~ "out/native/query"
             assert !_read("{{ \"name\": \"query\", \"kind\": \"object\" }}")!.runs?
         si
 
@@ -386,8 +386,8 @@ namespace Ghul.Cli.Tests is
         @Test()
         an_object_does_not_choose_another_target_or_how_it_is_linked() is
             for (setting, key) in [
-                ("\"targets\": [\"llvm\", \"wasm\"]", "targets"),
-                ("\"llvm\": {{ \"link-mode\": \"static\" }}", "llvm.link-mode")
+                ("\"targets\": [\"native\", \"wasm\"]", "targets"),
+                ("\"native\": {{ \"link-mode\": \"static\" }}", "native.link-mode")
             ] do
                 let problems = _problems("{{ \"name\": \"query\", \"kind\": \"object\", {setting} }}")
 
@@ -407,9 +407,9 @@ namespace Ghul.Cli.Tests is
         @Test()
         native_code_of_the_wrong_shape_is_a_problem_naming_the_key() is
             for (section, value, key) in [
-                ("llvm", "{{ \"link\": \"a.o\" }}", "llvm.link"),
-                ("llvm", "{{ \"libraries\": [1] }}", "llvm.libraries"),
-                ("llvm", "{{ \"library-paths\": {{}} }}", "llvm.library-paths"),
+                ("native", "{{ \"link\": \"a.o\" }}", "native.link"),
+                ("native", "{{ \"libraries\": [1] }}", "native.libraries"),
+                ("native", "{{ \"library-paths\": {{}} }}", "native.library-paths"),
                 ("wasm", "{{ \"externs\": [\"a.mjs\"] }}", "wasm.externs")
             ] do
                 let problems = _problems("{{ \"name\": \"app\", \"{section}\": {value} }}")
@@ -421,17 +421,17 @@ namespace Ghul.Cli.Tests is
 
         @Test()
         a_misspelt_native_key_is_unknown() is
-            let llvm = _problems("{{ \"name\": \"app\", \"llvm\": {{ \"links\": [\"a.o\"] }} }}")
+            let llvm = _problems("{{ \"name\": \"app\", \"native\": {{ \"links\": [\"a.o\"] }} }}")
             let wasm = _problems("{{ \"name\": \"app\", \"wasm\": {{ \"extern\": \"a.mjs\" }} }}")
 
-            assert llvm.count == 1 /\ llvm[0].contains("llvm.links") /\ llvm[0].contains("unknown key") else llvm |> join("; ")
+            assert llvm.count == 1 /\ llvm[0].contains("native.links") /\ llvm[0].contains("unknown key") else llvm |> join("; ")
             assert wasm.count == 1 /\ wasm[0].contains("wasm.extern") /\ wasm[0].contains("unknown key") else wasm |> join("; ")
         si
 
         @Test()
         native_paths_resolve_against_a_root_and_library_names_do_not() is
             let root = IO.Path.get_full_path(IO.Path.combine(IO.Path.get_temp_path(), "project"))
-            let native = (_read("{{ \"name\": \"app\", \"llvm\": {{ \"link\": [\"a.o\"], \"libraries\": [\"m\"], \"library-paths\": [\"lib\"] }}, \"wasm\": {{ \"externs\": \"host/x.mjs\" }} }}")!).native.resolved(root)
+            let native = (_read("{{ \"name\": \"app\", \"native\": {{ \"link\": [\"a.o\"], \"libraries\": [\"m\"], \"library-paths\": [\"lib\"] }}, \"wasm\": {{ \"externs\": \"host/x.mjs\" }} }}")!).native.resolved(root)
 
             assert native.link[0] =~ IO.Path.combine(root, "a.o") else native.link[0]
             assert native.libraries[0] =~ "m"
@@ -485,7 +485,7 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        a_manifest_can_list_the_llvm_target() is
+        a_manifest_can_list_the_native_target() is
             let manifest = _read(LLVM_TARGET)!
 
             assert manifest.targets.count == 1;
@@ -535,7 +535,7 @@ namespace Ghul.Cli.Tests is
             let problems = _problems(RESERVED_COMPILER_OPTION)
 
             assert problems.count == 1;
-            assert problems[0].contains("llvm.compiler-options") /\ problems[0].contains("-o") else problems[0];
+            assert problems[0].contains("native.compiler-options") /\ problems[0].contains("-o") else problems[0];
         si
 
         @Test()
@@ -841,14 +841,14 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        the_llvm_collector__reads_default_and_parallel_and_refuses_anything_else() is
+        the_native_collector__reads_default_and_parallel_and_refuses_anything_else() is
             assert !(_read("{{\"name\": \"app\"}}")!).options.parallel_gc
-            assert !(_read("{{\"name\": \"app\", \"llvm\": {{\"collector\": \"default\"}}}}")!).options.parallel_gc
-            assert (_read("{{\"name\": \"app\", \"llvm\": {{\"collector\": \"parallel\"}}}}")!).options.parallel_gc
+            assert !(_read("{{\"name\": \"app\", \"native\": {{\"collector\": \"default\"}}}}")!).options.parallel_gc
+            assert (_read("{{\"name\": \"app\", \"native\": {{\"collector\": \"parallel\"}}}}")!).options.parallel_gc
 
-            let problems = _problems("{{\"name\": \"app\", \"llvm\": {{\"collector\": \"boehm\"}}}}")
+            let problems = _problems("{{\"name\": \"app\", \"native\": {{\"collector\": \"boehm\"}}}}")
 
-            assert problems.count == 1 /\ problems[0].contains("llvm.collector") else problems |> join("; ")
+            assert problems.count == 1 /\ problems[0].contains("native.collector") else problems |> join("; ")
         si
     si
 si

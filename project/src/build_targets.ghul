@@ -2,22 +2,29 @@ namespace Ghul.Project is
     /// What a build needs to know about each target, asked of the target
     /// rather than read off its name.
     class BUILD_TARGETS is
-        /// A target as the compiler and a manifest spell it.
+        /// A target as a manifest and `--target` spell it.
         ///
         /// - target: the target to name
         name(target: BuildTarget) -> string static =>
             case target
             when BuildTarget.WASM then "wasm"
-            when BuildTarget.LLVM then "llvm"
+            when BuildTarget.LLVM then OLD_NAMES.NATIVE
             when BuildTarget.DOTNET then "dotnet"
             esac
 
-        /// The target spelled `spelling`, or null where no target is.
+        /// A target as the compiler's own `--target` spells it.
         ///
-        /// - spelling: a target as the compiler and a manifest spell it
+        /// - target: the target to name
+        compiler_name(target: BuildTarget) -> string static =>
+            if target == BuildTarget.LLVM then "llvm" else name(target) fi
+
+        /// The target spelled `spelling`, or null where no target is. The
+        /// native target can still be spelled `llvm`.
+        ///
+        /// - spelling: a target as a manifest or `--target` spells it
         named(spelling: string) -> BuildTarget? static is
             for target in [BuildTarget.WASM, BuildTarget.LLVM, BuildTarget.DOTNET] do
-                if spelling =~ name(target) then
+                if spelling =~ name(target) \/ spelling =~ compiler_name(target) then
                     return target
                 fi
             od
@@ -26,7 +33,7 @@ namespace Ghul.Project is
         si
 
         /// Every target's name, separated by commas, for a message.
-        names: string static => "wasm, llvm, dotnet"
+        names: string static => "wasm, native, dotnet"
 
         /// What a manifest asking a dotnet build for a NuGet package, a
         /// project reference or a framework reference is told: a dotnet build

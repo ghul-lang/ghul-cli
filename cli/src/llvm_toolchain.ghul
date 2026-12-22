@@ -212,7 +212,7 @@ namespace Ghul.Cli is
             let platform = triple()
 
             if !platform? then
-                return ERROR("llvm target: Linux x64 and arm64 only")
+                return ERROR("native target: Linux x64 and arm64 only")
             fi
 
             return executable_in(range, platform)

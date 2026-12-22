@@ -44,7 +44,7 @@ compiler is older than that, `ghul` updates it first.
 
 Unless you name a host, the compiler is:
 
-- on Linux x64 and arm64, the compiler built for llvm. It can serve analysis
+- on Linux x64 and arm64, the native compiler. It can serve analysis
   from release 71.11.5.
 - everywhere else, the wasm-built compiler, run by Node.js. It can serve
   analysis from release 66.1.0.
@@ -59,7 +59,7 @@ command line.
 ## choosing the host
 
 `--compiler-host` chooses how the compiler is run, for both
-`response-file` and `compiler`. It takes `auto`, `dotnet`, `llvm`, `wasm` or
+`response-file` and `compiler`. It takes `auto`, `dotnet`, `wasm` or
 `native`, and it overrides `defaults.compiler-host`. An editor passes its own
 setting here. With `auto`, `ghul` uses the configuration file's setting, and
 if that isn't set, makes the choice itself.

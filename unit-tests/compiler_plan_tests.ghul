@@ -79,16 +79,14 @@ namespace Ghul.Cli.Tests is
         the_environments_host__is_the_only_choice() is
             assert _order("linux-x64", true, true, false, CompilerHost.WASM) =~ "WASM"
             assert _order("linux-x64", true, true, false, CompilerHost.DOTNET) =~ "MANAGED"
-            assert _order("linux-x64", false, true, false, CompilerHost.NATIVE) =~ "NATIVE"
-            assert _order("linux-x64", true, true, false, CompilerHost.LLVM) =~ "LLVM_BUILT"
-            assert _order("linux-arm64", false, false, false, CompilerHost.LLVM) =~ "LLVM_BUILT"
+            assert _order("linux-x64", true, true, false, CompilerHost.NATIVE) =~ "LLVM_BUILT"
+            assert _order("linux-arm64", false, false, false, CompilerHost.NATIVE) =~ "LLVM_BUILT"
         si
 
         @Test()
         a_host_the_machine_cannot_run__is_reported() is
             assert _order("linux-arm64", false, true, false, CompilerHost.DOTNET) =~ "problem: compiler host dotnet: .NET not installed"
-            assert _order("linux-arm64", false, true, false, CompilerHost.NATIVE) =~ "problem: compiler host native: no Native AOT compiler for linux-arm64"
-            assert _order("osx-arm64", false, true, false, CompilerHost.LLVM) =~ "problem: compiler host llvm: no llvm-built compiler for osx-arm64"
+            assert _order("osx-arm64", false, true, false, CompilerHost.NATIVE) =~ "problem: compiler host native: no native compiler for osx-arm64"
         si
     si
 si

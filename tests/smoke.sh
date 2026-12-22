@@ -24,8 +24,8 @@ entry(args: string[]) is
 si
 GHUL
 
-# Runs what `ghul compile` printed: node runs a wasm build's loader, and an
-# llvm build is the executable itself.
+# Runs what `ghul compile` printed: node runs a wasm build's loader, and a
+# native build is the executable itself.
 run_built() {
     if [[ "$1" == *.mjs || "$1" == *.js ]]; then
         node "$1"
@@ -393,7 +393,7 @@ later_check='Concurrency.run(() => (await Concurrency.sleep(1000); "timer {timer
 # A native cell can't start the thread Process needs yet, so only .NET
 # waits for a child started in an earlier cell.
 later_child='let child = Concurrency.run(() => Process.start(Process.Command("sleep", ["0.3"])))!'
-for target in dotnet llvm; do
+for target in dotnet native; do
     {
         echo "$later_cells"
         if [ "$target" = dotnet ]; then echo "$later_child"; fi
@@ -467,7 +467,7 @@ if [[ "$repl_values_out" == *"int: 42"* ]]; then
     exit 1
 fi
 
-echo "smoke: 'ghul repl --target llvm' shows each value with its type..." >&2
+echo "smoke: 'ghul repl --target native' shows each value with its type..." >&2
 repl_native_in="$scratch/repl-native-in.txt"
 cat > "$repl_native_in" <<'REPL'
 double_of(n: int) -> int => n * 2
@@ -493,32 +493,32 @@ ghūl repl; :help for commands
 > 42
 >
 REPL
-dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
-    echo "smoke: ghul repl --target llvm exited non-zero:" >&2
+dotnet "$cli" repl --target native < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
+    echo "smoke: ghul repl --target native exited non-zero:" >&2
     cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
     exit 1
 }
 if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") "$scratch/repl-native-expected.txt" >&2; then
-    echo "smoke: ghul repl --target llvm showed something else (< shown, > expected)" >&2
+    echo "smoke: ghul repl --target native showed something else (< shown, > expected)" >&2
     cat "$scratch/repl-native.err" >&2
     exit 1
 fi
 
-echo "smoke: 'ghul repl --target llvm' ends with the status a cell gives exit..." >&2
+echo "smoke: 'ghul repl --target native' ends with the status a cell gives exit..." >&2
 cat > "$repl_native_in" <<'REPL'
 let x = 5
 exit(3)
 x
 REPL
 status=0
-dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || status=$?
+dotnet "$cli" repl --target native < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || status=$?
 if [ "$status" -ne 3 ] || grep -q "int: 5" "$scratch/repl-native.out"; then
-    echo "smoke: ghul repl --target llvm exited $status, not 3, after a cell called exit(3):" >&2
+    echo "smoke: ghul repl --target native exited $status, not 3, after a cell called exit(3):" >&2
     cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
     exit 1
 fi
 
-echo "smoke: 'ghul repl --target llvm' goes back to the cell before one that crashes, and a cell can start a thread..." >&2
+echo "smoke: 'ghul repl --target native' goes back to the cell before one that crashes, and a cell can start a thread..." >&2
 cat > "$repl_native_in" <<'REPL'
 let x = 5
 deep(n: int) -> int => deep(n + 1) + 1
@@ -535,14 +535,14 @@ ghūl repl; :help for commands
 > int: 5
 >
 REPL
-dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
-    echo "smoke: ghul repl --target llvm exited non-zero after a cell crashed:" >&2
+dotnet "$cli" repl --target native < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
+    echo "smoke: ghul repl --target native exited non-zero after a cell crashed:" >&2
     cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
     exit 1
 }
 if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") "$scratch/repl-native-expected.txt" >&2 \
     || ! grep -q "the cell crashed, with signal 11; the session is back to how it was after cell 3" "$scratch/repl-native.err"; then
-    echo "smoke: ghul repl --target llvm did not go back after a crash (< shown, > expected)" >&2
+    echo "smoke: ghul repl --target native did not go back after a crash (< shown, > expected)" >&2
     cat "$scratch/repl-native.err" >&2
     exit 1
 fi
@@ -555,8 +555,8 @@ let listener = Concurrency.run(() => Net.Tcp.listen(Net.Endpoint(Net.Address.LOO
 let child = Concurrency.run(() => Process.start(Process.Command("sh", ["-c", "exit 3"])))!
 "process: {Concurrency.run(() => child.wait(5000))}"
 REPL
-dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
-    echo "smoke: ghul repl --target llvm exited non-zero in cells that use Net and Process:" >&2
+dotnet "$cli" repl --target native < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
+    echo "smoke: ghul repl --target native exited non-zero in cells that use Net and Process:" >&2
     cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
     exit 1
 }
@@ -565,7 +565,7 @@ dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out
 if ! grep -q "string: net: over the loopback" "$scratch/repl-native.out" \
     || ! grep -q "string: process: 3" "$scratch/repl-native.out" \
     || ! grep -q "a thread is still running after cell 3" "$scratch/repl-native.err"; then
-    echo "smoke: ghul repl --target llvm didn't run cells that use Net and Process:" >&2
+    echo "smoke: ghul repl --target native didn't run cells that use Net and Process:" >&2
     cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
     exit 1
 fi
@@ -589,7 +589,7 @@ for way in TERM KILL; do
     mkfifo "$session_in"
     exec 6<>"$session_in"
     GHUL_SMOKE_SESSION="$marker" SHELL=/bin/bash \
-        script -qfec "dotnet '$cli' repl --target llvm; sleep 60" /dev/null < "$session_in" > "$scratch/orphans-${way}.out" 2>&1 &
+        script -qfec "dotnet '$cli' repl --target native; sleep 60" /dev/null < "$session_in" > "$scratch/orphans-${way}.out" 2>&1 &
     terminal=$!
     sleep 5
     printf 'let spin mut = 0; while true do spin = spin + 1 od\r' >&6
@@ -606,7 +606,7 @@ for way in TERM KILL; do
         sleep 0.5
     done
     shell_pid=$(pgrep -P "$terminal" | head -1)
-    repl_pid=$(pgrep -P "$shell_pid" -f "repl --target llvm" | head -1)
+    repl_pid=$(pgrep -P "$shell_pid" -f "repl --target native" | head -1)
     kill -"$way" "$repl_pid"
     left=""
     for _ in $(seq 1 20); do
@@ -679,8 +679,8 @@ int: 100
 6  ok          x
 > 
 REPL
-dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
-    echo "smoke: ghul repl --target llvm exited non-zero in the notebook scenario:" >&2
+dotnet "$cli" repl --target native < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
+    echo "smoke: ghul repl --target native exited non-zero in the notebook scenario:" >&2
     cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
     exit 1
 }
@@ -734,7 +734,7 @@ let `5 = "mine"
 :edit 1
 30
 REPL
-for target in dotnet llvm; do
+for target in dotnet native; do
     {
         cat "$repl_cell_value_in"
         if [ "$target" = dotnet ]; then echo ':run 3'; else echo ':replay 3'; fi
@@ -758,20 +758,20 @@ for target in dotnet llvm; do
     fi
 done
 
-echo "smoke: 'ghul repl --target llvm' keeps each cell's value across a crash..." >&2
+echo "smoke: 'ghul repl --target native' keeps each cell's value across a crash..." >&2
 cat > "$repl_native_in" <<'REPL'
 7
 deep(n: int) -> int => deep(n + 1) + 1
 deep(0)
 `1 + 1
 REPL
-dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
-    echo "smoke: ghul repl --target llvm exited non-zero after a cell crashed:" >&2
+dotnet "$cli" repl --target native < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
+    echo "smoke: ghul repl --target native exited non-zero after a cell crashed:" >&2
     cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
     exit 1
 }
 if ! grep -q "int: 8" "$scratch/repl-native.out"; then
-    echo "smoke: ghul repl --target llvm lost cell 1's value after a crash:" >&2
+    echo "smoke: ghul repl --target native lost cell 1's value after a crash:" >&2
     cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
     exit 1
 fi
@@ -803,7 +803,7 @@ ghūl repl; :help for commands
 > int: 1
 >
 REPL
-for target in dotnet llvm; do
+for target in dotnet native; do
     dotnet "$cli" repl --target "$target" < "$repl_redefine_in" > "$scratch/repl-redefine.out" 2> "$scratch/repl-redefine.err" || {
         echo "smoke: ghul repl --target $target exited non-zero:" >&2
         cat "$scratch/repl-redefine.out" "$scratch/repl-redefine.err" >&2
@@ -841,7 +841,7 @@ ghūl repl; :help for commands
 > > double: 99
 >
 REPL
-for target in dotnet llvm; do
+for target in dotnet native; do
     dotnet "$cli" repl --target "$target" < "$repl_overload_in" > "$scratch/repl-overload.out" 2> "$scratch/repl-overload.err" || {
         echo "smoke: ghul repl --target $target exited non-zero:" >&2
         cat "$scratch/repl-overload.out" "$scratch/repl-overload.err" >&2
@@ -938,16 +938,16 @@ for expected in "carried 32 8 1 end" "still using previous POINT: area"; do
     fi
 done
 
-echo "smoke: 'ghul repl --target llvm' adds to types declared in earlier cells, and names what still uses the earlier type..." >&2
-repl_carry_out="$(dotnet "$cli" repl --target llvm < "$repl_carry_in" 2>"$scratch/repl-carry.err")" || {
-    echo "smoke: ghul repl --target llvm exited non-zero:" >&2
+echo "smoke: 'ghul repl --target native' adds to types declared in earlier cells, and names what still uses the earlier type..." >&2
+repl_carry_out="$(dotnet "$cli" repl --target native < "$repl_carry_in" 2>"$scratch/repl-carry.err")" || {
+    echo "smoke: ghul repl --target native exited non-zero:" >&2
     cat "$scratch/repl-carry.err" >&2
     exit 1
 }
 repl_carry_all="$repl_carry_out$(cat "$scratch/repl-carry.err")"
 for expected in "carried 32 8 1 end" "still using previous POINT: area"; do
     if [[ "$repl_carry_all" != *"$expected"* ]]; then
-        echo "smoke: expected ghul repl --target llvm to show '$expected', got:" >&2
+        echo "smoke: expected ghul repl --target native to show '$expected', got:" >&2
         echo "$repl_carry_out" >&2
         cat "$scratch/repl-carry.err" >&2
         exit 1
@@ -1206,7 +1206,7 @@ cat > "$scratch/protocol-expected.txt" <<'PROTOCOL'
 {"id":2,"cell":2,"status":"failed","output":"","error_output":"","diagnostics":[{"severity":"error","code":"cannot-convert-type","message":"\u0027string\u0027 is not assignable to \u0027int\u0027","line":1,"column":5,"end_line":1,"end_column":17,"related":[]}]}
 {"id":3,"status":"closed"}
 PROTOCOL
-for target in dotnet llvm; do
+for target in dotnet native; do
     timeout 300 dotnet "$cli" repl --target "$target" --protocol < "$scratch/protocol-in.txt" > "$scratch/protocol.out" 2> "$scratch/protocol.err" || {
         echo "smoke: ghul repl --target $target --protocol exited non-zero:" >&2
         cat "$scratch/protocol.out" "$scratch/protocol.err" >&2
@@ -1241,13 +1241,13 @@ lines
   ace
 >
 REPL
-    dotnet "$cli" repl --target llvm < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
-        echo "smoke: ghul repl --target llvm exited non-zero:" >&2
+    dotnet "$cli" repl --target native < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
+        echo "smoke: ghul repl --target native exited non-zero:" >&2
         cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
         exit 1
     }
     if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") "$scratch/repl-native-expected.txt" >&2; then
-        echo "smoke: ghul repl --target llvm showed a multi-line value some other way (< shown, > expected)" >&2
+        echo "smoke: ghul repl --target native showed a multi-line value some other way (< shown, > expected)" >&2
         cat "$scratch/repl-native.err" >&2
         exit 1
     fi
@@ -1264,7 +1264,7 @@ PROTOCOL
 {"id":3,"cell":3,"status":"ok","type":"Card","text":"card\n  ace","output":"","error_output":"","diagnostics":[]}
 {"id":4,"status":"closed"}
 PROTOCOL
-    for target in dotnet llvm; do
+    for target in dotnet native; do
         timeout 300 dotnet "$cli" repl --target "$target" --protocol < "$scratch/protocol-in.txt" > "$scratch/protocol.out" 2> "$scratch/protocol.err" || {
             echo "smoke: ghul repl --target $target --protocol exited non-zero:" >&2
             cat "$scratch/protocol.out" "$scratch/protocol.err" >&2
@@ -1285,8 +1285,8 @@ PROTOCOL
 {"id": 2, "op": "evaluate", "source": "t.join()"}
 {"id": 3, "op": "close"}
 PROTOCOL
-    timeout 300 dotnet "$cli" repl --target llvm --protocol < "$scratch/protocol-in.txt" > "$scratch/protocol.out" 2> "$scratch/protocol.err" || {
-        echo "smoke: ghul repl --target llvm --protocol exited non-zero:" >&2
+    timeout 300 dotnet "$cli" repl --target native --protocol < "$scratch/protocol-in.txt" > "$scratch/protocol.out" 2> "$scratch/protocol.err" || {
+        echo "smoke: ghul repl --target native --protocol exited non-zero:" >&2
         cat "$scratch/protocol.out" "$scratch/protocol.err" >&2
         exit 1
     }

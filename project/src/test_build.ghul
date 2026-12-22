@@ -95,6 +95,7 @@ namespace Ghul.Project is
                     manifest.tools)
 
             test_manifest.native = manifest.native
+            test_manifest.take_names(manifest)
 
             // The tests can need what the commands before a build make. The
             // commands after one are for the program, which this doesn't build.

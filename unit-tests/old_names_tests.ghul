@@ -1,0 +1,136 @@
+namespace Ghul.Cli.Tests is
+    use Collections.LIST
+    use IO.Path
+
+    use Ghul.Project
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute
+
+    // The native target's old name, `llvm`: it still works wherever it did,
+    // with one warning a run, and builds go in the directory named as the
+    // manifest names the target.
+    @TestClass()
+    class OLD_NAMES_TESTS is
+        init() is si
+
+        _read(members: string) -> ReadOutcome =>
+            MANIFEST_READER.read("{{ \"name\": \"app\", {members} }}", "ghul-project.json")
+
+        _manifest(members: string) -> MANIFEST => cast ReadOutcome.OK(_read(members)).manifest
+
+        _problems(members: string) -> string =>
+            if let failed: ReadOutcome.PROBLEMS = _read(members) then
+                string.join("|", failed.problems |> Ghul.Pipes.map(p => p.describe()))
+            else
+                ""
+            fi
+
+        _library(section: string, key: string) -> string =>
+            "\"targets\": [\"wasm\"], \"{section}\": {{ \"{key}\": {{ \"zlib\": {{ \"soname\": \"libz.so.1\" }} }} }}"
+
+        @Test()
+        the_native_section__is_read_under_either_name() is
+            for name in ["native", "llvm"] do
+                let manifest = _manifest("\"targets\": [\"{name}\"], \"{name}\": {{ \"optimise\": 3, \"link\": [\"a.o\"] }}")
+
+                assert manifest.targets[0] == BuildTarget.LLVM
+                assert manifest.options.optimise! == 3
+                assert manifest.native.link[0] =~ "a.o"
+            od
+        si
+
+        @Test()
+        system_libraries__are_read_under_each_sections_own_key() is
+            assert _manifest(_library("native", "system-libraries")).native.dependencies[0].soname =~ "libz.so.1"
+            assert _manifest(_library("llvm", "native")).native.dependencies[0].soname =~ "libz.so.1"
+        si
+
+        @Test()
+        native_inside_the_native_section__names_the_key_to_use() is
+            let problems = _problems(_library("native", "native"))
+
+            assert problems =~ "native.native: unknown key; use native.system-libraries" else problems
+        si
+
+        @Test()
+        both_sections__are_a_problem() is
+            let problems = _problems("\"targets\": [\"native\"], \"native\": {{}}, \"llvm\": {{}}")
+
+            assert problems.starts_with("llvm: renamed to native, which is given too") else problems
+        si
+
+        @Test()
+        both_target_names__are_a_problem() is
+            let problems = _problems("\"targets\": [\"native\", \"llvm\"]")
+
+            assert problems.starts_with("targets: llvm and native are the same target") else problems
+        si
+
+        @Test()
+        a_problem_in_an_old_section__names_the_keys_as_written() is
+            let problems = _problems("\"targets\": [\"llvm\"], \"llvm\": {{ \"collector\": \"fast\", \"native\": {{ \"zlib\": 1 }} }}")
+
+            assert problems.contains("llvm.collector: must be") else problems
+            assert problems.contains("llvm.native.zlib: not an object") else problems
+        si
+
+        @Test()
+        the_output_directory__follows_the_name_in_targets() is
+            assert _directory("\"targets\": [\"native\"]") =~ "native"
+            assert _directory("\"targets\": [\"llvm\"]") =~ "llvm"
+            assert _directory("\"targets\": [\"native\"], \"llvm\": {{ \"optimise\": 2 }}") =~ "native"
+            assert _directory("\"kind\": \"object\"") =~ "native"
+            assert _directory("\"kind\": \"object\", \"llvm\": {{ \"optimise\": 2 }}") =~ "llvm"
+        si
+
+        _directory(members: string) -> string is
+            let manifest = _manifest(members)
+            let output = PROJECT_BUILD.output_path(LOADED_PROJECT(manifest, "/p", BuildTarget.LLVM), BUILD_MODE.release)
+
+            // An override's manifest and a test build's keep the name.
+            let overridden = BUILD_OVERRIDES("2.0.0", Collections.MAP[string, string](), null).apply(manifest)
+
+            assert overridden.directory_name(BuildTarget.LLVM) =~ manifest.directory_name(BuildTarget.LLVM)
+
+            return Path.get_file_name(Path.get_directory_name(output)!)!
+        si
+
+        @Test()
+        either_name__selects_the_target_whichever_the_manifest_lists() is
+            let targets = LIST[BuildTarget]([BuildTarget.WASM, BuildTarget.LLVM])
+
+            assert PROJECT_LOADER.choose_target(targets, "native").target == BuildTarget.LLVM
+            assert PROJECT_LOADER.choose_target(targets, "llvm").target == BuildTarget.LLVM
+            assert PROJECT_LOADER.choose_target(LIST[BuildTarget]([BuildTarget.WASM]), "native").problem?
+        si
+
+        @Test()
+        the_compiler__is_given_the_name_it_knows() is
+            assert COMPILER_ARGUMENTS.target_name(BuildTarget.LLVM) =~ "llvm"
+            assert BUILD_TARGETS.name(BuildTarget.LLVM) =~ "native"
+        si
+
+        @Test()
+        an_old_name__is_warned_about_once_a_run() is
+            let said = LIST[string]()
+
+            OLD_NAMES.reset()
+            OLD_NAMES.handler = (message: string) -> void is said.add(message) si
+
+            try
+                OLD_NAMES.check("native", "--target")
+                OLD_NAMES.check(null, "--target")
+                assert said.count == 0
+
+                OLD_NAMES.check("llvm", "--target")
+                assert COMPILER_HOST.named("llvm", "--compiler-host").host =~ CompilerHost.NATIVE
+            finally
+                OLD_NAMES.handler = null
+                OLD_NAMES.reset()
+            yrt
+
+            assert string.join("|", said) =~ "warning: --target llvm: renamed to native" else string.join("|", said)
+        si
+    si
+si

@@ -369,10 +369,10 @@ namespace Ghul.Repl.Host is
         si
 
         add_reference(path: string) -> ADDED_REFERENCES =>
-            ADDED_REFERENCES(Collections.LIST[string](), "references not supported on llvm")
+            ADDED_REFERENCES(Collections.LIST[string](), "references not supported on native")
 
         add_package(package: string, version: string?) -> ADDED_REFERENCES =>
-            ADDED_REFERENCES(Collections.LIST[string](), "packages not supported on llvm")
+            ADDED_REFERENCES(Collections.LIST[string](), "packages not supported on native")
 
         complete(text: string, line: int, column: int) -> Collections.List[ANALYSIS_COMPLETION]? => _analysis.complete(text, line, column)
 

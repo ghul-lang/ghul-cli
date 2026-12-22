@@ -347,7 +347,7 @@ namespace Ghul.Project is
             od
         si
 
-        /// A target as the compiler and a manifest spell it.
-        target_name(target: BuildTarget) -> string static => BUILD_TARGETS.name(target)
+        /// A target as the compiler spells it.
+        target_name(target: BuildTarget) -> string static => BUILD_TARGETS.compiler_name(target)
     si
 si

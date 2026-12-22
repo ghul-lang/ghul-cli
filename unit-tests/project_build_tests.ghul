@@ -103,7 +103,7 @@ namespace Ghul.Cli.Tests is
         a_named_target_has_to_be_one_the_manifest_lists() is
             let chosen = PROJECT_LOADER.choose_target(_targets([BuildTarget.LLVM]), "wasm")
 
-            _same("target wasm not in manifest; listed: llvm", chosen.problem ?? "")
+            _same("target wasm not in manifest; listed: native", chosen.problem ?? "")
         si
 
         @Test()
@@ -118,7 +118,7 @@ namespace Ghul.Cli.Tests is
         with_several_targets_one_has_to_be_named() is
             let chosen = PROJECT_LOADER.choose_target(_targets([BuildTarget.WASM, BuildTarget.LLVM]), null)
 
-            _same("--target required; listed: wasm, llvm", chosen.problem ?? "")
+            _same("--target required; listed: wasm, native", chosen.problem ?? "")
 
             let named = PROJECT_LOADER.choose_target(_targets([BuildTarget.WASM, BuildTarget.LLVM]), "wasm")
 
@@ -131,9 +131,9 @@ namespace Ghul.Cli.Tests is
             let root = IO.Path.combine("/", "project", "out")
 
             _same(IO.Path.combine(root, "wasm", "app.wasm"), PROJECT_BUILD.output_path(_project(ManifestKind.PROGRAM, BuildTarget.WASM), BUILD_MODE.release))
-            _same(IO.Path.combine(root, "llvm", "app"), PROJECT_BUILD.output_path(_project(ManifestKind.PROGRAM, BuildTarget.LLVM), BUILD_MODE.release))
-            _same(IO.Path.combine(root, "llvm", "app.o"), PROJECT_BUILD.output_path(_project(ManifestKind.OBJECT, BuildTarget.LLVM), BUILD_MODE.release))
-            _same(IO.Path.combine(root, "llvm", "app.ll"), PROJECT_BUILD.output_path(_project(ManifestKind.LIBRARY, BuildTarget.LLVM), BUILD_MODE.release))
+            _same(IO.Path.combine(root, "native", "app"), PROJECT_BUILD.output_path(_project(ManifestKind.PROGRAM, BuildTarget.LLVM), BUILD_MODE.release))
+            _same(IO.Path.combine(root, "native", "app.o"), PROJECT_BUILD.output_path(_project(ManifestKind.OBJECT, BuildTarget.LLVM), BUILD_MODE.release))
+            _same(IO.Path.combine(root, "native", "app.ll"), PROJECT_BUILD.output_path(_project(ManifestKind.LIBRARY, BuildTarget.LLVM), BUILD_MODE.release))
             _same(IO.Path.combine(root, "dotnet", "app.exe"), PROJECT_BUILD.output_path(_project(ManifestKind.PROGRAM, BuildTarget.DOTNET), BUILD_MODE.release))
             _same(IO.Path.combine(root, "dotnet", "app.dll"), PROJECT_BUILD.output_path(_project(ManifestKind.LIBRARY, BuildTarget.DOTNET), BUILD_MODE.release))
         si
@@ -149,12 +149,12 @@ namespace Ghul.Cli.Tests is
         an_object_is_run_as_the_program_its_manifest_names() is
             let project = _project(ManifestKind.OBJECT, BuildTarget.LLVM)
 
-            project.manifest.runs = "out/llvm/app"
+            project.manifest.runs = "out/native/app"
 
             let command = PROJECT_RUN.command(project, "app.o", LIST[string](["first"]), null)
 
             assert !command.problem? else command.problem ?? ""
-            _same(IO.Path.combine(project.directory, "out/llvm/app"), command.file_name)
+            _same(IO.Path.combine(project.directory, "out/native/app"), command.file_name)
             _same("first", string.join(" ", command.arguments))
         si
 
@@ -163,10 +163,10 @@ namespace Ghul.Cli.Tests is
             let root = IO.Path.combine("/", "project", "out")
             let project = _project(ManifestKind.PROGRAM, BuildTarget.LLVM)
 
-            _same(IO.Path.combine(root, "llvm-O3", "app"), PROJECT_BUILD.output_path(project, BUILD_MODE(false, 3)))
-            _same(IO.Path.combine(root, "llvm", "app"), PROJECT_BUILD.output_path(project, BUILD_MODE(false, 2)))
-            _same(IO.Path.combine(root, "llvm-debug", "app"), PROJECT_BUILD.output_path(project, BUILD_MODE(true, 0)))
-            _same(IO.Path.combine(root, "llvm-debug-O2", "app"), PROJECT_BUILD.output_path(project, BUILD_MODE(true, 2)))
+            _same(IO.Path.combine(root, "native-O3", "app"), PROJECT_BUILD.output_path(project, BUILD_MODE(false, 3)))
+            _same(IO.Path.combine(root, "native", "app"), PROJECT_BUILD.output_path(project, BUILD_MODE(false, 2)))
+            _same(IO.Path.combine(root, "native-debug", "app"), PROJECT_BUILD.output_path(project, BUILD_MODE(true, 0)))
+            _same(IO.Path.combine(root, "native-debug-O2", "app"), PROJECT_BUILD.output_path(project, BUILD_MODE(true, 2)))
         si
 
         @Test()
@@ -174,11 +174,11 @@ namespace Ghul.Cli.Tests is
             let root = IO.Path.combine("/", "project", "out")
             let program = _project(ManifestKind.PROGRAM, BuildTarget.LLVM)
 
-            _same(IO.Path.combine(root, "llvm-asm", "app.s"), PROJECT_BUILD.output_path(program, BUILD_MODE(false, null, Listing.ASM)))
-            _same(IO.Path.combine(root, "llvm-ll", "app.ll"), PROJECT_BUILD.output_path(program, BUILD_MODE(false, null, Listing.LL)))
-            _same(IO.Path.combine(root, "llvm-O3-asm", "app.s"), PROJECT_BUILD.output_path(program, BUILD_MODE(false, 3, Listing.ASM)))
-            _same(IO.Path.combine(root, "llvm-debug-ll", "app.ll"), PROJECT_BUILD.output_path(program, BUILD_MODE(true, null, Listing.LL)))
-            _same(IO.Path.combine(root, "llvm-asm", "app.s"), PROJECT_BUILD.output_path(_project(ManifestKind.LIBRARY, BuildTarget.LLVM), BUILD_MODE(false, null, Listing.ASM)))
+            _same(IO.Path.combine(root, "native-asm", "app.s"), PROJECT_BUILD.output_path(program, BUILD_MODE(false, null, Listing.ASM)))
+            _same(IO.Path.combine(root, "native-ll", "app.ll"), PROJECT_BUILD.output_path(program, BUILD_MODE(false, null, Listing.LL)))
+            _same(IO.Path.combine(root, "native-O3-asm", "app.s"), PROJECT_BUILD.output_path(program, BUILD_MODE(false, 3, Listing.ASM)))
+            _same(IO.Path.combine(root, "native-debug-ll", "app.ll"), PROJECT_BUILD.output_path(program, BUILD_MODE(true, null, Listing.LL)))
+            _same(IO.Path.combine(root, "native-asm", "app.s"), PROJECT_BUILD.output_path(_project(ManifestKind.LIBRARY, BuildTarget.LLVM), BUILD_MODE(false, null, Listing.ASM)))
         si
 
         @Test()
@@ -187,8 +187,8 @@ namespace Ghul.Cli.Tests is
             let project = _project(ManifestKind.PROGRAM, BuildTarget.LLVM)
             let ghul = CODE_GENERATOR_CHOICE(CodeGenerator.GHUL, false)
 
-            _same(IO.Path.combine(root, "llvm-ghul", "app"), PROJECT_BUILD.output_path(project, BUILD_MODE(false, null, null, ghul)))
-            _same(IO.Path.combine(root, "llvm-debug-O3-ghul", "app"), PROJECT_BUILD.output_path(project, BUILD_MODE(true, 3, null, ghul)))
+            _same(IO.Path.combine(root, "native-ghul", "app"), PROJECT_BUILD.output_path(project, BUILD_MODE(false, null, null, ghul)))
+            _same(IO.Path.combine(root, "native-debug-O3-ghul", "app"), PROJECT_BUILD.output_path(project, BUILD_MODE(true, 3, null, ghul)))
             _same(IO.Path.combine(root, "wasm", "app.wasm"), PROJECT_BUILD.output_path(_project(ManifestKind.PROGRAM, BuildTarget.WASM), BUILD_MODE(false, null, null, ghul)))
         si
 
@@ -203,7 +203,7 @@ namespace Ghul.Cli.Tests is
         a_debug_build_goes_beside_the_release_build() is
             let root = IO.Path.combine("/", "project", "out")
 
-            _same(IO.Path.combine(root, "llvm-debug", "app"), PROJECT_BUILD.output_path(_project(ManifestKind.PROGRAM, BuildTarget.LLVM), BUILD_MODE(true, null)))
+            _same(IO.Path.combine(root, "native-debug", "app"), PROJECT_BUILD.output_path(_project(ManifestKind.PROGRAM, BuildTarget.LLVM), BUILD_MODE(true, null)))
         si
 
         @Test()
@@ -232,11 +232,11 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        an_llvm_program_runs_directly() is
-            let command = PROJECT_RUN.command(_project(ManifestKind.PROGRAM, BuildTarget.LLVM), "/p/out/llvm/app", LIST[string](["a", "b"]), null)
+        a_native_program_runs_directly() is
+            let command = PROJECT_RUN.command(_project(ManifestKind.PROGRAM, BuildTarget.LLVM), "/p/out/native/app", LIST[string](["a", "b"]), null)
 
             assert !command.problem?
-            _same("/p/out/llvm/app", command.file_name)
+            _same("/p/out/native/app", command.file_name)
             _same("a b", string.join(" ", command.arguments))
         si
 
@@ -377,11 +377,11 @@ namespace Ghul.Cli.Tests is
 
         @Test()
         the_command_line_takes_debug() is
-            let parsed = PROJECT_COMMAND_LINE.parse(LIST[string](["--debug", "--target", "llvm"]), false)
+            let parsed = PROJECT_COMMAND_LINE.parse(LIST[string](["--debug", "--target", "native"]), false)
 
             assert !parsed.problem?
             assert parsed.debug
-            assert !PROJECT_COMMAND_LINE.parse(LIST[string](["--target", "llvm"]), false).debug
+            assert !PROJECT_COMMAND_LINE.parse(LIST[string](["--target", "native"]), false).debug
             assert PROJECT_COMMAND_LINE.names_project(LIST[string](["--debug"]))
         si
 

@@ -20,7 +20,7 @@ namespace Ghul.Project is
         /// The files whose presence makes a directory a case.
         MARKERS: Collections.List[string] static =>
             LIST[string]([
-                "run.expected", "run.dotnet.expected", "run.wasm.expected", "run.llvm.expected",
+                "run.expected", "run.dotnet.expected", "run.wasm.expected", "run.native.expected", "run.llvm.expected",
                 "run.in", "run.args", "run.session", "run.check",
                 "run.exit.expected", "run.err.expected"
             ])
@@ -75,11 +75,18 @@ namespace Ghul.Project is
         ///
         /// - directory: the case's directory
         /// - what: `expected`, `exit.expected` or `err.expected`
-        /// - target: the target's name, `wasm` or `llvm`
+        /// - target: the target's name, `wasm` or `native`; a file named for
+        ///   `llvm` is one for `native`
         expectation(directory: string, what: string, target: string) -> string? static is
             let stem = if what.ends_with(".expected") then what.substring(0, what.length - ".expected".length) else "" fi
-            let for_target = if stem.length > 0 then "run.{stem}.{target}.expected" else "run.{target}.expected" fi
+            let for_target = _file_for(stem, target)
             let plain = "run.{what}"
+
+            if target =~ OLD_NAMES.NATIVE /\ !File.exists(Path.join([directory, for_target])) then
+                if let found = _named_for(directory, stem, OLD_NAMES.LLVM) then
+                    return found
+                fi
+            fi
 
             for name in [for_target, plain] do
                 let path = Path.join([directory, name])
@@ -90,6 +97,15 @@ namespace Ghul.Project is
             od
 
             return null
+        si
+
+        _file_for(stem: string, target: string) -> string static =>
+            if stem.length > 0 then "run.{stem}.{target}.expected" else "run.{target}.expected" fi
+
+        _named_for(directory: string, stem: string, target: string) -> string? static is
+            let path = Path.join([directory, _file_for(stem, target)])
+
+            return if File.exists(path) then path else null fi
         si
 
         /// The command line a case runs the program with: the lines of its
@@ -265,7 +281,7 @@ namespace Ghul.Project is
                 cases.add(SNAPSHOT_CASE(SNAPSHOT_CASES.DEFAULT, directory))
             fi
 
-            let target = COMPILER_ARGUMENTS.target_name(project.target)
+            let target = BUILD_TARGETS.name(project.target)
             let results = Path.join([Path.get_directory_name(output)!, "snapshots"])
             let failed mut = 0
 

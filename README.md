@@ -110,8 +110,8 @@ You don't need to set anything else up.
 
 `ghul` chooses the same compiler whichever way you installed it:
 
-- On Linux x64 and arm64, it uses the compiler built for llvm, a native
-  executable. It doesn't need Node.js.
+- On Linux x64 and arm64, it uses the native compiler, an executable built
+  from ghūl source. It doesn't need Node.js.
 - Everywhere else, it uses the wasm-built compiler, which runs under Node.js.
   Every release publishes this compiler as a single archive that works on
   every platform. `ghul` runs it with the Node.js on your `PATH`, or with the
@@ -122,8 +122,8 @@ builds for the dotnet target (see
 [compiler hosts](https://github.com/ghul-lang/ghul-cli/blob/main/docs/targets.md#compiler-hosts)).
 
 `ghul` keeps one directory under `compilers` for each way of running the
-compiler. Each directory has the name `--compiler-host` uses for that way:
-`dotnet`, `native` and `wasm`, plus `llvm` for the compiler built for llvm.
+compiler: `dotnet`, `wasm`, and `llvm`, which holds the native compiler. A
+`native` directory holds a Native AOT compiler from an older `ghul`.
 Several compiler versions can be installed at once. Unless you name a
 version, `ghul` uses the highest one installed.
 
@@ -131,7 +131,7 @@ version, `ghul` uses the highest one installed.
 
 `ghul` builds projects for these targets:
 
-- llvm, on Linux x64 and arm64. An llvm build links a native executable with
+- native, on Linux x64 and arm64. A native build links an executable with
   `ghul-llvm`. `ghul` fetches `ghul-llvm` the first time a build needs it.
 - wasm, on every platform. A wasm build runs under Node.js 22.19 or later on
   the 22 line, 24.15 or later on the 24 line, or 25 or later. If the machine
@@ -142,14 +142,14 @@ version, `ghul` uses the highest one installed.
 - dotnet, on a machine where .NET is installed (see
   [builds for .NET](https://github.com/ghul-lang/ghul-cli/blob/main/docs/targets.md#builds-for-net)).
 
-llvm and wasm builds fetch ghul-runtime with `git`.
+native and wasm builds fetch ghul-runtime with `git`.
 
 A script is a file you run with `ghul script.ghul`, a file that starts with
 `#!/usr/bin/env ghul`, or source read from standard input. `ghul` chooses a
 script's target like this:
 
 1. If `GHUL_TARGET` names a target, `ghul` builds for that target.
-2. Otherwise, on Linux x64 and arm64, `ghul` builds for llvm. It fetches
+2. Otherwise, on Linux x64 and arm64, `ghul` builds for native. It fetches
    `ghul-llvm` the first time, as it does for a project. If `ghul-llvm` is
    released for the platform but `ghul` can't fetch it, `ghul` runs the
    script on wasm instead and says why on standard error.
@@ -160,7 +160,7 @@ script hasn't changed, `ghul` runs that result without using the network,
 even after you update `ghul`, the compiler or a library. When a script compiles cleanly, `ghul` doesn't
 print anything about it.
 
-Programs built for llvm and wasm can use almost all of the ghūl runtime
+Programs built for native and wasm can use almost all of the ghūl runtime
 library. A program that needs a .NET API these targets don't support yet can
 build for the dotnet target.
 [ghul.dev/webassembly.html](https://ghul.dev/webassembly.html) lists what the
@@ -175,7 +175,7 @@ fetches the first time. Ctrl-C stops a running cell and keeps the session
 open, and completion and hover work.
 
 If you installed `ghul` as a .NET tool, `ghul repl` runs the cells on .NET
-instead, on every platform. `ghul repl --target llvm` starts the native
+instead, on every platform. `ghul repl --target native` starts the native
 session there.
 
 ### Jupyter
@@ -190,7 +190,7 @@ shows that PNG, JPEG or GIF file. The native kernel doesn't show a sequence
 of tuples as an HTML table yet: it shows it as text.
 
 If you installed `ghul` as a .NET tool, the kernel runs cells on .NET
-instead. `ghul jupyter --target llvm install` installs the native kernel
+instead. `ghul jupyter --target native install` installs the native kernel
 there. `ghul jupyter uninstall` removes the kernel.
 
 ## commands
@@ -246,12 +246,12 @@ the whole cache.
 
 `ghul compile` builds the script exactly as running it would, into the same
 cache entry, and prints the path to the file that runs. For a wasm build,
-that file is the loader, which you run with `node`. For an llvm build, it is
+that file is the loader, which you run with `node`. For a native build, it is
 the executable. `ghul compile` installs the compiler first if it needs to,
 and it doesn't run the result.
 
 The path is the only thing `ghul compile` writes to standard output. So
-`$(ghul compile script.ghul)` runs an llvm build, and
+`$(ghul compile script.ghul)` runs a native build, and
 `node $(GHUL_TARGET=wasm ghul compile script.ghul)` runs a wasm one. The
 compiler's messages go to standard error.
 
@@ -261,7 +261,7 @@ compiler's messages go to standard error.
 store, so that your first script doesn't have to wait for the install. It
 installs the compiler this machine uses:
 
-- on Linux x64 and arm64, the compiler built for llvm
+- on Linux x64 and arm64, the native compiler
 - everywhere else, the wasm-built compiler, which runs under Node.js. If the
   machine doesn't have Node.js, `ghul` fetches it first.
 
@@ -280,17 +280,16 @@ says how `ghul` chooses among them.
 `GHUL_COMPILER_FEED` names a different feed to download the compiler from,
 for a mirror or an offline network.
 
-`ghul install compiler --llvm` installs the compiler built for the llvm
-target instead, into a store of its own. That compiler is a native
-executable, and it builds only for the `wasm` and `llvm` targets. Setting
-`defaults.compiler-host` to `llvm` has the same effect. This compiler is
+`ghul install compiler --llvm` installs the native compiler, whatever
+`defaults.compiler-host` says. That compiler builds only for the `wasm` and
+`native` targets. `--compiler-host native` has the same effect. This compiler is
 published for Linux on x64 and arm64.
 
 `ghul install-compiler` and `ghul install-compiler --llvm` still work. They
 print a note giving the new spellings: `ghul install compiler` and
 `ghul install compiler --llvm`.
 
-`ghul install llvm` installs `ghul-llvm`, the tool an llvm build links with.
+`ghul install llvm` installs `ghul-llvm`, the tool a native build links with.
 It doesn't need a compiler, and it installs the newest release. `ghul-llvm`
 supports Linux on x64 and arm64.
 
@@ -352,17 +351,17 @@ sources are.
 ```sh
 ghul new hello
 cd hello
-ghul run      # on Linux, builds into out/llvm/ and runs the executable
+ghul run      # on Linux, builds into out/native/ and runs the executable
 ```
 
-`ghul new --target` takes `wasm`, `llvm`, or both separated by a comma. The
+`ghul new --target` takes `wasm`, `native`, or both separated by a comma. The
 first target listed is the one a build uses, unless you name another. If you
 don't give `--target`:
 
 - On Linux x64 and arm64, where ghul-llvm is released, `ghul new` writes
-  `llvm,wasm`. A build is then native, and `ghul run --target wasm` builds
+  `native,wasm`. A build is then native, and `ghul run --target wasm` builds
   the same project for WebAssembly and runs it under Node.js.
-- Everywhere else, `ghul new` writes `wasm,llvm`, and a build is for wasm.
+- Everywhere else, `ghul new` writes `wasm,native`, and a build is for wasm.
 
 A manifest that already exists keeps the order it lists.
 

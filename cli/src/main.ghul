@@ -361,18 +361,20 @@ namespace Ghul.Cli is
         out.write_line("       ghul update [--check]")
         out.write_line("       ghul cache clear")
         out.write_line("       ghul repl")
-        out.write_line("       ghul jupyter [--target dotnet|llvm] kernel|install|uninstall|version")
+        out.write_line("       ghul jupyter [--target dotnet|native] kernel|install|uninstall|version")
         out.write_line("       ghul version")
         out.write_line("")
         out.write_line("<script> of - reads stdin")
-        out.write_line("--emit asm|ll (llvm only) writes out/llvm[-<mode>]-{{asm,ll}}/<name>.{{s,ll}} instead of a program")
-        out.write_line("--code-generator ghul (llvm only, x86-64 Linux, experimental) uses the compiler's own code generator where it can, instead of LLVM")
+        out.write_line("--emit asm|ll (native only) writes out/native[-<mode>]-{{asm,ll}}/<name>.{{s,ll}} instead of a program")
+        out.write_line("--code-generator ghul (native only, x86-64 Linux, experimental) uses the compiler's own code generator where it can, instead of LLVM")
     si
 
     // The target `GHUL_TARGET` names, where it names one: how a `#!`
     // script, or anything else that cannot pass `--target`, chooses one.
     environment_target() -> string? is
         let named = System.Environment.get_environment_variable("GHUL_TARGET")
+
+        Ghul.Project.OLD_NAMES.check(named, "GHUL_TARGET")
 
         return if named? /\ named.length > 0 then named else null fi
     si
@@ -806,9 +808,9 @@ namespace Ghul.Cli is
             return 1
         fi
 
-        // `--llvm` asks for the llvm-built compiler, as a compiler host of
-        // llvm does.
-        let forced = if llvm_built then Ghul.Project.CompilerHost.LLVM elif host_named then named_host else configured fi
+        // `--llvm` asks for the native compiler, as a compiler host of
+        // native does.
+        let forced = if llvm_built then Ghul.Project.CompilerHost.NATIVE elif host_named then named_host else configured fi
 
         let component = COMPONENTS.named(MACHINE.this_machine(), positional[0], forced)
 
@@ -1247,7 +1249,7 @@ namespace Ghul.Cli is
     // when they are updated. A compiler or ghul-llvm the environment names
     // is a request for that one, so it is part of the name.
     script_directory(script: ARRAY[ubyte], target: Ghul.Project.BuildTarget) -> string is
-        let key = Text.StringBuilder("{Ghul.Project.BUILD_TARGETS.name(target)} format-{SCRIPT_CACHE_FORMAT}")
+        let key = Text.StringBuilder("{Ghul.Project.BUILD_TARGETS.compiler_name(target)} format-{SCRIPT_CACHE_FORMAT}")
 
         for name in ["GHUL_COMPILER", "GHUL_LLVM"] do
             if let value = System.Environment.get_environment_variable(name) /\ value.length > 0 then
@@ -1498,7 +1500,8 @@ namespace Ghul.Cli is
                     fi
 
                     case args[i]
-                    when "llvm" then
+                    when "native", "llvm" then
+                        Ghul.Project.OLD_NAMES.check(args[i], "--target")
                         want_llvm = true
                     when "dotnet" then
                         want_llvm = false
@@ -1537,7 +1540,7 @@ namespace Ghul.Cli is
         let options = REPL_OPTIONS.parse(args)
 
         if !options? then
-            Std.error.write_line("usage: ghul repl [--target dotnet|llvm] [--no-server] [--no-default-use] [--theme dark|light|none] [--protocol]")
+            Std.error.write_line("usage: ghul repl [--target dotnet|native] [--no-server] [--no-default-use] [--theme dark|light|none] [--protocol]")
 
             return 1
         fi
@@ -1872,6 +1875,8 @@ namespace Ghul.Cli is
 
         let named = command_line.target ?? environment_target()
 
+        Ghul.Project.OLD_NAMES.check(command_line.target, "--target")
+
         let chosen = Ghul.Project.PROJECT_LOADER.choose(
             Directory.get_current_directory(), named, MACHINE_TARGETS(false, global_defaults.host_wasm, Ghul.Project.PROJECT_LOADER.host_wasm(Directory.get_current_directory())))
 
@@ -1932,7 +1937,7 @@ namespace Ghul.Cli is
         si
 
         if command_line.emit? /\ project.target != Ghul.Project.BuildTarget.LLVM then
-            say("--emit: llvm target only")
+            say("--emit: native target only")
             return 1
         fi
 
@@ -2397,6 +2402,9 @@ namespace Ghul.Cli is
             // project as it is built. Global defaults that can't be read are
             // left out here; the build itself reports them.
             let named = options.target ?? environment_target()
+
+            Ghul.Project.OLD_NAMES.check(options.target, "--target")
+
             let global_problem: string? mut = null
             let global_host = Ghul.Project.GLOBAL_DEFAULTS.read(Ghul.Project.GLOBAL_DEFAULTS.path(), global_problem ref).host_wasm
 
@@ -2472,6 +2480,8 @@ namespace Ghul.Cli is
             print_usage(Std.out)
             return 0
         fi
+
+        Ghul.Project.OLD_NAMES.handler = (message: string) -> void => LOG.say(message)
 
         if let warning = Ghul.Project.COMPILER_HOST.retired_variable_warning() then
             LOG.say(warning)

@@ -159,7 +159,7 @@ namespace Ghul.Cli.Tests is
             try
                 _project(Path.combine(scratch, "app"), "app", "\"wasm\"", "\"zeta\": {{ \"path\": \"../zeta\" }}, \"alpha\": {{ \"path\": \"../alpha\" }}")
                 _project(Path.combine(scratch, "zeta"), "zeta", "\"wasm\"", "\"alpha\": {{ \"path\": \"../alpha\" }}, \"beta\": {{ \"path\": \"../beta\" }}")
-                _project(Path.combine(scratch, "beta"), "beta", "\"wasm\", \"llvm\"", "\"alpha\": {{ \"path\": \"../alpha\" }}")
+                _project(Path.combine(scratch, "beta"), "beta", "\"wasm\", \"native\"", "\"alpha\": {{ \"path\": \"../alpha\" }}")
                 _project(Path.combine(scratch, "alpha"), "alpha", "\"wasm\"", "")
 
                 let found = DEPENDENCY_LIBRARIES.find(_manifest(Path.combine(scratch, "app")), Path.combine(scratch, "app"), LIBRARY_CACHE(Path.combine(scratch, "cache")), BuildTarget.WASM)
@@ -178,11 +178,11 @@ namespace Ghul.Cli.Tests is
             let scratch = _scratch()
 
             try
-                _project(Path.combine(scratch, "app"), "app", "\"wasm\", \"llvm\"", "\"native\": {{ \"path\": \"../native\" }}")
+                _project(Path.combine(scratch, "app"), "app", "\"wasm\", \"native\"", "\"native\": {{ \"path\": \"../native\" }}")
                 Directory.create_directory(Path.combine(scratch, "native", "src"))
                 File.write_all_text(
                     Path.combine(scratch, "native", "ghul-project.json"),
-                    "{{ \"name\": \"native\", \"kind\": \"library\", \"targets\": [\"wasm\", \"llvm\"], \"llvm\": {{ \"link\": [\"c/lib.a\"], \"libraries\": [\"m\"], \"library-paths\": [\"c\"] }}, \"wasm\": {{ \"externs\": \"host/x.mjs\" }} }}")
+                    "{{ \"name\": \"native\", \"kind\": \"library\", \"targets\": [\"wasm\", \"native\"], \"native\": {{ \"link\": [\"c/lib.a\"], \"libraries\": [\"m\"], \"library-paths\": [\"c\"] }}, \"wasm\": {{ \"externs\": \"host/x.mjs\" }} }}")
 
                 let found = DEPENDENCY_LIBRARIES.find(_manifest(Path.combine(scratch, "app")), Path.combine(scratch, "app"), LIBRARY_CACHE(Path.combine(scratch, "cache")), BuildTarget.LLVM)
 
@@ -306,7 +306,7 @@ namespace Ghul.Cli.Tests is
 
             try
                 _project(Path.combine(scratch, "app"), "app", "\"wasm\"", "\"lib\": {{ \"path\": \"../lib\" }}")
-                _project(Path.combine(scratch, "lib"), "lib", "\"llvm\"", "")
+                _project(Path.combine(scratch, "lib"), "lib", "\"native\"", "")
 
                 let found = DEPENDENCY_LIBRARIES.find(_manifest(Path.combine(scratch, "app")), Path.combine(scratch, "app"), LIBRARY_CACHE(Path.combine(scratch, "cache")), BuildTarget.WASM)
 
@@ -321,12 +321,12 @@ namespace Ghul.Cli.Tests is
             let scratch = _scratch()
 
             try
-                _project(Path.combine(scratch, "app"), "app", "\"llvm\"", "\"lib\": {{ \"path\": \"../lib\" }}")
+                _project(Path.combine(scratch, "app"), "app", "\"native\"", "\"lib\": {{ \"path\": \"../lib\" }}")
                 _project(Path.combine(scratch, "lib"), "lib", "\"wasm\"", "")
 
                 let found = DEPENDENCY_LIBRARIES.find(_manifest(Path.combine(scratch, "app")), Path.combine(scratch, "app"), LIBRARY_CACHE(Path.combine(scratch, "cache")), BuildTarget.LLVM)
 
-                assert _message(found) =~ "lib: target llvm not supported" else _message(found)
+                assert _message(found) =~ "lib: target native not supported" else _message(found)
             finally
                 _delete(scratch)
             yrt
