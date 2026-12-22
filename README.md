@@ -48,6 +48,9 @@ Install `ghul` with the install script for your platform. If you already
 use .NET, you can install it as a .NET tool instead (see
 [as a .NET tool](#as-a-net-tool)).
 
+`ghul` needs `git`, which it uses to fetch the libraries it builds with. If
+the machine doesn't have `git`, the install script prints a warning.
+
 ### with the install script
 
 On Linux and macOS:
@@ -152,9 +155,9 @@ script's target like this:
    script on wasm instead and says why on standard error.
 3. Everywhere else, `ghul` builds for wasm.
 
-`ghul` caches each compiled script. The cache key is the script, the target,
-the compiler, and the libraries and `ghul-llvm` it was built with, so a
-script is compiled only once. When a script compiles cleanly, `ghul` doesn't
+`ghul` compiles a script once for each target and keeps the result. If the
+script hasn't changed, `ghul` runs that result without using the network,
+even after you update `ghul`, the compiler or a library. When a script compiles cleanly, `ghul` doesn't
 print anything about it.
 
 Programs built for llvm and wasm can use almost all of the ghūl runtime
@@ -234,7 +237,8 @@ curl -fsSL https://example.com/greet.ghul | ghul -
 ```
 
 `--no-cache` makes `ghul` compile the script again, even if the cache already
-holds a build of it. Write the option before the script, or before `run` or
+holds a build of it. The new build uses the newest compiler and libraries on
+the machine. Write the option before the script, or before `run` or
 `compile`. Use it when a cached build looks wrong. `ghul cache clear` empties
 the whole cache.
 
@@ -309,7 +313,9 @@ a fresh install puts it in place. If `ghul` was installed as a .NET tool,
 `ghul update` tells you to run `dotnet tool update -g ghul.cli` instead.
 
 `ghul update` then updates every component that is installed: each compiler,
-ghul-llvm, Node.js and the wasmtime host. It leaves a component that isn't
+ghul-llvm, ghul-runtime, Node.js and the wasmtime host. Scripts you write or
+change after that are built with the new versions. A script that hasn't
+changed keeps the build it has. It leaves a component that isn't
 installed alone, and doesn't mention it. It prints only what it is doing and
 what went wrong. `ghul update --check` reports which components have a newer
 release, and doesn't change anything.
@@ -415,8 +421,14 @@ session's commands.
 ## how it works
 
 `ghul` compiles a script once for each combination of script content and
-compiler version, and caches the result under `~/.cache/ghul-cli/scripts`.
-When you run a script that hasn't changed, `ghul` runs the cached build.
+target, and caches the result under `~/.cache/ghul-cli/scripts`. When you run
+a script that hasn't changed, `ghul` runs the cached build. It doesn't look
+for newer versions of anything first. If you set `GHUL_COMPILER` or
+`GHUL_LLVM`, `ghul` keeps a separate build for each value.
+
+To compile a new or changed script, `ghul` uses the newest compiler,
+ghul-runtime and `ghul-llvm` already on the machine. It uses the network only
+to fetch one that is missing. `ghul update` fetches newer versions.
 
 `ghul` passes everything after the script path to the script as its
 command-line arguments. The script's exit code becomes `ghul`'s exit code.

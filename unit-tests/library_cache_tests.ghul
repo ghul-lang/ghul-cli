@@ -99,6 +99,31 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        the_highest_release_is_the_highest_fetched_and_not_the_highest_published() is
+            let scratch = _scratch()
+
+            try
+                let repository = _repository(scratch)
+                let url = _url(repository)
+                let cache = LIBRARY_CACHE(Path.combine(scratch, "cache"))
+
+                assert !cache.highest_release(url)?
+
+                for tag in ["v1.9.0", "v1.10.0", "v2.0.0"] do
+                    _git(repository, ["tag", tag])
+                od
+
+                _found(cache.fetch_tag(url, "v1.10.0"))
+                _found(cache.fetch_tag(url, "v1.9.0"))
+                _delete(repository)
+
+                assert (cache.highest_release(url) ?? "none") =~ "v1.10.0"
+            finally
+                _delete(scratch)
+            yrt
+        si
+
+        @Test()
         a_branch_is_fetched_as_the_files_of_its_head() is
             let scratch = _scratch()
 

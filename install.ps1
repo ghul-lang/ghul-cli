@@ -2,8 +2,9 @@
 # part of it: the first build fetches one.
 #
 # Needs Windows PowerShell 5.1 or PowerShell 7, which every supported Windows
-# has. It needs nothing else: no .NET SDK, no .NET runtime and no build
-# tooling.
+# has. ghul itself needs git, which it fetches libraries with: without git,
+# this script installs ghul and prints a warning. You don't need the .NET SDK
+# or runtime.
 #
 #   irm https://raw.githubusercontent.com/ghul-lang/ghul-cli/main/install.ps1 | iex
 #
@@ -36,6 +37,8 @@ function Usage {
     Say '  --no-node         do not fetch Node.js'
     Say '  --dry-run         show what would be done'
     Say '  --help            this text'
+    Say ''
+    Say 'ghul needs git, to fetch the libraries it builds with.'
 }
 
 # --- arguments ---------------------------------------------------------------
@@ -87,6 +90,10 @@ switch ($architecture) {
     'X64' { $rid = 'win-x64' }
     'Arm64' { $rid = 'win-arm64' }
     default { Fail "unsupported platform: Windows $architecture; use dotnet tool install -g ghul.cli" }
+}
+
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+    Say 'ghul: warning: git not found: install git, which ghul needs to fetch libraries'
 }
 
 # --- how we fetch ------------------------------------------------------------

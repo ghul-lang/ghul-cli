@@ -209,7 +209,7 @@ namespace Ghul.Project is
             mode: BUILD_MODE,
             say: (string) -> void
         ) -> int static =>
-            build(project, compiler, compiler_version, runtime_assembly, cache, linker, mode, say, LIST[string](), false)
+            build(project, compiler, compiler_version, runtime_assembly, cache, linker, mode, say, LIST[string](), false, null)
 
         /// Compiles `project` as `build` does, with `extra` added to the
         /// compiler's arguments, and, where `quiet`, without the line the
@@ -226,6 +226,8 @@ namespace Ghul.Project is
         /// - say: where a problem of the build's own is reported
         /// - extra: arguments added to the compiler's own
         /// - quiet: whether to leave out the compiler's success line
+        /// - shown_as: what to call the project's one source file in the
+        ///   compiler's messages, or null to show its path
         build(
             project: LOADED_PROJECT,
             compiler: COMPILER_PROCESS,
@@ -236,7 +238,8 @@ namespace Ghul.Project is
             mode: BUILD_MODE,
             say: (string) -> void,
             extra: Collections.List[string],
-            quiet: bool
+            quiet: bool,
+            shown_as: string?
         ) -> int static is
             let manifest = project.manifest
 
@@ -244,7 +247,7 @@ namespace Ghul.Project is
                 return 1
             fi
 
-            let status = _build(project, compiler, compiler_version, runtime_assembly, cache, linker, mode, say, extra, quiet)
+            let status = _build(project, compiler, compiler_version, runtime_assembly, cache, linker, mode, say, extra, quiet, shown_as)
 
             // A listing builds no program for the commands to work on.
             if status != 0 \/ mode.emit? then
@@ -288,7 +291,8 @@ namespace Ghul.Project is
             mode: BUILD_MODE,
             say: (string) -> void,
             extra: Collections.List[string],
-            quiet: bool
+            quiet: bool,
+            shown_as: string?
         ) -> int static is
             let compiled_in = libraries(project, cache, say)
 
@@ -297,7 +301,11 @@ namespace Ghul.Project is
             fi
 
             let output = output_path(project, mode)
-            let sources = SOURCE_SET.expand(project.directory, project.manifest.sources)
+            // A source shown under another name is given by its bare file name,
+            // so that no message compiled into the program holds the
+            // directory it was built in.
+            let sources = if shown_as? then project.manifest.sources else SOURCE_SET.expand(project.directory, project.manifest.sources) fi
+            let renamed = if shown_as? then (from = sources[0], to = shown_as) else null fi
             let listing = if project.target == BuildTarget.LLVM then mode.emit else null fi
 
             if listing? /\ !linker? then
@@ -341,7 +349,7 @@ namespace Ghul.Project is
 
                 File.write_all_text(response_file, RESPONSE_FILE.text(arguments))
 
-                let status = _compile(compiler, response_file, project.directory, linker, say, quiet)
+                let status = _compile(compiler, response_file, project.directory, linker, say, quiet, renamed)
 
                 if status == 0 /\ listing? then
                     return _write_listing(linker!, module, mode.level, listing, output, say)
@@ -560,7 +568,7 @@ namespace Ghul.Project is
         // Runs the compiler on the response file. Its standard output goes
         // to standard error, so this tool's own standard output is left to
         // the program a `run` starts.
-        _compile(compiler: COMPILER_PROCESS, response_file: string, directory: string, linker: string?, say: (string) -> void, quiet: bool) -> int static is
+        _compile(compiler: COMPILER_PROCESS, response_file: string, directory: string, linker: string?, say: (string) -> void, quiet: bool, renamed: (from: string, to: string)?) -> int static is
             let start_info = System.Diagnostics.ProcessStartInfo()
 
             start_info.file_name = compiler.file_name
@@ -582,7 +590,7 @@ namespace Ghul.Project is
             if let process: System.Diagnostics.Process = PROCESS_START.start(start_info) then
                 let copied = process.standard_output.base_stream.copy_to_async(IO.Std.open_standard_error())
 
-                let refused = _pass_on(process.standard_error, quiet)
+                let refused = _pass_on(process.standard_error, quiet, renamed)
 
                 process.wait_for_exit()
                 copied.wait()
@@ -607,8 +615,9 @@ namespace Ghul.Project is
         // Copies what the compiler writes to standard error to this
         // process's, a line at a time, leaving out its success line when
         // `quiet`. Once the compiler says it does not know an option nothing
-        // more is copied, and the option is returned.
-        _pass_on(reader: IO.TextReader, quiet: bool) -> string? static is
+        // more is copied, and the option is returned. A line about the
+        // `renamed` source file names it as the user knows it.
+        _pass_on(reader: IO.TextReader, quiet: bool, renamed: (from: string, to: string)?) -> string? static is
             let refused: string? mut = null
 
             while let line = reader.read_line() do
@@ -616,13 +625,20 @@ namespace Ghul.Project is
                     if let unknown = COMPILER_REFUSAL.unknown_in(line) then
                         refused = unknown
                     elif (line !~ SUCCESS_LINE) \/ !quiet then
-                        IO.Std.error.write_line(line)
+                        IO.Std.error.write_line(_renamed(line, renamed))
                     fi
                 fi
             od
 
             return refused
         si
+
+        _renamed(line: string, renamed: (from: string, to: string)?) -> string static =>
+            if renamed? /\ line.starts_with("{renamed.from}:") then
+                "{renamed.to}{line.substring(renamed.from.length)}"
+            else
+                line
+            fi
     si
 
     /// Runs a project's build: a `dotnet` program with the .NET host, a wasm

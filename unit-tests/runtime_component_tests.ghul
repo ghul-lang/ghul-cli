@@ -1,0 +1,90 @@
+namespace Ghul.Cli.Tests is
+    use Collections.LIST
+    use IO.Directory
+    use IO.File
+    use IO.Path
+
+    use Ghul.Cli.RUNTIME_COMPONENT
+    use Ghul.Project.GIT
+    use Ghul.Project.GIT_RESULT
+    use Ghul.Project.LIBRARY_CACHE
+    use Ghul.Repl.Host.COMPILER_STORE
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    // The ghul-runtime that `ghul update` keeps up to date for scripts, from a
+    // repository with releases v1.0.0 and v1.1.0.
+    @TestClass()
+    class RUNTIME_COMPONENT_TESTS is
+        init() is si
+
+        _git(directory: string, arguments: ARRAY[string]) is
+            let result = GIT.run(LIST[string](arguments), directory)
+
+            assert result.succeeded else "git {string.join(" ", arguments)} failed: {result.error}"
+        si
+
+        _repository(scratch: string) -> string is
+            let repository = Path.combine(scratch, "repository")
+
+            Directory.create_directory(repository)
+
+            _git(repository, ["init", "--quiet"])
+            _git(repository, ["config", "user.email", "test@example.com"])
+            _git(repository, ["config", "user.name", "test"])
+
+            for tag in ["v1.0.0", "v1.1.0"] do
+                File.write_all_text(Path.combine(repository, "lib.ghul"), tag)
+                _git(repository, ["add", "."])
+                _git(repository, ["commit", "--quiet", "-m", tag])
+                _git(repository, ["tag", tag])
+            od
+
+            return repository
+        si
+
+        _delete(path: string) is
+            for file in Directory.get_files(path, "*", IO.SearchOption.ALL_DIRECTORIES) do
+                File.set_attributes(file, IO.FileAttributes.NORMAL)
+            od
+
+            Directory.delete(path, true)
+        si
+
+        @Test()
+        an_older_release_is_replaced_for_later_builds() is
+            let scratch = Path.combine(Path.get_temp_path(), "ghul-rc-{System.Guid.new_guid().to_string("N").substring(0, 8)}")
+
+            try
+                let url = IO.Uri(_repository(scratch)).absolute_uri
+                let cache = LIBRARY_CACHE(Path.combine(scratch, "cache"))
+                let component = RUNTIME_COMPONENT(cache, url, COMPILER_STORE(Path.combine(scratch, "compilers")))
+
+                assert !component.installed()?
+
+                assert cache.fetch_tag(url, "v1.0.0")?
+                assert (component.installed() ?? "none") =~ "1.0.0"
+
+                let latest = component.latest()
+
+                // Looking for the newest release leaves scripts on the one held.
+                assert latest! =~ "v1.1.0"
+                assert !component.is_current(latest!)
+                assert (cache.highest_release(url) ?? "none") =~ "v1.0.0"
+
+                assert component.install(latest!, true, (line: string) -> void is si)?
+                assert component.is_current(latest!)
+                assert (cache.highest_release(url) ?? "none") =~ "v1.1.0"
+            finally
+                _delete(scratch)
+            yrt
+        si
+
+        @Test()
+        a_missing_git_is_reported_as_git_to_install() is
+            assert GIT_RESULT.missing().problem("cannot list releases") =~ GIT_RESULT.MISSING
+            assert GIT_RESULT(128, "", "fatal: no\n").problem("cannot list releases") =~ "cannot list releases: fatal: no"
+        si
+    si
+si

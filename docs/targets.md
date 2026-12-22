@@ -89,7 +89,9 @@ compiler than the one installed, the compile fails with the compiler's own
 error. Run `ghul update` to bring the compiler up to date.
 
 A script isn't a project and doesn't declare anything. `ghul` builds a script
-with the newest release of each library.
+with the newest release of ghul-runtime on the machine, and fetches the newest
+release only if the machine doesn't have one. `ghul update` fetches a newer
+release for later builds.
 
 ### other libraries
 

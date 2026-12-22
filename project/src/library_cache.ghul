@@ -86,6 +86,40 @@ namespace Ghul.Project is
             yrt
         si
 
+        /// The highest release of the repository at `url` whose files are
+        /// here, as its tag, or null where none are. Nothing is fetched.
+        ///
+        /// - url: the repository, as `git clone` takes it
+        highest_release(url: string) -> string? is
+            let repository = Path.join([root, repository_directory_name(url)])
+            let tags = Path.join([repository, "tags"])
+
+            if !Directory.exists(tags) then
+                return null
+            fi
+
+            let best: string? mut = null
+            let best_version: System.Version? mut = null
+
+            for record in Directory.get_files(tags) do
+                let tag = Path.get_file_name(record) ?? ""
+                let version: System.Version? mut
+
+                if
+                    tag.starts_with("v") /\
+                    System.Version.try_parse(tag.substring(1), version ref) /\
+                    version? /\
+                    (!best_version? \/ version > best_version) /\
+                    _recorded(repository, record)?
+                then
+                    best = tag
+                    best_version = version
+                fi
+            od
+
+            return best
+        si
+
         /// The files of the commit at the head of `branch` in the repository at
         /// `url`, fetching them first if they are not already here. The head
         /// is looked up each time, so a branch that has moved is fetched
@@ -143,7 +177,7 @@ namespace Ghul.Project is
             let result = GIT.run_with_retries(LIST[string](["ls-remote", url, branch_ref]), null, () is si)
 
             if !result.succeeded then
-                return ERROR("cannot read {url}: {result.error.trim()}")
+                return ERROR(result.problem("cannot read {url}"))
             fi
 
             for line in result.output.split(['\n']) do
@@ -225,7 +259,7 @@ namespace Ghul.Project is
             let result = GIT.run_with_retries(LIST[string](["ls-remote", url, tag_ref, "{tag_ref}^{{}}"]), null, () is si)
 
             if !result.succeeded then
-                return ERROR("cannot read {url}: {result.error.trim()}")
+                return ERROR(result.problem("cannot read {url}"))
             fi
 
             let direct: string? mut = null
@@ -265,7 +299,7 @@ namespace Ghul.Project is
                     () is _delete(scratch); si)
 
                 if !cloned.succeeded then
-                    return ERROR("cannot fetch {tag} from {url}: {cloned.error.trim()}")
+                    return ERROR(cloned.problem("cannot fetch {tag} from {url}"))
                 fi
 
                 let head = GIT.run(LIST[string](["rev-parse", "HEAD"]), scratch)

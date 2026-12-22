@@ -131,6 +131,74 @@ namespace Ghul.Cli is
         si
     si
 
+    /// The ghul-runtime scripts are built with: its sources, which a wasm or
+    /// llvm build compiles in, and its assembly, which a dotnet build
+    /// references, each where this machine has it.
+    ///
+    /// - cache: where fetched libraries are kept
+    /// - repository: where ghul-runtime is fetched from
+    /// - dotnet_compiler: the compiler that runs on .NET, whose own runtime
+    ///   counts as held
+    class RUNTIME_COMPONENT(_cache: Ghul.Project.LIBRARY_CACHE, _repository: string, _dotnet_compiler: Host.COMPILER_STORE): Component is
+        title() -> string => "ghul-runtime"
+
+        /// The release held, or the older of the two where the sources and
+        /// the assembly are at different releases.
+        installed() -> string? is
+            let sources = _sources()
+            let assembly = _assembly()
+
+            if !sources? then
+                return assembly
+            elif !assembly? then
+                return sources
+            fi
+
+            return if System.Version(sources) < System.Version(assembly) then sources else assembly fi
+        si
+
+        latest() -> Result[string, string] =>
+            Ghul.Project.LIBRARY_RESOLVER(_cache).latest(title(), _repository)
+
+        has(version: string) -> bool =>
+            if let held = installed() then held =~ _number(version) else false fi
+
+        is_current(latest: string) -> bool =>
+            if let held = installed() then System.Version(held) >= System.Version(_number(latest)) else false fi
+
+        install(version: string, is_newest: bool, say: (string) -> void) -> Result[unit, string] is
+            let wants_sources = _sources()? \/ !_assembly()?
+
+            if wants_sources then
+                if let (error): ERROR = _cache.fetch_tag(_repository, version) then
+                    return ERROR(error)
+                fi
+            fi
+
+            if let held = _assembly() /\ System.Version(held) < System.Version(_number(version)) then
+                if let (error): ERROR = Ghul.Project.RUNTIME_ASSEMBLY.fetch(_cache, _number(version)) then
+                    return ERROR(error)
+                fi
+            fi
+
+            return OK(unit())
+        si
+
+        _sources() -> string? =>
+            if let tag = _cache.highest_release(_repository) then _number(tag) else null fi
+
+        // Only a machine with the compiler that runs on .NET builds scripts
+        // against the assembly.
+        _assembly() -> string? =>
+            if let version = _dotnet_compiler.highest_version() then
+                Ghul.Project.RUNTIME_ASSEMBLY.highest_held(_cache, _dotnet_compiler.runtime_assembly(version))
+            else
+                null
+            fi
+
+        _number(tag: string) -> string => if tag.starts_with("v") then tag.substring(1) else tag fi
+    si
+
     /// The Node.js that runs the wasm-built compiler and wasm programs.
     class NODE_COMPONENT: Component is
         init() is si
@@ -247,6 +315,10 @@ namespace Ghul.Cli is
             let others = LIST[Component]()
 
             others.add(LLVM_COMPONENT(machine))
+            others.add(RUNTIME_COMPONENT(
+                Ghul.Project.LIBRARY_CACHE.for_this_user(),
+                Ghul.Project.RUNTIME_LIBRARY.repository(),
+                COMPILER_PLAN.store(CompilerKind.MANAGED)))
             others.add(NODE_COMPONENT())
             others.add(WASMTIME_COMPONENT())
 

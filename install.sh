@@ -3,8 +3,9 @@
 # Installs ghul-cli, compiled with Native AOT. The compiler is not part of it:
 # the first build fetches one.
 #
-# Needs a POSIX shell, tar, and curl or wget. It needs nothing else: no .NET
-# SDK, no .NET runtime, and no build tooling. What it installs is the same
+# Needs a POSIX shell, tar, and curl or wget. ghul itself needs git, which it
+# fetches libraries with: without git, this script installs ghul and prints a
+# warning. You don't need the .NET SDK or runtime. What it installs is the same
 # whether or not this machine ever had .NET on it: the tool, plus, on macOS, a
 # private Node.js where the machine doesn't have a Node that ghul can run
 # with (see --help).
@@ -39,6 +40,8 @@ usage: install.sh [--version <tag>] [--dir <path>] [--node | --no-node] [--dry-r
   --no-node         do not fetch Node.js
   --dry-run         show what would be done
   --help            this text
+
+ghul needs git, to fetch the libraries it builds with.
 EOF
 }
 
@@ -207,6 +210,10 @@ elif command -v shasum >/dev/null 2>&1; then
     checksum_of() { shasum -a 256 "$1" | cut -d' ' -f1; }
 else
     fail "sha256sum or shasum required"
+fi
+
+if ! command -v git >/dev/null 2>&1; then
+    say "ghul: warning: git not found: install git, which ghul needs to fetch libraries"
 fi
 
 # --- which release -----------------------------------------------------------

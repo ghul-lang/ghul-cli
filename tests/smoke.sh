@@ -46,33 +46,59 @@ echo "smoke: first run (install + compile)..." >&2
 out="$(dotnet "$cli" "$script" world)"
 check "$out" "hello, world" "first run output"
 
-# A cache hit builds and downloads nothing. A second run that writes there
-# recompiled the script, or fetched a release published since the first run
-# resolved its dependencies; after a fetch the pair runs once more, since a
-# second release can't land within seconds.
-second_run_writes() {
-    touch "$scratch/before-second-run"
-    out="$(dotnet "$cli" "$script" again 2> "$scratch/second-run.err")"
-    cat "$scratch/second-run.err" >&2
-    check "$out" "hello, again" "second run output"
-    # Every run records which release it chose, under */chosen/; anything
-    # else written is a build or a download.
-    written="$(find "$HOME/.cache/ghul-cli" -newer "$scratch/before-second-run" -type f -not -path '*/chosen/*')"
+# Runs the tool with no way out to the network: HTTP goes to a proxy that
+# isn't there, and git records that it was started and fails.
+mkdir -p "$scratch/no-git"
+printf '#!/bin/sh\necho "git $*" >> "%s"\nexit 1\n' "$scratch/git-calls" > "$scratch/no-git/git"
+chmod +x "$scratch/no-git/git"
+offline() {
+    PATH="$scratch/no-git:$PATH" HTTPS_PROXY=http://127.0.0.1:1 HTTP_PROXY=http://127.0.0.1:1 \
+        dotnet "$cli" "$@"
+}
+check_no_git() {
+    if [[ -e "$scratch/git-calls" ]]; then
+        echo "smoke: $1 started git:" >&2
+        cat "$scratch/git-calls" >&2
+        exit 1
+    fi
 }
 
-echo "smoke: second run (cache hit)..." >&2
-second_run_writes
-if [[ -n "$written" ]] && grep -q "^ghul: fetching" "$scratch/second-run.err"; then
-    echo "smoke: the second run fetched a new release; running the pair again..." >&2
-    out="$(dotnet "$cli" "$script" world)"
-    check "$out" "hello, world" "first run output"
-    second_run_writes
-fi
+echo "smoke: second run (cache hit) builds nothing and uses no git, network or compiler..." >&2
+cache_dir="$HOME/.cache/ghul-cli"
+touch "$scratch/before-second-run"
+mv "$cache_dir/compilers" "$scratch/compilers-aside"
+out="$(offline "$script" again)"
+mv "$scratch/compilers-aside" "$cache_dir/compilers"
+check "$out" "hello, again" "second run output"
+check_no_git "a cached run"
+written="$(find "$cache_dir" -newer "$scratch/before-second-run" -type f)"
 if [[ -n "$written" ]]; then
     echo "smoke: the second run wrote to the cache, so it wasn't a cache hit:" >&2
     echo "$written" >&2
     exit 1
 fi
+
+echo "smoke: an edited script builds offline with what is on the machine..." >&2
+edited="$scratch/edited.ghul"
+sed 's/hello, /edited, /' "$script" > "$edited"
+out="$(offline "$edited" offline)"
+check "$out" "edited, offline" "edited script output"
+check_no_git "building an edited script"
+
+echo "smoke: a script's compile errors name the path it was given as..." >&2
+printf 'let x: int = "a"\n' > "$scratch/broken.ghul"
+for given in broken.ghul ./broken.ghul "$scratch/broken.ghul" -; do
+    named="$given"
+    [[ "$given" != "-" ]] || named="stdin"
+    if err="$(cd "$scratch" && offline "$given" 2>&1 < broken.ghul)"; then
+        echo "smoke: expected a non-zero exit for a script that doesn't compile" >&2
+        exit 1
+    fi
+    if [[ "$err" != "$named: 1,"* || "$err" == *"/scripts/"* ]]; then
+        echo "smoke: expected the error to start '$named: 1,', got: $err" >&2
+        exit 1
+    fi
+done
 
 echo "smoke: 'ghul update' under .NET names the dotnet tool command..." >&2
 update_out="$(dotnet "$cli" update 2>&1)" || {

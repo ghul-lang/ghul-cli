@@ -7,6 +7,20 @@ namespace Ghul.Project is
 
         /// `git` could not be started; `error` says why.
         not_run(error: string) -> GIT_RESULT static => GIT_RESULT(-1, "", error)
+
+        /// There is no `git` on this machine.
+        missing() -> GIT_RESULT static => not_run(MISSING)
+
+        /// What to tell the user when `git` failed: that it has to be
+        /// installed where there is none, and otherwise what was being done
+        /// and what `git` said.
+        ///
+        /// - doing: what could not be done, such as `cannot read <url>`
+        problem(doing: string) -> string =>
+            if error =~ MISSING then MISSING else "{doing}: {error.trim()}" fi
+
+        /// What a build says on a machine with no `git`.
+        MISSING: string static => "git not found: install git, which ghul needs to fetch libraries"
     si
 
     /// Runs the user's own `git`, with their configuration and credentials.
@@ -44,7 +58,7 @@ namespace Ghul.Project is
                     return GIT_RESULT(process.exit_code, output.result, error.result)
                 fi
             catch e: System.ComponentModel.Win32Exception
-                return GIT_RESULT.not_run("git not found")
+                return GIT_RESULT.missing()
             yrt
 
             return GIT_RESULT.not_run("cannot start git")
