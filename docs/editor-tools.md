@@ -62,7 +62,7 @@ command line.
 `response-file` and `compiler`. It takes `auto`, `dotnet`, `wasm` or
 `native`, and it overrides `defaults.compiler-host`. An editor passes its own
 setting here. With `auto`, `ghul` uses the configuration file's setting, and
-if that isn't set, makes the choice itself.
+if that isn't set, `ghul` makes the choice itself.
 
 If the manifest has problems, both commands report them on standard error
 and exit with a non-zero status.

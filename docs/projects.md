@@ -492,7 +492,7 @@ The repository's index says what the solution needs. `ghul rosetta` fetches
 everything at the commit the index was made from: the solution's sources into
 `src/`, and any file the solution reads beside the manifest, because the
 program runs from there. The manifest lists the targets the solution passes
-on: `native` if it builds and passes as a native executable, and `wasm` if it
+its tests on: `native` if it builds and passes as a native executable, and `wasm` if it
 runs as WebAssembly.
 
 A few solutions build only for .NET. `ghul rosetta` doesn't fetch those. It

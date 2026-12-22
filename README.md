@@ -281,7 +281,7 @@ says how `ghul` chooses among them.
 for a mirror or an offline network.
 
 `ghul install compiler --llvm` installs the native compiler, whatever
-`defaults.compiler-host` says. That compiler builds only for the `wasm` and
+`defaults.compiler-host` is set to. That compiler builds only for the `wasm` and
 `native` targets. `--compiler-host native` has the same effect. This compiler is
 published for Linux on x64 and arm64.
 
