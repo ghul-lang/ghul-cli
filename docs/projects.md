@@ -88,7 +88,7 @@ Only `name` is required. The other keys are:
 - `runs`: the program that `ghul run` and `ghul test` run for an `object`
   project, as described in [objects for C](#objects-for-c).
 - `wasm`, `native` and `dotnet`: settings that only that target reads.
-  `native` was called `llvm` before ghul-cli 12.6, and `ghul` still accepts
+  `native` was called `llvm` before ghul-cli 13, and `ghul` still accepts
   [the old name](targets.md#the-old-name-llvm).
   - `wasm.engine` chooses what runs the module (see
     [engines and global defaults](targets.md)).
