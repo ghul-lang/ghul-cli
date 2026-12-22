@@ -17,3 +17,4 @@ nupkg/
 output.txt
 .vs/*
 build/
+tests/projects/.targets-*/

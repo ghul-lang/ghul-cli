@@ -1,3 +1,0 @@
-entry() is
-    IO.Std.write_line("hello from wasm")
-si
