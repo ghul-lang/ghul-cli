@@ -68,6 +68,27 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        the_highest_held__is_the_highest_downloaded_with_its_assembly() is
+            let scratch = _scratch()
+
+            try
+                let cache = _cache(scratch)
+
+                for version in ["900.9.0", "900.10.0", "901.0.0"] do
+                    Directory.create_directory(RUNTIME_ASSEMBLY.directory(cache, version))
+                od
+
+                for version in ["900.9.0", "900.10.0"] do
+                    File.write_all_text(Path.combine(RUNTIME_ASSEMBLY.directory(cache, version), RUNTIME_ASSEMBLY.FILE_NAME), "")
+                od
+
+                assert (RUNTIME_ASSEMBLY.highest_held(cache, null) ?? "none") =~ "900.10.0"
+            finally
+                Directory.delete(scratch, true)
+            yrt
+        si
+
+        @Test()
         a_runtime_on_a_path__names_no_release() is
             let scratch = _scratch()
 

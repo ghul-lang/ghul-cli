@@ -34,7 +34,7 @@ namespace Ghul.Project is
                     let listed = GIT.run(LIST[string](["ls-remote", "--tags", "--refs", url]), null)
 
                     if !listed.succeeded then
-                        return ERROR("cannot list releases: {url}: {listed.error.trim()}")
+                        return ERROR(listed.problem("cannot list releases: {url}"))
                     fi
 
                     return OK(release_tags(listed.output))

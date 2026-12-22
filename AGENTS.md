@@ -48,7 +48,7 @@ looks for them.
   HTTP document rather than a .NET one. `GHUL_COMPILER_FEED` and
   `GHUL_COMPILER_AOT_BASE` name another feed and another release base.
   Computes a cache key from the
-  script's bytes and the installed compiler version, compiles into
+  script's bytes, its target and the cache format, compiles into
   `~/.cache/ghul-cli/scripts/<key>` when that cache entry doesn't already
   exist (or unconditionally under `--no-cache`), and runs the result. Both
   the install and the compile-into-a-cache-entry steps take a file lock
@@ -295,6 +295,8 @@ dotnet test unit-tests
   tool spawns for its own purposes (installing the compiler) has its stdout
   redirected and, on failure, forwarded to this tool's own stderr — never
   left to leak onto stdout.
-- The cache key must change whenever the compiled output could differ.
-  Today that's the script's content plus the installed compiler version;
-  extend it rather than replace it if another input starts mattering.
+- An unchanged script keeps the build it has, whatever is updated: the cache
+  key is the script's text, the target and `SCRIPT_CACHE_FORMAT`, plus a
+  compiler or ghul-llvm the environment names. A cached run looks up no
+  version, starts no `git` and uses no network. Raise `SCRIPT_CACHE_FORMAT`
+  when this tool can no longer run what an earlier one cached.

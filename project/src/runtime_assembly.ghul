@@ -111,6 +111,63 @@ namespace Ghul.Project is
             return _download(wanted, cached)
         si
 
+        /// The highest release whose assembly is on this machine: the
+        /// compiler's own, one this tool downloaded, or one in the NuGet
+        /// packages folder. Null where there is none.
+        ///
+        /// - cache: where fetched libraries are kept
+        /// - bundled: the ghul-runtime the compiler carries, or null
+        highest_held(cache: LIBRARY_CACHE, bundled: string?) -> string? static is
+            let best: System.Version? mut = null
+
+            if let own = bundled then
+                best = _release_of(own)
+            fi
+
+            let roots = Collections.LIST[string]()
+
+            roots.add(Path.get_directory_name(directory(cache, "0.0.0"))!)
+
+            if let packages = _packages_folder() then
+                roots.add(Path.join([packages, PACKAGE]))
+            fi
+
+            for root in roots do
+                if Directory.exists(root) then
+                    for held in Directory.get_directories(root) do
+                        let name = Path.get_file_name(held) ?? ""
+                        let version: System.Version? mut
+
+                        if
+                            System.Version.try_parse(name, version ref) /\
+                            version? /\
+                            (!best? \/ version > best) /\
+                            (File.exists(Path.join([held, FILE_NAME])) \/ _in_packages_folder(name)?)
+                        then
+                            best = version
+                        fi
+                    od
+                fi
+            od
+
+            return if let found = best then found.to_string() else null fi
+        si
+
+        /// Puts release `version` on this machine, downloading it where it
+        /// isn't here already.
+        ///
+        /// - cache: where fetched libraries are kept
+        /// - version: the release
+        fetch(cache: LIBRARY_CACHE, version: string) -> Result[string, string] static is
+            let cached = Path.join([directory(cache, version), FILE_NAME])
+
+            if File.exists(cached) then
+                return OK(cached)
+            fi
+
+            return _download(version, cached)
+        si
+
         /// Where a downloaded release's assembly is kept: `runtimes/<version>`
         /// beside the library cache.
         ///
@@ -124,33 +181,28 @@ namespace Ghul.Project is
 
         // Whether the assembly at `path` is release `version`, read from its
         // assembly version, which carries the release's three parts.
-        _is_release(path: string, version: string) -> bool static is
+        _is_release(path: string, version: string) -> bool static =>
+            if let found = _release_of(path) then found.to_string() =~ version else false fi
+
+        // The release the assembly at `path` is, or null where it can't be
+        // read.
+        _release_of(path: string) -> System.Version? static is
             try
                 if let found = System.Reflection.AssemblyName.get_assembly_name(path).version then
-                    return "{found.major}.{found.minor}.{found.build}" =~ version
+                    return System.Version(found.major, found.minor, found.build)
                 fi
             catch e: Ghul.Exception
-                return false
+                return null
             yrt
 
-            return false
+            return null
         si
 
         // The assembly in the NuGet packages folder, where a .NET build has
         // restored that release: `NUGET_PACKAGES` where that is set, and
         // `~/.nuget/packages` otherwise.
         _in_packages_folder(version: string) -> string? static is
-            let named = System.Environment.get_environment_variable("NUGET_PACKAGES")
-            let home = System.Environment.get_environment_variable("HOME")
-
-            let root =
-                if named? /\ named.length > 0 then
-                    named
-                elif home? /\ home.length > 0 then
-                    Path.join([home, ".nuget", "packages"])
-                else
-                    null
-                fi
+            let root = _packages_folder()
 
             if !root? then
                 return null
@@ -171,6 +223,22 @@ namespace Ghul.Project is
             od
 
             return null
+        si
+
+        // The NuGet packages folder, or null where the environment names
+        // neither it nor a home directory.
+        _packages_folder() -> string? static is
+            let named = System.Environment.get_environment_variable("NUGET_PACKAGES")
+            let home = System.Environment.get_environment_variable("HOME")
+
+            return
+                if named? /\ named.length > 0 then
+                    named
+                elif home? /\ home.length > 0 then
+                    Path.join([home, ".nuget", "packages"])
+                else
+                    null
+                fi
         si
 
         // The package for `version`, read from the feed.
