@@ -220,7 +220,7 @@ The hosts are:
 directory under the compiler cache, `compilers`. The native compiler's
 directory is `compilers/llvm`.
 
-Before ghul-cli 12.5, `native` named the Native AOT compiler, and `llvm` named
+Before ghul-cli 12.6, `native` named the Native AOT compiler, and `llvm` named
 the compiler that is now `native`. You can no longer choose the Native AOT
 compiler by name. If you name any other
 host, or a host this machine can't have, `ghul` reports an error that names
@@ -251,7 +251,7 @@ reports it.
 
 ### the old name, llvm
 
-Before ghul-cli 12.5, the `native` target was called `llvm`. You can still use
+Before ghul-cli 12.6, the `native` target was called `llvm`. You can still use
 the old names, but `ghul` prints a warning, once for each run, and a later
 major version removes them:
 
