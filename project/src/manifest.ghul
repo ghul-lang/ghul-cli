@@ -210,11 +210,15 @@ namespace Ghul.Project is
         // on a dotnet build alone.
         dotnet_compiler_options: Collections.List[string] public
 
+        // `llvm.code-generator`: what generates an llvm build's machine code.
+        code_generator: CodeGenerator public
+
         init(..) is
             compiler_options = Collections.LIST[string]()
             wasm_compiler_options = Collections.LIST[string]()
             llvm_compiler_options = Collections.LIST[string]()
             dotnet_compiler_options = Collections.LIST[string]()
+            code_generator = CodeGenerator.LLVM
         si
 
         // The options given as written on a build for `target`: those for

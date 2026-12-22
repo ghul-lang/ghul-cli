@@ -9,6 +9,14 @@ namespace Ghul.Project is
     /// How the compiler is started: the program, and the arguments that
     /// come before the build's own.
     class COMPILER_PROCESS(file_name: string, leading_arguments: Collections.List[string]) is
+        /// What to tell a user who needs a newer compiler than this one, as
+        /// `COMPILER_REQUEST.remedy` gives it.
+        remedy: string public
+
+        init(..) is
+            remedy = "run ghul update"
+        si
+
         /// The directory the compiler is in: the one holding its assembly or
         /// loader where it runs on the .NET host or under Node, or the one
         /// holding the executable where it is native, or null where none is
@@ -353,7 +361,7 @@ namespace Ghul.Project is
 
                 File.write_all_text(response_file, RESPONSE_FILE.text(arguments))
 
-                let status = _compile(compiler, response_file, project.directory, linker, say, quiet, renamed)
+                let status = _compile(compiler, compiler_version, mode, response_file, project.directory, linker, say, quiet, renamed)
 
                 if status == 0 /\ listing? then
                     return _write_listing(linker!, module, mode.level, listing, output, say)
@@ -579,7 +587,7 @@ namespace Ghul.Project is
         // Runs the compiler on the response file. Its standard output goes
         // to standard error, so this tool's own standard output is left to
         // the program a `run` starts.
-        _compile(compiler: COMPILER_PROCESS, response_file: string, directory: string, linker: string?, say: (string) -> void, quiet: bool, renamed: (from: string, to: string)?) -> int static is
+        _compile(compiler: COMPILER_PROCESS, compiler_version: string, mode: BUILD_MODE, response_file: string, directory: string, linker: string?, say: (string) -> void, quiet: bool, renamed: (from: string, to: string)?) -> int static is
             let start_info = System.Diagnostics.ProcessStartInfo()
 
             start_info.file_name = compiler.file_name
@@ -607,7 +615,14 @@ namespace Ghul.Project is
                 copied.wait()
 
                 if let unknown = refused then
-                    IO.Std.error.write_line("ghul: {COMPILER_REFUSAL.message(unknown)}")
+                    let message =
+                        if mode.generator.is_ghul /\ unknown =~ CODE_GENERATOR_CHOICE.COMPILER_OPTION then
+                            mode.generator.not_supported(compiler_version, compiler.remedy)
+                        else
+                            COMPILER_REFUSAL.message(unknown)
+                        fi
+
+                    IO.Std.error.write_line("ghul: {message}")
 
                     return if process.exit_code == 0 then 1 else process.exit_code fi
                 fi

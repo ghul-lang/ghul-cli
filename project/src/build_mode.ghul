@@ -10,9 +10,10 @@ namespace Ghul.Project is
     si
 
     /// How a project is built: with or without debug information, at
-    /// which optimisation level, where one was asked for, and whether a
-    /// listing is written in place of the program.
-    class BUILD_MODE(debug: bool, optimise: int?, emit: Listing?) is
+    /// which optimisation level, where one was asked for, whether a
+    /// listing is written in place of the program, and what generates an
+    /// llvm build's machine code.
+    class BUILD_MODE(debug: bool, optimise: int?, emit: Listing?, generator: CODE_GENERATOR_CHOICE) is
         /// An ordinary build: no debug information, the compiler's default
         /// optimisation level, and the program itself.
         release: BUILD_MODE static => BUILD_MODE(false, null, null)
@@ -26,6 +27,15 @@ namespace Ghul.Project is
             init(debug, optimise, null)
         si
 
+        /// A build as the other arguments say, with LLVM generating the code.
+        ///
+        /// - debug: whether to build with debug information
+        /// - optimise: the level asked for, or null for the default
+        /// - emit: the listing to write, or null for the program itself
+        init(debug: bool, optimise: int?, emit: Listing?) is
+            init(debug, optimise, emit, CODE_GENERATOR_CHOICE(CodeGenerator.LLVM, false))
+        si
+
         /// The optimisation level the compiler builds an llvm program at
         /// when none is asked for: 0 for a debug build, 2 otherwise.
         default_optimise: int => if debug then 0 else 2 fi
@@ -36,9 +46,10 @@ namespace Ghul.Project is
 
         /// The suffix on `out/<target>` that keeps this build apart from the
         /// others: `-debug` for a debug build, then, for llvm, `-O<n>` where
-        /// the level asked for is not the default one, then `-asm` or `-ll`
-        /// where a listing is written. Only an llvm build is given a level or
-        /// writes a listing, so only an llvm build is kept apart by one.
+        /// the level asked for is not the default one, then `-ghul` where
+        /// ghūl's own code generator compiles it, then `-asm` or `-ll` where a
+        /// listing is written. Only an llvm build has these choices, so only
+        /// an llvm build is kept apart by them.
         ///
         /// - target: the target being built
         directory_suffix(target: BuildTarget) -> string is
@@ -51,10 +62,12 @@ namespace Ghul.Project is
             let level_part =
                 if let level = optimise /\ level != default_optimise then "-O{level}" else "" fi
 
+            let generator_part = if generator.is_ghul then "-ghul" else "" fi
+
             let listing_part =
                 if let listing = emit then "-{LISTINGS.name(listing)}" else "" fi
 
-            return "{debug_part}{level_part}{listing_part}"
+            return "{debug_part}{level_part}{generator_part}{listing_part}"
         si
     si
 

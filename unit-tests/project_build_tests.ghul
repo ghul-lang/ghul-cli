@@ -16,6 +16,8 @@ namespace Ghul.Cli.Tests is
     use Ghul.Project.ManifestKind
     use Ghul.Project.PROJECT_BUILD
     use Ghul.Project.PROJECT_COMMAND_LINE
+    use Ghul.Project.CODE_GENERATOR_CHOICE
+    use Ghul.Project.CodeGenerator
     use Ghul.Project.PROJECT_LOADER
     use Ghul.Project.PROJECT_RUN
     use Ghul.Project.RESPONSE_FILE
@@ -180,6 +182,17 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        a_build_with_the_ghul_code_generator_goes_beside_the_others() is
+            let root = IO.Path.combine("/", "project", "out")
+            let project = _project(ManifestKind.PROGRAM, BuildTarget.LLVM)
+            let ghul = CODE_GENERATOR_CHOICE(CodeGenerator.GHUL, false)
+
+            _same(IO.Path.combine(root, "llvm-ghul", "app"), PROJECT_BUILD.output_path(project, BUILD_MODE(false, null, null, ghul)))
+            _same(IO.Path.combine(root, "llvm-debug-O3-ghul", "app"), PROJECT_BUILD.output_path(project, BUILD_MODE(true, 3, null, ghul)))
+            _same(IO.Path.combine(root, "wasm", "app.wasm"), PROJECT_BUILD.output_path(_project(ManifestKind.PROGRAM, BuildTarget.WASM), BUILD_MODE(false, null, null, ghul)))
+        si
+
+        @Test()
         a_listing_is_made_at_the_level_the_build_is() is
             assert BUILD_MODE(false, null, Listing.ASM).level == 2
             assert BUILD_MODE(true, null, Listing.ASM).level == 0
@@ -339,6 +352,16 @@ namespace Ghul.Cli.Tests is
             _same("--emit: must be asm or ll", PROJECT_COMMAND_LINE.parse(LIST[string](["--emit", "obj"]), false).problem ?? "")
             _same("--emit: must be asm or ll", PROJECT_COMMAND_LINE.parse(LIST[string](["--emit"]), false).problem ?? "")
             assert PROJECT_COMMAND_LINE.names_project(LIST[string](["--emit", "asm"]))
+        si
+
+        @Test()
+        the_command_line_takes_a_code_generator() is
+            assert PROJECT_COMMAND_LINE.parse(LIST[string](["--code-generator", "ghul"]), false).generator =~ CodeGenerator.GHUL
+            assert PROJECT_COMMAND_LINE.parse(LIST[string](["--code-generator", "llvm"]), false).generator =~ CodeGenerator.LLVM
+            assert !PROJECT_COMMAND_LINE.parse(LIST[string](), false).generator?
+            _same("--code-generator: must be llvm or ghul", PROJECT_COMMAND_LINE.parse(LIST[string](["--code-generator", "gcc"]), false).problem ?? "")
+            _same("--code-generator: must be llvm or ghul", PROJECT_COMMAND_LINE.parse(LIST[string](["--code-generator"]), false).problem ?? "")
+            assert PROJECT_COMMAND_LINE.names_project(LIST[string](["--code-generator", "ghul"]))
         si
 
         @Test()

@@ -95,6 +95,10 @@ namespace Ghul.Project is
                 result.add("{level}")
             fi
 
+            if mode.generator.is_ghul /\ target == BuildTarget.LLVM then
+                result.add(CODE_GENERATOR_CHOICE.COMPILER_OPTION)
+            fi
+
             result.add_range(native_options(manifest, target, libraries, native))
 
             result.add("-o")

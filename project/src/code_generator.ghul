@@ -1,0 +1,102 @@
+namespace Ghul.Project is
+    use System.Runtime.InteropServices.Architecture
+    use System.Runtime.InteropServices.RuntimeInformation
+
+    /// What generates the machine code of an llvm build.
+    enum CodeGenerator is
+        /// LLVM, for the whole program.
+        LLVM,
+
+        /// ghūl's own x86-64 code generator, which leaves the functions it
+        /// can't compile to LLVM. It is experimental.
+        GHUL
+    si
+
+    /// The code generator chosen for a build, and where it was chosen, so a
+    /// message about it names what the user wrote.
+    ///
+    /// - generator: the generator chosen
+    /// - is_option: whether the command line chose it, rather than the manifest
+    class CODE_GENERATOR_CHOICE(generator: CodeGenerator, is_option: bool) is
+        /// The command-line option that chooses a generator.
+        OPTION: string static => "--code-generator"
+
+        /// The manifest key that chooses one.
+        KEY: string static => "llvm.code-generator"
+
+        /// The compiler option that selects ghūl's own generator.
+        COMPILER_OPTION: string static => "--x86-codegen"
+
+        /// The generator a build uses: the command line's, or else the
+        /// manifest's.
+        ///
+        /// - option: the generator the command line names, or null
+        /// - manifest: the generator the manifest names, or its default
+        of(option: CodeGenerator?, manifest: CodeGenerator) -> CODE_GENERATOR_CHOICE static =>
+            if let named = option then
+                CODE_GENERATOR_CHOICE(named, true)
+            else
+                CODE_GENERATOR_CHOICE(manifest, false)
+            fi
+
+        /// The generator `text` names, `llvm` or `ghul`, or null where it
+        /// names neither.
+        ///
+        /// - text: what the option or the key was given
+        parse(text: string) -> CodeGenerator? static =>
+            if text =~ "llvm" then CodeGenerator.LLVM elif text =~ "ghul" then CodeGenerator.GHUL else null fi
+
+        /// Whether this machine is one ghūl's own generator compiles for.
+        machine_is_supported: bool static =>
+            System.OperatingSystem.is_linux() /\ RuntimeInformation.process_architecture == Architecture.X64
+
+        /// Whether ghūl's own generator is chosen.
+        is_ghul: bool => generator == CodeGenerator.GHUL
+
+        /// The choice of ghūl's own generator as the user wrote it.
+        _written: string => if is_option then "{OPTION} ghul" else "{KEY}: ghul" fi
+
+        /// Why the build can't use the generator chosen, or null if it can.
+        /// The manifest's choice says nothing about a build for a target
+        /// other than llvm.
+        ///
+        /// - kind: the kind of project being built
+        /// - target: what the build produces
+        /// - dynamic_link: whether the program is linked dynamically
+        /// - emit: whether the build writes a listing
+        /// - is_supported_machine: whether this machine is one ghūl's own
+        ///   generator compiles for
+        problem(kind: ManifestKind, target: BuildTarget, dynamic_link: bool, emit: bool, is_supported_machine: bool) -> string? is
+            if target != BuildTarget.LLVM then
+                return if is_option then "{OPTION}: llvm target only" else null fi
+            fi
+
+            if !is_ghul then
+                return null
+            fi
+
+            if kind == ManifestKind.LIBRARY then
+                return "{_written}: not valid for a library"
+            elif kind == ManifestKind.OBJECT then
+                return "{_written}: not valid for an object"
+            elif dynamic_link then
+                return "{_written}: not valid with llvm.link-mode dynamic"
+            elif emit then
+                return "{_written}: not valid with --emit, which lists the code LLVM generates"
+            elif !is_supported_machine then
+                return "{_written}: x86-64 Linux only"
+            fi
+
+            return null
+        si
+
+        /// What to tell the user when the compiler doesn't have ghūl's own
+        /// generator.
+        ///
+        /// - version: the compiler's version
+        /// - remedy: how to get a newer one, as `COMPILER_REQUEST.remedy`
+        ///   gives it
+        not_supported(version: string, remedy: string) -> string =>
+            "{_written}: not supported by compiler {version}; {remedy}"
+    si
+si

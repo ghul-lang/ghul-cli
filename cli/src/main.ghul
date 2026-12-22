@@ -351,9 +351,9 @@ namespace Ghul.Cli is
         out.write_line("       ghul new <name> [--target <target>[,<target>...]]")
         out.write_line("       ghul add <name> [<git-url>]")
         out.write_line("       ghul rosetta <task>[/<part>] [<directory>]")
-        out.write_line("       ghul build [--target <name>] [--debug] [--optimise <0-3>] [--emit <asm|ll>]")
-        out.write_line("       ghul run [--target <name>] [--debug] [--optimise <0-3>] [-- args...]")
-        out.write_line("       ghul test [--target <name>] [--debug] [--optimise <0-3>] [-- runner args...]")
+        out.write_line("       ghul build [--target <name>] [--debug] [--optimise <0-3>] [--emit <asm|ll>] [--code-generator <llvm|ghul>]")
+        out.write_line("       ghul run [--target <name>] [--debug] [--optimise <0-3>] [--code-generator <llvm|ghul>] [-- args...]")
+        out.write_line("       ghul test [--target <name>] [--debug] [--optimise <0-3>] [--code-generator <llvm|ghul>] [-- runner args...]")
         out.write_line("       ghul project response-file --output <path> [--source-globs <path>] [--target <name>] [--compiler-host <host>]")
         out.write_line("       ghul project compiler [--json] [--compiler-host <host>]")
         out.write_line("       ghul project show")
@@ -366,6 +366,7 @@ namespace Ghul.Cli is
         out.write_line("")
         out.write_line("<script> of - reads stdin")
         out.write_line("--emit asm|ll (llvm only) writes out/llvm[-<mode>]-{{asm,ll}}/<name>.{{s,ll}} instead of a program")
+        out.write_line("--code-generator ghul (llvm only, x86-64 Linux, experimental) uses the compiler's own code generator where it can, instead of LLVM")
     si
 
     // The target `GHUL_TARGET` names, where it names one: how a `#!`
@@ -1935,8 +1936,25 @@ namespace Ghul.Cli is
             return 1
         fi
 
+        let generator = Ghul.Project.CODE_GENERATOR_CHOICE.of(command_line.generator, project.manifest.options.code_generator)
+
+        // A test build is a program whatever the project is, but it links
+        // with what the project's own kind does, so an object's can't use it.
+        let generator_problem =
+            generator.problem(
+                if applied.manifest.kind == Ghul.Project.ManifestKind.OBJECT then applied.manifest.kind else project.manifest.kind fi,
+                project.target,
+                project.manifest.options.dynamic_link,
+                command_line.emit?,
+                Ghul.Project.CODE_GENERATOR_CHOICE.machine_is_supported)
+
+        if let problem = generator_problem then
+            say(problem)
+            return 1
+        fi
+
         let mode =
-            Ghul.Project.BUILD_MODE(command_line.debug, command_line.optimise ?? project.manifest.options.optimise, command_line.emit)
+            Ghul.Project.BUILD_MODE(command_line.debug, command_line.optimise ?? project.manifest.options.optimise, command_line.emit, generator)
 
         // Done before building rather than after, so a run that cannot
         // happen does not wait for a build first. Only a run whose chosen
@@ -1960,7 +1978,13 @@ namespace Ghul.Cli is
             say(reason)
         fi
 
+        if mode.debug /\ project.target == Ghul.Project.BuildTarget.LLVM /\ generator.is_ghul then
+            say("--debug: no line numbers for code from the ghul code generator")
+        fi
+
         if let (compiler, compiler_version, runtime_assembly) = build_compiler(project, overrides, mode, say) then
+            compiler.remedy = Ghul.Project.COMPILER_REQUEST.remedy(overrides.compiler_command, project.manifest.tools)
+
             let linker: string? mut = null
 
             // A program or an object for the llvm target is linked by the

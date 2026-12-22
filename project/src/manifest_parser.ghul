@@ -57,6 +57,7 @@ namespace Ghul.Project is
             fi
             let options = _options(root, optimise, parallel_gc, dynamic_link)
 
+            options.code_generator = _code_generator(llvm, kind, dynamic_link)
             options.compiler_options = _compiler_options(root, "compiler-options")
             options.wasm_compiler_options = _compiler_options(wasm, "wasm.compiler-options")
             options.llvm_compiler_options = _compiler_options(llvm, "llvm.compiler-options")
@@ -902,7 +903,7 @@ namespace Ghul.Project is
             return _option_boolean("dotnet.invariant-globalization", value)
         si
 
-        _llvm_keys() -> ARRAY[string] static => ["collector", "compiler-options", "library-paths", "libraries", "link", "link-mode", "native", "optimise", "requires"]
+        _llvm_keys() -> ARRAY[string] static => ["code-generator", "collector", "compiler-options", "library-paths", "libraries", "link", "link-mode", "native", "optimise", "requires"]
 
         // The native code the llvm and wasm sections bring: the object files,
         // archives, libraries and library directories an llvm build links
@@ -1002,6 +1003,35 @@ namespace Ghul.Project is
             fi
 
             return false
+        si
+
+        // What generates the machine code of an llvm build: `llvm`, or `ghul`
+        // for ghūl's own generator, which only a statically linked program
+        // can use.
+        _code_generator(llvm: JsonElement?, kind: ManifestKind, dynamic_link: bool) -> CodeGenerator is
+            let value: JsonElement mut
+
+            if !llvm? \/ !llvm.try_get_property("code-generator", value ref) then
+                return CodeGenerator.LLVM
+            fi
+
+            let text = if value.value_kind == JsonValueKind.STRING then value.get_string() ?? "" else "" fi
+            let named = CODE_GENERATOR_CHOICE.parse(text)
+
+            if !named? then
+                _report(CODE_GENERATOR_CHOICE.KEY, "must be llvm or ghul")
+                return CodeGenerator.LLVM
+            fi
+
+            if named == CodeGenerator.GHUL then
+                if kind == ManifestKind.LIBRARY \/ kind == ManifestKind.OBJECT then
+                    _report(CODE_GENERATOR_CHOICE.KEY, "ghul not valid for {if kind == ManifestKind.OBJECT then "an object" else "a library" fi}")
+                elif dynamic_link then
+                    _report(CODE_GENERATOR_CHOICE.KEY, "ghul not valid with llvm.link-mode dynamic")
+                fi
+            fi
+
+            return named
         si
 
         // The C libraries the llvm section's `native` key declares, each

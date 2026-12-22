@@ -4,18 +4,19 @@ namespace Ghul.Project is
     /// What `ghul build` or `ghul run` was asked for in a project: the
     /// target, if one was named, whether to build with debug information,
     /// the optimisation level, if one was named, the listing to write in
-    /// place of the program, if one was named, what the build overrides,
-    /// and the arguments for the program a run starts.
+    /// place of the program, if one was named, the code generator, if one was
+    /// named, what the build overrides, and the arguments for the program a run starts.
     class PROJECT_COMMAND_LINE(
         target: string?,
         debug: bool,
         optimise: int?,
         emit: Listing?,
+        generator: CodeGenerator?,
         overrides: BUILD_OVERRIDES,
         program_arguments: Collections.List[string],
         problem: string?
     ) is
-        /// Reads `[--target <name>] [--debug] [--optimise <0-3>] [--emit <asm|ll>] [--compiler <command>] [--library <name>=<path>]...
+        /// Reads `[--target <name>] [--debug] [--optimise <0-3>] [--emit <asm|ll>] [--code-generator <llvm|ghul>] [--compiler <command>] [--library <name>=<path>]...
         /// [-- <arguments>...]`.
         ///
         /// - arguments: what follows the verb on the command line
@@ -26,6 +27,7 @@ namespace Ghul.Project is
             let debug mut = false
             let optimise: int? mut = null
             let emit: Listing? mut = null
+            let generator: CodeGenerator? mut = null
             let overrides mut = BUILD_OVERRIDES.none()
             let program = LIST[string]()
             let i mut = 0
@@ -35,7 +37,7 @@ namespace Ghul.Project is
 
                 if argument =~ "--target" then
                     if i + 1 >= arguments.count then
-                        return PROJECT_COMMAND_LINE(null, false, null, null, overrides, program, "--target: missing value")
+                        return PROJECT_COMMAND_LINE(null, false, null, null, null, overrides, program, "--target: missing value")
                     fi
 
                     target = arguments[i + 1]
@@ -47,7 +49,7 @@ namespace Ghul.Project is
                     let level = if i + 1 < arguments.count then arguments[i + 1] else "" fi
 
                     if level !~ "0" /\ level !~ "1" /\ level !~ "2" /\ level !~ "3" then
-                        return PROJECT_COMMAND_LINE(null, false, null, null, overrides, program, "--optimise: must be 0-3")
+                        return PROJECT_COMMAND_LINE(null, false, null, null, null, overrides, program, "--optimise: must be 0-3")
                     fi
 
                     optimise = int.parse(level)
@@ -56,14 +58,23 @@ namespace Ghul.Project is
                     let listing = if i + 1 < arguments.count then LISTINGS.parse(arguments[i + 1]) else null fi
 
                     if !listing? then
-                        return PROJECT_COMMAND_LINE(null, false, null, null, overrides, program, "--emit: must be asm or ll")
+                        return PROJECT_COMMAND_LINE(null, false, null, null, null, overrides, program, "--emit: must be asm or ll")
                     fi
 
                     emit = listing
                     i = i + 2
+                elif argument =~ CODE_GENERATOR_CHOICE.OPTION then
+                    let named = if i + 1 < arguments.count then CODE_GENERATOR_CHOICE.parse(arguments[i + 1]) else null fi
+
+                    if !named? then
+                        return PROJECT_COMMAND_LINE(null, false, null, null, null, overrides, program, "{CODE_GENERATOR_CHOICE.OPTION}: must be llvm or ghul")
+                    fi
+
+                    generator = named
+                    i = i + 2
                 elif BUILD_OVERRIDES.is_option(argument) then
                     if i + 1 >= arguments.count then
-                        return PROJECT_COMMAND_LINE(null, false, null, null, overrides, program, "{argument}: missing value")
+                        return PROJECT_COMMAND_LINE(null, false, null, null, null, overrides, program, "{argument}: missing value")
                     fi
 
                     let problem: string? mut = null
@@ -71,7 +82,7 @@ namespace Ghul.Project is
                     if let changed = BUILD_OVERRIDES.with(overrides, argument, arguments[i + 1], problem ref) then
                         overrides = changed
                     else
-                        return PROJECT_COMMAND_LINE(null, false, null, null, overrides, program, problem ?? "{argument}: invalid")
+                        return PROJECT_COMMAND_LINE(null, false, null, null, null, overrides, program, problem ?? "{argument}: invalid")
                     fi
 
                     i = i + 2
@@ -82,11 +93,11 @@ namespace Ghul.Project is
 
                     i = arguments.count
                 else
-                    return PROJECT_COMMAND_LINE(null, false, null, null, overrides, program, "unexpected argument {argument}")
+                    return PROJECT_COMMAND_LINE(null, false, null, null, null, overrides, program, "unexpected argument {argument}")
                 fi
             od
 
-            return PROJECT_COMMAND_LINE(target, debug, optimise, emit, overrides, program, null)
+            return PROJECT_COMMAND_LINE(target, debug, optimise, emit, generator, overrides, program, null)
         si
 
         /// Whether a run's arguments ask for the project rather than for a
@@ -95,7 +106,7 @@ namespace Ghul.Project is
         ///
         /// - arguments: what follows `run` on the command line
         names_project(arguments: Collections.List[string]) -> bool static =>
-            arguments.count == 0 \/ arguments[0] =~ "--target" \/ arguments[0] =~ "--debug" \/ arguments[0] =~ "--optimise" \/ arguments[0] =~ "--emit" \/ arguments[0] =~ "--" \/
+            arguments.count == 0 \/ arguments[0] =~ "--target" \/ arguments[0] =~ "--debug" \/ arguments[0] =~ "--optimise" \/ arguments[0] =~ "--emit" \/ arguments[0] =~ CODE_GENERATOR_CHOICE.OPTION \/ arguments[0] =~ "--" \/
             BUILD_OVERRIDES.is_option(arguments[0])
     si
 si

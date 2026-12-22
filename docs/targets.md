@@ -52,6 +52,10 @@ default, `ghul` adds `-O<n>` to the output directory's name, as in
 a default level, `"llvm": { "optimise": 3 }`, and `--optimise` on the command
 line overrides it. Choosing a level needs ghul.compiler 65.16.0 or newer.
 
+`--code-generator <llvm|ghul>` chooses what generates the machine code of an
+llvm build, as described in
+[ghūl's own code generator](#ghūls-own-code-generator).
+
 ## the wasm target
 
 A build for the `wasm` target writes a WebAssembly module, and the compiler
@@ -252,6 +256,42 @@ ghul build --debug
 objdump -d -S out/llvm-debug/<name>
 gdb out/llvm-debug/<name>
 ```
+
+### ghūl's own code generator
+
+By default, LLVM generates the machine code of a native executable. The
+compiler also has an x86-64 code generator of its own, which is experimental.
+To use it for one build, pass `--code-generator ghul` to `ghul build`,
+`ghul run` or `ghul test`:
+
+```sh
+ghul run --code-generator ghul
+```
+
+To use it for every llvm build of a project, set it in the manifest:
+
+```json
+"llvm": { "code-generator": "ghul" }
+```
+
+`--code-generator llvm` overrides the manifest for one build.
+
+The build goes into its own directory, such as `out/llvm-ghul/` or
+`out/llvm-O3-ghul/`. The compiler gives LLVM any function that its own
+generator can't compile, and lists those functions, with the reasons, in
+`out/llvm-ghul/<name>.x86.log`. LLVM still links the program.
+
+`ghul` reports an error, and doesn't build with LLVM instead, if:
+
+- the machine isn't x86-64 Linux
+- the project is a library or an object, although `ghul test
+  --code-generator ghul` can test a library
+- `llvm.link-mode` is `dynamic`
+- you pass `--emit`, because it lists the code LLVM generates
+- the compiler is too old to have the generator
+
+You can use `--debug`, but a debugger can't show line numbers for the code
+that this generator compiles.
 
 ### reading the generated code
 

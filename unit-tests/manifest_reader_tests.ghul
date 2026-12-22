@@ -327,6 +327,24 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        a_program_chooses_its_code_generator() is
+            assert (_read(DEFAULT)!).options.code_generator == Ghul.Project.CodeGenerator.LLVM
+            assert (_read("{{ \"name\": \"app\", \"llvm\": {{ \"code-generator\": \"ghul\" }} }}")!).options.code_generator == Ghul.Project.CodeGenerator.GHUL
+            assert (_read("{{ \"name\": \"app\", \"llvm\": {{ \"code-generator\": \"llvm\" }} }}")!).options.code_generator == Ghul.Project.CodeGenerator.LLVM
+
+            for (manifest, message) in [
+                ("\"llvm\": {{ \"code-generator\": \"gcc\" }}", "llvm.code-generator: must be llvm or ghul"),
+                ("\"llvm\": {{ \"code-generator\": \"ghul\", \"link-mode\": \"dynamic\" }}", "llvm.code-generator: ghul not valid with llvm.link-mode dynamic"),
+                ("\"kind\": \"library\", \"llvm\": {{ \"code-generator\": \"ghul\" }}", "llvm.code-generator: ghul not valid for a library"),
+                ("\"kind\": \"object\", \"llvm\": {{ \"code-generator\": \"ghul\" }}", "llvm.code-generator: ghul not valid for an object")
+            ] do
+                let problems = _problems("{{ \"name\": \"app\", {manifest} }}")
+
+                assert problems.count == 1 /\ problems[0].contains(message) else problems |> join("; ")
+            od
+        si
+
+        @Test()
         a_library_does_not_choose_how_it_is_linked() is
             let problems = _problems("{{ \"name\": \"ghul-zlib\", \"kind\": \"library\", \"llvm\": {{ \"link-mode\": \"dynamic\" }} }}")
 

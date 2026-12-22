@@ -202,9 +202,9 @@ ghul compile [--no-cache] <script.ghul>     # compile, and print the path to the
 ghul new <name> [--target <names>]           # create a project to build and run
 ghul add <name> [<git-url>]                  # depend on the newest release of a library (writes ^newest)
 ghul rosetta <task>[/<part>] [<directory>]  # fetch a Rosetta Code solution as a project
-ghul build [--target <name>] [--debug] [--optimise <0-3>] [--emit <asm|ll>] [overrides]  # build the project in this directory
-ghul run [--target <name>] [--debug] [--optimise <0-3>] [overrides] [-- args...]  # build, then run it
-ghul test [--target <name>] [--debug] [--optimise <0-3>] [--capture] [overrides] [-- runner args...]  # build the project with its tests, then run them
+ghul build [--target <name>] [--debug] [--optimise <0-3>] [--emit <asm|ll>] [--code-generator <llvm|ghul>] [overrides]  # build the project in this directory
+ghul run [--target <name>] [--debug] [--optimise <0-3>] [--code-generator <llvm|ghul>] [overrides] [-- args...]  # build, then run it
+ghul test [--target <name>] [--debug] [--optimise <0-3>] [--code-generator <llvm|ghul>] [--capture] [overrides] [-- runner args...]  # build the project with its tests, then run them
 ghul project response-file|compiler|show    # what editors read; show prints the manifest a build reads
 ghul install <compiler|wasmtime|node|llvm>  # install or update a component
 ghul update [--check]                       # update ghul, every installed tool, and this project's libraries

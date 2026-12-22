@@ -94,6 +94,9 @@ Only `name` is required. The other keys are:
   - `llvm.requires` names the oldest `ghul-llvm` release the project works
     with, as `requires` does for the compiler. `ghul new` writes it for a
     project that builds for llvm.
+  - `llvm.code-generator` is `llvm`, the default, or `ghul`, which is
+    experimental and only for programs (see
+    [ghūl's own code generator](targets.md#ghūls-own-code-generator)).
   - `llvm.collector` is `default` or `parallel`. The `parallel` collector
     marks with several threads, which helps a program that keeps a large
     heap. It costs a small program memory and speed, so it isn't the
