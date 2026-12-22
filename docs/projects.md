@@ -41,7 +41,7 @@ Only `name` is required. The other keys are:
   .NET.
 - `requires`: the oldest compiler release the project works with, as a
   range. `ghul new` writes a floor (`>=`) for the release that was in use
-  when it ran. `ghul` always uses the newest release of a tool, so a floor
+  when it ran. `ghul` uses the newest compiler on the machine, so a floor
   never holds a newer compiler back. Instead, on a machine whose compiler is
   older than the floor, `ghul` updates the compiler. If the range doesn't
   include the newest release, `ghul` reports it. If you name a compiler below

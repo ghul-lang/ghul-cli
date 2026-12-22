@@ -70,6 +70,31 @@ echo "project: a two-file program builds..." >&2
 [[ -f "$program/out/wasm/greeter.wasm" ]] || fail "expected out/wasm/greeter.wasm"
 [[ -f "$program/out/wasm/greeter.mjs" ]] || fail "expected the greeter.mjs loader beside the build"
 
+echo "project: a changed program builds again with what is on the machine, and no git or network..." >&2
+mkdir -p "$scratch/no-git"
+printf '#!/bin/sh\necho "git $*" >> "%s"\nexit 1\n' "$scratch/git-calls" > "$scratch/no-git/git"
+chmod +x "$scratch/no-git/git"
+offline() {
+    PATH="$scratch/no-git:$PATH" HTTPS_PROXY=http://127.0.0.1:1 HTTP_PROXY=http://127.0.0.1:1 \
+        dotnet "$cli" "$@"
+}
+sed -i.bak 's/hello, /still, /' "$program/src/greeting.ghul"
+out="$(cd "$program" && offline run -- offline 2>"$scratch/step.err")" || fail "ghul run offline failed"
+check "$out" "still, offline" "an offline build's output"
+mv "$program/src/greeting.ghul.bak" "$program/src/greeting.ghul"
+[[ ! -e "$scratch/git-calls" ]] || fail "a second build started git: $(cat "$scratch/git-calls")"
+
+echo "project: a range that nothing on the machine is in is named when nothing can be fetched..." >&2
+mkdir -p "$scratch/unheld"
+cat > "$scratch/unheld/ghul-project.json" <<'JSON'
+{ "name": "unheld", "targets": ["wasm"], "sources": ["*.ghul"], "dependencies": { "ghul-runtime": { "version": "^9999.0.0" } } }
+JSON
+echo 'IO.Std.write_line("never")' > "$scratch/unheld/main.ghul"
+if err="$(cd "$scratch/unheld" && offline build 2>&1)"; then
+    fail "expected a build with no ghul-runtime in its range to fail"
+fi
+[[ "$err" == *"ghul-runtime ^9999.0.0: cannot list releases"*"; on this machine: "[0-9]* ]] || fail "unexpected message for a range nothing is in: $err"
+
 echo "project: 'ghul run <script>' still runs the script, beside a manifest..." >&2
 cat > "$program/script.ghul" <<'GHUL'
 entry() is

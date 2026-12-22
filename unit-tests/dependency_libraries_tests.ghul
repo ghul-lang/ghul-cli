@@ -245,6 +245,44 @@ namespace Ghul.Cli.Tests is
             yrt
         si
 
+        // `lib` 1.1.0 is on the machine, which is enough for the project but
+        // not for `other`, so 1.2.0 is fetched and both use it.
+        @Test()
+        two_ranges_for_a_library_settle_on_one_release_when_one_is_fetched() is
+            let scratch = _scratch()
+
+            try
+                let repository = Path.combine(scratch, "repository")
+
+                _project(repository, "lib", "\"wasm\"", "")
+                _git(repository, ["init", "--quiet"])
+                _git(repository, ["config", "user.email", "test@example.com"])
+                _git(repository, ["config", "user.name", "test"])
+
+                for tag in ["v1.1.0", "v1.2.0"] do
+                    File.write_all_text(Path.combine(repository, "src", "lib.ghul"), "// {tag}")
+                    _git(repository, ["add", "."])
+                    _git(repository, ["commit", "--quiet", "-m", tag])
+                    _git(repository, ["tag", tag])
+                od
+
+                let url = IO.Uri(repository).absolute_uri
+                let cache = LIBRARY_CACHE(Path.combine(scratch, "cache"))
+
+                assert cache.fetch_tag(url, "v1.1.0")?
+
+                _project(Path.combine(scratch, "app"), "app", "\"wasm\"", "\"lib\": {{ \"git\": \"{url}\", \"version\": \">=1.0.0\" }}, \"other\": {{ \"path\": \"../other\" }}")
+                _project(Path.combine(scratch, "other"), "other", "\"wasm\"", "\"lib\": {{ \"git\": \"{url}\", \"version\": \">=1.2.0\" }}")
+
+                let found = DEPENDENCY_LIBRARIES.find(_manifest(Path.combine(scratch, "app")), Path.combine(scratch, "app"), cache, BuildTarget.WASM)
+
+                assert found? else _message(found)
+                assert _names(found!) =~ "lib@1.2.0 other@0.0.0" else _names(found!)
+            finally
+                _delete(scratch)
+            yrt
+        si
+
         @Test()
         a_library_that_depends_on_itself_is_a_problem() is
             let scratch = _scratch()

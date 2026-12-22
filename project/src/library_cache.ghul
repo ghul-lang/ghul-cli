@@ -12,9 +12,9 @@ namespace Ghul.Project is
     /// A library is kept at `<root>/<repository>/<commit>/`: the files of
     /// that commit and no `.git` directory, made read-only once written.
     /// The commit a tag resolved to is remembered beside it, so a tag
-    /// already fetched is found with no `git` call and no network. A branch
-    /// is looked up afresh each time, and the commit it was at last is
-    /// remembered too, for when the repository cannot be reached.
+    /// already fetched is found with no `git` call and no network. The commit
+    /// a branch was at when it was fetched is remembered the same way, and
+    /// used until `update_branch` looks the branch up again.
     class LIBRARY_CACHE(root: string) is
         /// The cache under `XDG_CACHE_HOME` where that is set, and under
         /// `~/.cache` where it is not.
@@ -90,16 +90,33 @@ namespace Ghul.Project is
         /// here, as its tag, or null where none are. Nothing is fetched.
         ///
         /// - url: the repository, as `git clone` takes it
-        highest_release(url: string) -> string? is
+        highest_release(url: string) -> string? => highest_release(url, null)
+
+        /// The highest release of the repository at `url` whose files are
+        /// here and which the range admits, as its tag, or null where there is
+        /// none. Nothing is fetched.
+        ///
+        /// - url: the repository, as `git clone` takes it
+        /// - range: the versions accepted, or null for any
+        highest_release(url: string, range: VERSION_RANGE?) -> string? =>
+            for release in releases(url) do
+                if !range? \/ range!.admits(release.version) then
+                    break release.tag
+                fi
+            od
+
+        /// The releases of the repository at `url` whose files are here,
+        /// newest first. Nothing is fetched.
+        ///
+        /// - url: the repository, as `git clone` takes it
+        releases(url: string) -> Collections.List[(tag: string, version: System.Version)] is
             let repository = Path.join([root, repository_directory_name(url)])
             let tags = Path.join([repository, "tags"])
+            let result = LIST[(tag: string, version: System.Version)]()
 
             if !Directory.exists(tags) then
-                return null
+                return result
             fi
-
-            let best: string? mut = null
-            let best_version: System.Version? mut = null
 
             for record in Directory.get_files(tags) do
                 let tag = Path.get_file_name(record) ?? ""
@@ -109,35 +126,66 @@ namespace Ghul.Project is
                     tag.starts_with("v") /\
                     System.Version.try_parse(tag.substring(1), version ref) /\
                     version? /\
-                    (!best_version? \/ version > best_version) /\
                     _recorded(repository, record)?
                 then
-                    best = tag
-                    best_version = version
+                    result.add((tag = tag, version = version))
                 fi
             od
 
-            return best
+            result.sort((a, b) => b.version.compare_to(a.version))
+
+            return result
         si
 
-        /// The files of the commit at the head of `branch` in the repository at
-        /// `url`, fetching them first if they are not already here. The head
-        /// is looked up each time, so a branch that has moved is fetched
-        /// again at its new commit; where the repository cannot be reached,
-        /// the commit the branch was at last is used.
+        /// The files of `tag` of the repository at `url` where they are here,
+        /// or null. Nothing is fetched.
+        ///
+        /// - url: the repository, as `git clone` takes it
+        /// - tag: a tag in it
+        held_tag(url: string, tag: string) -> (directory: string, commit: string)? is
+            let repository = Path.join([root, repository_directory_name(url)])
+
+            return _recorded(repository, Path.join([repository, "tags", tag]))
+        si
+
+        /// The files of `branch` of the repository at `url`, at the commit it
+        /// was last fetched at, or null where it never was. Nothing is
+        /// fetched.
+        ///
+        /// - url: the repository, as `git clone` takes it
+        /// - branch: a branch in it
+        held_branch(url: string, branch: string) -> (directory: string, commit: string)? is
+            let repository = Path.join([root, repository_directory_name(url)])
+
+            return _recorded(repository, Path.join([repository, "branches", branch]))
+        si
+
+        /// The files of `branch` of the repository at `url`: those already
+        /// here, whether or not the branch has moved since, and the ones at
+        /// its head, fetched, where there are none.
         ///
         /// - url: the repository, as `git clone` takes it
         /// - branch: a branch in it
         fetch_branch(url: string, branch: string) -> Result[(directory: string, commit: string), string] is
+            if let found = held_branch(url, branch) then
+                return OK(found)
+            fi
+
+            return update_branch(url, branch)
+        si
+
+        /// The files of the commit at the head of `branch` in the repository at
+        /// `url`, fetching them first if they are not already here. Later
+        /// calls of `fetch_branch` find these.
+        ///
+        /// - url: the repository, as `git clone` takes it
+        /// - branch: a branch in it
+        update_branch(url: string, branch: string) -> Result[(directory: string, commit: string), string] is
             let repository = Path.join([root, repository_directory_name(url)])
             let branch_record = Path.join([repository, "branches", branch])
-            let head = _resolve_branch(url, branch)
+            let head = branch_head(url, branch)
 
             if let (problem): Result.ERROR = head then
-                if let found = _recorded(repository, branch_record) then
-                    return OK(found)
-                fi
-
                 return ERROR(problem)
             fi
 
@@ -171,8 +219,12 @@ namespace Ghul.Project is
             yrt
         si
 
-        // The commit at the head of a branch.
-        _resolve_branch(url: string, branch: string) -> Result[string, string] is
+        /// The commit at the head of `branch` in the repository at `url`, or why
+        /// it cannot be found out. Nothing is fetched.
+        ///
+        /// - url: the repository, as `git clone` takes it
+        /// - branch: a branch in it
+        branch_head(url: string, branch: string) -> Result[string, string] is
             let branch_ref = "refs/heads/{branch}"
             let result = GIT.run_with_retries(LIST[string](["ls-remote", url, branch_ref]), null, () is si)
 

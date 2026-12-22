@@ -207,7 +207,7 @@ ghul run [--target <name>] [--debug] [--optimise <0-3>] [overrides] [-- args...]
 ghul test [--target <name>] [--debug] [--optimise <0-3>] [--capture] [overrides] [-- runner args...]  # build the project with its tests, then run them
 ghul project response-file|compiler|show    # what editors read; show prints the manifest a build reads
 ghul install <compiler|wasmtime|node|llvm>  # install or update a component
-ghul update [--check]                     # update ghul and every installed tool to the newest release
+ghul update [--check]                       # update ghul, every installed tool, and this project's libraries
 ghul cache clear                            # empty the compiled-script cache
 ghul repl [--no-server] [--no-default-use]  # start an interactive session
 ghul jupyter [--target <name>] install|uninstall  # install or remove the Jupyter kernel
@@ -273,10 +273,10 @@ compiler or a Native AOT compiler, `ghul install compiler` keeps it up to
 date.
 
 `ghul install compiler` installs the latest release. If the latest release
-is already installed, it does nothing. You can't choose a version: the
-compiler, ghul-llvm, Node.js, wasmtime and ghul-runtime (the compiler's
-library) are tools, and `ghul` always uses their newest release. A project
-pins the versions of what it depends on in its manifest's `dependencies`.
+is already installed, it doesn't install anything. You can't choose a version here. A
+project gives the versions of the libraries it uses in its manifest's
+`dependencies`, and [which version a build uses](https://github.com/ghul-lang/ghul-cli/blob/main/docs/targets.md#which-version-a-build-uses)
+says how `ghul` chooses among them.
 `GHUL_COMPILER_FEED` names a different feed to download the compiler from,
 for a mirror or an offline network.
 
@@ -316,8 +316,16 @@ a fresh install puts it in place. If `ghul` was installed as a .NET tool,
 ghul-llvm, ghul-runtime, Node.js and the wasmtime host. Scripts you write or
 change after that are built with the new versions. A script that hasn't
 changed keeps the build it has. It leaves a component that isn't
-installed alone, and doesn't mention it. It prints only what it is doing and
-what went wrong. `ghul update --check` reports which components have a newer
+installed alone, and doesn't mention it.
+
+If you run `ghul update` in a project's directory, it also fetches the newest
+releases of the project's libraries that the versions in its manifest allow,
+and the heads of any branches the manifest names. Builds don't look for newer
+releases themselves: they use what is on the machine, and fetch only what is
+missing. `ghul update` doesn't change the manifest.
+
+If one update fails, `ghul update` reports it, continues with the others, and
+exits with a non-zero status. `ghul update --check` reports what has a newer
 release, and doesn't change anything.
 
 Sometimes a release doesn't have an arm64 archive, because its arm64 build

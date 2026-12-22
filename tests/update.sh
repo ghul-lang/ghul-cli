@@ -131,7 +131,6 @@ grep -q "no build for $rid" <<< "$out" || fail "expected update to report no bui
 
 echo "update: ...and still refreshes the components the machine holds..." >&2
 grep -q "0.0.0 up to date" <<< "$out" || fail "expected update to check the held compiler after finding no build, got: $out"
-rm -rf "$held"
 
 echo "update: install.sh installs the newest release that has a build for this platform..." >&2
 index="$scratch/releases-index.json"
@@ -170,14 +169,45 @@ good_checksum="$(cat "$mirror/download/v$newer/ghul-cli-install.sh.sha256")"
 echo "0000000000000000000000000000000000000000000000000000000000000000  ghul-cli-install.sh" \
     > "$mirror/download/v$newer/ghul-cli-install.sh.sha256"
 
-if out="$("$installed" update 2>&1)"; then
+# A project whose library is at 1.0.0 on this machine, with 1.1.0 and 2.0.0
+# published.
+library="$scratch/library"
+git init -q "$library"
+release_library() {
+    git -C "$library" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$1"
+    git -C "$library" tag "$1"
+}
+echo '{ "name": "library", "kind": "library", "targets": ["wasm"], "sources": ["*.ghul"] }' > "$library/ghul-project.json"
+git -C "$library" add .
+release_library v1.0.0
+mkdir -p "$scratch/project"
+cat > "$scratch/project/ghul-project.json" <<JSON
+{ "name": "project", "targets": ["wasm"], "sources": ["*.ghul"], "dependencies": { "library": { "git": "file://$library", "version": "^1.0.0" } } }
+JSON
+(cd "$scratch/project" && "$installed" update --check) > "$scratch/check.out" 2>&1 || fail "'ghul update --check' in a project failed: $(cat "$scratch/check.out")"
+grep -q "library 1.0.0 available, none installed" "$scratch/check.out" || fail "expected --check to report the project's library, got: $(cat "$scratch/check.out")"
+
+if out="$(cd "$scratch/project" && "$installed" update 2>&1)"; then
     fail "expected a checksum mismatch to fail, got: $out"
 fi
 
 grep -q "sha256 mismatch" <<< "$out" || fail "expected the mismatch to be named, got: $out"
 "$installed" version | grep -q "ghul $running" || fail "a failed update changed the installed tool"
 
+echo "update: ...and still updates the components and the project's libraries..." >&2
+grep -q "0.0.0 up to date" <<< "$out" || fail "expected a failed update to go on to the held compiler, got: $out"
+grep -q "library 1.0.0 installed" <<< "$out" || fail "expected a failed update to go on to the project's library, got: $out"
+rm -rf "$held"
+
 echo "$good_checksum" > "$mirror/download/v$newer/ghul-cli-install.sh.sha256"
+
+echo "update: in a project, its libraries move as far as their ranges allow..." >&2
+latest "v$running"
+release_library v1.1.0
+release_library v2.0.0
+out="$(cd "$scratch/project" && "$installed" update 2>&1)" || fail "'ghul update' in a project failed: $out"
+grep -q "library updated 1.0.0 to 1.1.0; 2.0.0 is outside ^1.0.0" <<< "$out" || fail "expected the project's library to move to 1.1.0, got: $out"
+latest "v$newer"
 
 echo "update: an update installs the newer release..." >&2
 out="$("$installed" update 2>"$scratch/update.err")" || fail "'ghul update' failed: $(cat "$scratch/update.err")"

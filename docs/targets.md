@@ -32,7 +32,8 @@ project builds the first target it lists, and the engine comes from
 When a run chooses wasmtime and doesn't find it, `ghul` downloads the newest
 release first, as it downloads the compiler on first use.
 `ghul install wasmtime` does the same ahead of time. `ghul update` updates
-`ghul` itself and every component that is already installed.
+`ghul` itself and every component that is already installed, and if you run it
+in a project's directory, the project's libraries.
 
 The compiler's messages go to standard error. If a build fails, `ghul` exits
 with the compiler's exit status. A build uses the newest `ghul.compiler` that
@@ -74,19 +75,16 @@ ghul-runtime has releases of its own, so a project declares it in its
 ```
 
 `ghul` knows where ghul-runtime's repository is, so you only need to give a
-version. The version is a range, as for any dependency, and a build uses the
-newest release in that range. `>=` sets a floor and accepts a newer major
+version. The version is a range, as for any dependency
+([which version a build uses](#which-version-a-build-uses)). `>=` sets a floor and accepts a newer major
 version, while `^` stops before the next major version. `>=0.0.0` accepts any
 release. To use a checkout instead of a release, give a `path`.
 
 If a project for wasm or llvm doesn't declare ghul-runtime, `ghul` refuses to
-build it. The message gives the line to add, with the newest release as the
-floor.
+build it. The message gives the line to add.
 
-On every build, `ghul` looks up the list of releases. If it can't reach
-GitHub, it uses the same release as last time. If a library needs a newer
-compiler than the one installed, the compile fails with the compiler's own
-error. Run `ghul update` to bring the compiler up to date.
+If a library needs a newer compiler than the one installed, the compile fails
+with the compiler's own error. Run `ghul update` to bring the compiler up to date.
 
 A script isn't a project and doesn't declare anything. `ghul` builds a script
 with the newest release of ghul-runtime on the machine, and fetches the newest
@@ -110,19 +108,44 @@ A `version` can be written as:
 - `~1.2.3`: at least that release, and below the next minor version
 - `>=1.2.3`: at least that release
 
-`ghul` uses the newest release that matches. It looks up the releases on
-every build, and if it can't reach GitHub, it uses the release it used last
-time.
-
-To use the head of a branch instead of a release, write `branch` in place of
-`version`. `ghul` looks up the branch's head on every build, so when the
-branch moves, `ghul` fetches it again at its new commit. If `ghul` can't
-reach GitHub, it uses the commit it used last time. `ghul` fetches each
-commit once and keeps it.
+To use a branch instead of a release, write `branch` in place of `version`.
+`ghul` fetches the head of the branch the first time a build needs it, and
+builds use that commit until you run `ghul update` in the project's
+directory.
 
 With either `version` or `branch`, a `directory` names the library's
 directory within the repository, so one repository can hold several
 libraries.
+
+### which version a build uses
+
+If you write an exact version, such as `1.2.3`, every build on every machine
+uses that release.
+
+A range means that you don't mind which release in it a build uses. `ghul`
+uses the highest release in the range that is already on the machine, so the
+same project can use different releases on different machines. Projects share
+the releases on a machine: when one project fetches a newer release, every
+other project whose range includes that release uses it too. If you want
+the same release everywhere, write an exact version.
+
+A build uses the network only if the machine doesn't have a release in the
+range. `ghul` then fetches the newest one, or reports the range and the
+releases the machine has if it can't. The same applies to `ghul-llvm`, and to
+the ghul-runtime that a dotnet build uses, which can be the one that comes
+with the compiler.
+
+Run `ghul update` in the project's directory to fetch the newest releases its
+ranges include and the heads of its branches. `ghul update --check` lists
+them without fetching anything. `ghul update` doesn't change the manifest. If
+a library has a newer release outside its range, `ghul update` reports it, and
+you can edit the range to use it.
+
+If the ghul-runtime on the machine is older than one of the project's
+libraries needs, and the project's own range includes a new enough release,
+the build uses that one instead.
+
+### dependencies of libraries
 
 A library's own dependencies are compiled in too, each one before the
 libraries that use it. A `path` in a library's manifest is relative to that
@@ -140,7 +163,7 @@ test its own checkout, and a release uses them to stamp its version:
   manifest's `version`.
 - `--compiler <command>` builds with the command you give, such as
   `dotnet /path/to/publish/ghul.dll`, in place of an installed compiler. The
-  libraries are still the newest releases, as for any build.
+  build uses the same libraries as it does with an installed compiler.
 - `--library <name>=<path>` compiles the source library `name` (such as
   `ghul-runtime`) from the directory at `path`. You can give it more than
   once.
@@ -208,8 +231,9 @@ ghul.compiler 65.8.0 or newer, the executable needs an x86-64-v3 CPU (one
 with AVX2 and BMI2, from about 2013 on).
 
 The first llvm build also fetches the newest release of `ghul-llvm`, the
-linker and runtime that the build links with, into the same cache. To use a
-different `ghul-llvm`, set `GHUL_LLVM` to its path.
+linker and runtime that the build links with, into the same cache. Later
+builds use the one on the machine, and `ghul update` fetches a newer one. To
+use a different `ghul-llvm`, set `GHUL_LLVM` to its path.
 
 The compiler's code generation for this target is at an early stage. When a
 build uses something the compiler can't compile for llvm yet, the compiler

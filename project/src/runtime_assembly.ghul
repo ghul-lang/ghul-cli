@@ -29,15 +29,24 @@ namespace Ghul.Project is
             return "https://api.nuget.org/v3-flatcontainer"
         si
 
-        /// The ghul-runtime release `manifest` declares, without the leading
-        /// `v` of its tag, or null where it names no release: a dependency on
+        /// The ghul-runtime release a build of `manifest` references, without
+        /// the leading `v` of its tag: the highest on this machine that the
+        /// range it declares admits, or the newest published where none is.
+        /// Null where it names no release: a dependency on
         /// a branch or a directory. An error where it cannot be resolved, or
         /// where the manifest is the runtime's own, which builds for .NET
         /// from its .ghulproj.
         ///
         /// - manifest: the project being built
-        /// - cache: where fetched libraries are kept, which knows the tags
-        version(manifest: MANIFEST, cache: LIBRARY_CACHE) -> Result[string?, string] static is
+        /// - cache: where fetched libraries are kept
+        /// - bundled: the ghul-runtime the compiler carries, or null
+        /// - libraries: the other libraries the build compiles in
+        version(
+            manifest: MANIFEST,
+            cache: LIBRARY_CACHE,
+            bundled: string?,
+            libraries: Collections.List[SOURCE_LIBRARY]
+        ) -> Result[string?, string] static is
             if RUNTIME_LIBRARY.is_own(manifest) then
                 return ERROR("{RUNTIME_LIBRARY.NAME}: dotnet target not supported; use its .ghulproj")
             fi
@@ -49,14 +58,21 @@ namespace Ghul.Project is
             fi
 
             if let git: DEPENDENCY.GIT = declared then
-                if let range = git.version then
-                    let matched = LIBRARY_RESOLVER(cache).matching(RUNTIME_LIBRARY.NAME, git.url, range)
+                if let declared_range = git.version then
+                    let range = RUNTIME_LIBRARY.range_for(declared_range, git.url, libraries)
 
-                    if let (problem): ERROR = matched then
-                        return ERROR(problem)
+                    if let held = highest_held(cache, bundled, range) then
+                        return OK(held)
                     fi
 
-                    return OK(_without_v(matched!))
+                    let newest =
+                        LIBRARY_RESOLVER.newest_of(RUNTIME_LIBRARY.NAME, git.url, range, LIBRARY_RESOLVER.releases(git.url))
+
+                    if let (problem): ERROR = newest then
+                        return ERROR(LIBRARY_RESOLVER.none_held(RUNTIME_LIBRARY.NAME, range, problem, releases(cache, bundled)))
+                    fi
+
+                    return OK(_without_v(newest!))
                 fi
 
                 if let tag: string = git.tag then
@@ -77,8 +93,14 @@ namespace Ghul.Project is
         /// - cache: where fetched libraries are kept; downloaded runtimes are
         ///   kept beside them
         /// - bundled: the ghul-runtime the compiler carries, or null
-        find(manifest: MANIFEST, cache: LIBRARY_CACHE, bundled: string?) -> Result[string, string] static is
-            let declared = version(manifest, cache)
+        /// - libraries: the other libraries the build compiles in
+        find(
+            manifest: MANIFEST,
+            cache: LIBRARY_CACHE,
+            bundled: string?,
+            libraries: Collections.List[SOURCE_LIBRARY]
+        ) -> Result[string, string] static is
+            let declared = version(manifest, cache, bundled, libraries)
 
             if let (problem): ERROR = declared then
                 return ERROR(problem)
@@ -108,7 +130,17 @@ namespace Ghul.Project is
                 return OK(cached)
             fi
 
-            return _download(wanted, cached)
+            let downloaded = _download(wanted, cached)
+
+            if
+                let (problem): ERROR = downloaded,
+                git: DEPENDENCY.GIT = manifest.dependencies[RUNTIME_LIBRARY.NAME],
+                range = git.version
+            then
+                return ERROR(LIBRARY_RESOLVER.none_held(RUNTIME_LIBRARY.NAME, range, problem, releases(cache, bundled)))
+            fi
+
+            return downloaded
         si
 
         /// The highest release whose assembly is on this machine: the
@@ -117,11 +149,31 @@ namespace Ghul.Project is
         ///
         /// - cache: where fetched libraries are kept
         /// - bundled: the ghul-runtime the compiler carries, or null
-        highest_held(cache: LIBRARY_CACHE, bundled: string?) -> string? static is
-            let best: System.Version? mut = null
+        highest_held(cache: LIBRARY_CACHE, bundled: string?) -> string? static =>
+            highest_held(cache, bundled, null)
 
-            if let own = bundled then
-                best = _release_of(own)
+        /// The highest release whose assembly is on this machine and which
+        /// the range admits, or null where there is none.
+        ///
+        /// - cache: where fetched libraries are kept
+        /// - bundled: the ghul-runtime the compiler carries, or null
+        /// - range: the versions accepted, or null for any
+        highest_held(cache: LIBRARY_CACHE, bundled: string?, range: VERSION_RANGE?) -> string? static =>
+            for version in releases(cache, bundled) do
+                if !range? \/ range!.admits(version) then
+                    break version.to_string()
+                fi
+            od
+
+        /// The releases whose assembly is on this machine, newest first.
+        ///
+        /// - cache: where fetched libraries are kept
+        /// - bundled: the ghul-runtime the compiler carries, or null
+        releases(cache: LIBRARY_CACHE, bundled: string?) -> Collections.List[System.Version] static is
+            let result = Collections.LIST[System.Version]()
+
+            if let own = bundled, release = _release_of(own) then
+                result.add(release)
             fi
 
             let roots = Collections.LIST[string]()
@@ -141,16 +193,18 @@ namespace Ghul.Project is
                         if
                             System.Version.try_parse(name, version ref) /\
                             version? /\
-                            (!best? \/ version > best) /\
+                            !result.contains(version) /\
                             (File.exists(Path.join([held, FILE_NAME])) \/ _in_packages_folder(name)?)
                         then
-                            best = version
+                            result.add(version)
                         fi
                     od
                 fi
             od
 
-            return if let found = best then found.to_string() else null fi
+            result.sort((a, b) => b.compare_to(a))
+
+            return result
         si
 
         /// Puts release `version` on this machine, downloading it where it

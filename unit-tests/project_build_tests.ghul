@@ -80,7 +80,7 @@ namespace Ghul.Cli.Tests is
         the_runtime_library_s_own_manifest_is_its_runtime_library_with_no_files_listed() is
             let project = _named_project("ghul-runtime", ManifestKind.LIBRARY, BuildTarget.LLVM, null)
             let cache = LIBRARY_CACHE(IO.Path.combine(IO.Path.get_temp_path(), "ghul-unused-cache-{System.Guid.new_guid().to_string("N").substring(0, 8)}"))
-            let found = RUNTIME_LIBRARY.find(project.manifest, project.directory, cache)
+            let found = RUNTIME_LIBRARY.find(project.manifest, project.directory, cache, LIST[Ghul.Project.SOURCE_LIBRARY]())
 
             assert found?
             let library = found!

@@ -1,0 +1,289 @@
+namespace Ghul.Project is
+    use Collections.LIST
+    use Collections.MAP
+    use Collections.SET
+    use IO.File
+    use IO.Path
+
+    use Result.*
+
+    /// Fetches the newest releases a project's version ranges admit, and the
+    /// heads of the branches it names, for builds to use from then on: what
+    /// `ghul update` does in a project's directory. The manifest is left as
+    /// it is.
+    ///
+    /// - cache: where fetched libraries are kept
+    /// - builds_dotnet: whether this machine has the compiler that builds
+    ///   for .NET, which references ghul-runtime as an assembly
+    /// - bundled: the ghul-runtime that compiler carries, or null
+    /// - check_only: whether to report and fetch nothing
+    /// - say: where each result is reported
+    class PROJECT_UPDATE(
+        _cache: LIBRARY_CACHE,
+        _builds_dotnet: bool,
+        _bundled: string?,
+        _check_only: bool,
+        _say: (string) -> void
+    ) is
+        _seen: SET[string]
+        _has_failed: bool
+
+        init(..) is
+            _seen = SET[string]()
+        si
+
+        /// Updates the libraries `manifest` and its test section depend on,
+        /// and the ones those depend on. False where any of them could not
+        /// be looked up or fetched; the others are updated all the same.
+        ///
+        /// - manifest: the project's manifest
+        /// - directory: the directory holding it, which a path dependency is
+        ///   relative to
+        run(manifest: MANIFEST, directory: string) -> bool is
+            if manifest.kind == ManifestKind.WORKSPACE \/ manifest.kind == ManifestKind.COLLECTION then
+                return true
+            fi
+
+            _seen.clear()
+            _has_failed = false
+
+            let declared: DEPENDENCY mut
+
+            if manifest.dependencies.try_get_value(RUNTIME_LIBRARY.NAME, declared ref) then
+                if let git: DEPENDENCY.GIT = declared then
+                    _update_runtime(git, manifest.targets)
+                fi
+            fi
+
+            _update_all(manifest.dependencies, directory, true)
+
+            if let test = manifest.test then
+                _update_all(test.dependencies, directory, true)
+            fi
+
+            return !_has_failed
+        si
+
+        _update_all(dependencies: Collections.Map[string, DEPENDENCY], directory: string, is_direct: bool) is
+            let names = LIST[string](dependencies.keys)
+
+            names.sort(System.StringComparer.ordinal)
+
+            for name in names do
+                if !DEPENDENCY_LIBRARIES.is_implicit(name) then
+                    if let root = _update(name, dependencies[name], directory, is_direct) /\ _seen.add(root) then
+                        _update_dependencies_of(root)
+                    fi
+                fi
+            od
+        si
+
+        // The libraries the one in `root` depends on. A manifest that can't
+        // be read is left for a build to report.
+        _update_dependencies_of(root: string) is
+            if let path = MANIFEST_LOCATION.find_in(root) then
+                if let read: ReadOutcome.OK = MANIFEST_READER.read(File.read_all_text(path), path) then
+                    _update_all(read.manifest.dependencies, root, false)
+                fi
+            fi
+        si
+
+        // Updates one library, and answers the directory a build then finds
+        // it in, or null where it isn't on this machine.
+        _update(name: string, declared: DEPENDENCY, directory: string, is_direct: bool) -> string? is
+            if let path: DEPENDENCY.PATH = declared then
+                return Path.get_full_path(Path.combine(directory, path.path))
+            fi
+
+            let git = cast DEPENDENCY.GIT(declared)
+
+            let found =
+                if let range = git.version then
+                    if _seen.add("{git.url} {range}") then
+                        _update_release(name, git.url, range, is_direct)
+                    fi
+
+                    if let tag = _cache.highest_release(git.url, range) then _cache.held_tag(git.url, tag) else null fi
+                elif let tag = git.tag then
+                    _cache.held_tag(git.url, tag)
+                elif let branch = git.branch then
+                    if _seen.add("{git.url} {branch}") then
+                        _update_branch(name, git.url, branch)
+                    fi
+
+                    _cache.held_branch(git.url, branch)
+                else
+                    null
+                fi
+
+            if !found? then
+                return null
+            fi
+
+            return if let sub = git.directory then Path.join([found.directory, sub]) else found.directory fi
+        si
+
+        _update_release(name: string, url: string, range: VERSION_RANGE, is_direct: bool) is
+            let newest = _newest(name, url, range)
+
+            if !newest? then
+                return
+            fi
+
+            let held = _cache.highest_release(url, range)
+            let outside = if is_direct then newest.outside else null fi
+
+            if _is_current(held, newest.tag) then
+                _say("{name} {_number(held!)} up to date{_outside(outside, range)}")
+            elif _check_only then
+                _say(_available(name, newest.tag, held, outside, range))
+            elif let (problem): ERROR = _cache.fetch_tag(url, newest.tag) then
+                _fail("{name} {_number(newest.tag)} not installed: {problem}")
+            else
+                _say(_installed(name, newest.tag, held, outside, range))
+            fi
+        si
+
+        // ghul-runtime, as the sources a wasm or llvm build compiles in and
+        // the assembly a dotnet build references. `ghul update` has already
+        // reported the newest release, so nothing is said where the project
+        // is at that one.
+        _update_runtime(git: DEPENDENCY.GIT, targets: Collections.List[BuildTarget]) is
+            let name = RUNTIME_LIBRARY.NAME
+
+            if let branch = git.branch /\ !git.version? /\ !git.tag? then
+                _update_branch(name, git.url, branch)
+                return
+            fi
+
+            let range = git.version
+
+            if !range? then
+                return
+            fi
+
+            let newest = _newest(name, git.url, range)
+
+            if !newest? then
+                return
+            fi
+
+            let tag = newest.tag
+            let wants_sources = targets |> Ghul.Pipes.any(t => t != BuildTarget.DOTNET)
+            let wants_assembly = _builds_dotnet /\ targets |> Ghul.Pipes.any(t => t == BuildTarget.DOTNET)
+
+            let sources = _cache.highest_release(git.url, range)
+            let assembly = RUNTIME_ASSEMBLY.highest_held(_cache, _bundled, range)
+
+            let needs_sources = wants_sources /\ !_is_current(sources, tag)
+            let needs_assembly = wants_assembly /\ !_is_current(assembly, tag)
+            let held = if needs_sources then sources else assembly fi
+
+            if !needs_sources /\ !needs_assembly then
+                if newest.outside? /\ (wants_sources \/ wants_assembly) then
+                    _say("{name} {_number(tag)} up to date{_outside(newest.outside, range)}")
+                fi
+
+                return
+            fi
+
+            if _check_only then
+                _say(_available(name, tag, held, newest.outside, range))
+                return
+            fi
+
+            if needs_sources then
+                if let (problem): ERROR = _cache.fetch_tag(git.url, tag) then
+                    _fail("{name} {_number(tag)} not installed: {problem}")
+                    return
+                fi
+            fi
+
+            if needs_assembly then
+                if let (problem): ERROR = RUNTIME_ASSEMBLY.fetch(_cache, _number(tag)) then
+                    _fail("{name} {_number(tag)} not installed: {problem}")
+                    return
+                fi
+            fi
+
+            _say(_installed(name, tag, held, newest.outside, range))
+        si
+
+        _update_branch(name: string, url: string, branch: string) is
+            let head = _cache.branch_head(url, branch)
+
+            if let (problem): ERROR = head then
+                _fail("{name}: {problem}")
+                return
+            fi
+
+            let commit = head!
+            let held = _cache.held_branch(url, branch)
+
+            if held? /\ held.commit =~ commit then
+                _say("{name} {branch} {_short(commit)} up to date")
+                return
+            fi
+
+            let was = if held? then "{_short(held.commit)} installed" else "none installed" fi
+
+            if _check_only then
+                _say("{name} {branch} {_short(commit)} available, {was}")
+                return
+            fi
+
+            if let (problem): ERROR = _cache.update_branch(url, branch) then
+                _fail("{name} {branch} not updated: {problem}")
+                return
+            fi
+
+            if held? then
+                _say("{name} {branch} updated {_short(held.commit)} to {_short(commit)}")
+            else
+                _say("{name} {branch} {_short(commit)} installed")
+            fi
+        si
+
+        // The newest release in the range, and the newest of all where that
+        // is a later one outside it. Null, with the problem reported, where
+        // there is none.
+        _newest(name: string, url: string, range: VERSION_RANGE) -> (tag: string, outside: string?)? is
+            let listed = LIBRARY_RESOLVER.releases(url)
+            let newest = LIBRARY_RESOLVER.newest_of(name, url, range, listed)
+
+            if let (problem): ERROR = newest then
+                _fail(if problem.starts_with(name) then problem else "{name}: {problem}" fi)
+                return null
+            fi
+
+            let latest = listed![0].tag
+
+            return (tag = newest!, outside = if latest =~ newest! then null else latest fi)
+        si
+
+        _fail(message: string) is
+            _has_failed = true
+            _say(message)
+        si
+
+        _is_current(held: string?, tag: string) -> bool =>
+            held? /\ System.Version(_number(held!)) >= System.Version(_number(tag))
+
+        _available(name: string, tag: string, held: string?, outside: string?, range: VERSION_RANGE) -> string =>
+            "{name} {_number(tag)} available, {if held? then _number(held!) else "none" fi} installed{_outside(outside, range)}"
+
+        _installed(name: string, tag: string, held: string?, outside: string?, range: VERSION_RANGE) -> string =>
+            if held? then
+                "{name} updated {_number(held!)} to {_number(tag)}{_outside(outside, range)}"
+            else
+                "{name} {_number(tag)} installed{_outside(outside, range)}"
+            fi
+
+        _outside(tag: string?, range: VERSION_RANGE) -> string =>
+            if tag? then "; {_number(tag!)} is outside {range}" else "" fi
+
+        _number(tag: string) -> string => if tag.starts_with("v") then tag.substring(1) else tag fi
+
+        _short(commit: string) -> string => commit.substring(0, 7)
+    si
+si

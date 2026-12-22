@@ -37,6 +37,26 @@ namespace Ghul.Project is
             return "https://github.com/ghul-lang/ghul-runtime"
         si
 
+        /// The versions of ghul-runtime a build accepts: `range`, starting at
+        /// the highest release one of `libraries` needs, where that is in the
+        /// range. A runtime already on the machine that is too old for a
+        /// library is then passed over for a newer one.
+        ///
+        /// - range: the versions the project accepts
+        /// - url: where the project gets ghul-runtime from
+        /// - libraries: the other libraries the build compiles in
+        range_for(range: VERSION_RANGE, url: string, libraries: Collections.List[SOURCE_LIBRARY]) -> VERSION_RANGE static is
+            let result mut = range
+
+            for library in libraries do
+                if let declared = library.runtime /\ declared.url =~ url, needed = declared.version then
+                    result = result.raised_to(needed.lower)
+                fi
+            od
+
+            return result
+        si
+
         /// The runtime library for `manifest`, fetching it into `cache` if it
         /// is not there already. For the runtime's own manifest it is the
         /// manifest's directory with no files listed: the project's own
@@ -47,10 +67,12 @@ namespace Ghul.Project is
         /// - manifest_directory: the directory holding the manifest, which a
         ///   path dependency is relative to
         /// - cache: where fetched libraries are kept
+        /// - libraries: the other libraries the build compiles in
         find(
             manifest: MANIFEST,
             manifest_directory: string,
-            cache: LIBRARY_CACHE
+            cache: LIBRARY_CACHE,
+            libraries: Collections.List[SOURCE_LIBRARY]
         ) -> Result[SOURCE_LIBRARY, string] static is
             if is_own(manifest) then
                 return OK(SOURCE_LIBRARY(NAME, manifest.version ?? "0.0.0", Path.get_full_path(manifest_directory), Collections.LIST[string]()))
@@ -66,13 +88,13 @@ namespace Ghul.Project is
                 let git = cast DEPENDENCY.GIT(declared)
 
                 if let range = git.version then
-                    let matched = LIBRARY_RESOLVER(cache).matching(NAME, git.url, range)
+                    let found = LIBRARY_RESOLVER(cache).find(NAME, git.url, range_for(range, git.url, libraries))
 
-                    if let (problem): Result.ERROR = matched then
+                    if let (problem): Result.ERROR = found then
                         return ERROR(problem)
                     fi
 
-                    return _fetched(cache.fetch_tag(git.url, matched!), git.directory, matched!)
+                    return _read(_within(found!.directory, git.directory), _version_of(found!.tag))
                 fi
 
                 if let tag: string = git.tag then
@@ -94,10 +116,14 @@ namespace Ghul.Project is
                 return ERROR(problem)
             fi
 
-            let version = if tag.starts_with("v") then tag.substring(1) else tag fi
-
-            return _read(if let sub: string = directory then Path.join([outcome!.directory, sub]) else outcome!.directory fi, version)
+            return _read(_within(outcome!.directory, directory), _version_of(tag))
         si
+
+        _within(fetched: string, directory: string?) -> string static =>
+            if let sub: string = directory then Path.join([fetched, sub]) else fetched fi
+
+        _version_of(tag: string) -> string static =>
+            if tag.starts_with("v") then tag.substring(1) else tag fi
 
         // The library in `root`, as its own manifest describes it.
         _read(root: string, version: string) -> Result[SOURCE_LIBRARY, string] static is
