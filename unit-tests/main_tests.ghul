@@ -97,5 +97,39 @@ namespace Ghul.Cli.Tests is
             assert !Ghul.Cli.is_stdin_marker("./-");
             assert !Ghul.Cli.is_stdin_marker("script.ghul");
         si
+
+        @Test()
+        script_source_name__is_the_file_name_without_its_directory() is
+            assert Ghul.Cli.script_source_name("crash.ghul") =~ "crash.ghul";
+            assert Ghul.Cli.script_source_name("/home/someone/work/crash.ghul") =~ "crash.ghul";
+            assert Ghul.Cli.script_source_name("../my script.ghul") =~ "my script.ghul";
+        si
+
+        @Test()
+        script_source_name__ends_in_dot_ghul_for_a_script_that_does_not() is
+            assert Ghul.Cli.script_source_name("bin/greet") =~ "greet.ghul";
+        si
+
+        @Test()
+        script_source_name__names_standard_input() is
+            assert Ghul.Cli.script_source_name("-") =~ "stdin.ghul";
+        si
+
+        @Test()
+        script_source_name__replaces_what_the_compiler_could_take_for_something_else() is
+            assert Ghul.Cli.script_source_name("./-o.ghul") =~ "_o.ghul";
+            assert Ghul.Cli.script_source_name("@all.ghul") =~ "_all.ghul";
+            assert Ghul.Cli.script_source_name("a\"b'c*.ghul") =~ "a_b_c_.ghul";
+            assert Ghul.Cli.script_source_name("a-b_c.1.ghul") =~ "a-b_c.1.ghul";
+        si
+
+        @Test()
+        script_directory__differs_for_the_same_text_under_two_names() is
+            let text = Text.Encoding.utf8.get_bytes("write_line(1)")
+            let directory = (name: string) => Ghul.Cli.script_directory(text, name, Ghul.Project.BuildTarget.LLVM)
+
+            assert directory("a.ghul") =~ directory("a.ghul");
+            assert !(directory("a.ghul") =~ directory("b.ghul"));
+        si
     si
 si

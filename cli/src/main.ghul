@@ -58,6 +58,26 @@ namespace Ghul.Cli is
     shown_script(script_ref: string) -> string =>
         if is_stdin_marker(script_ref) then "stdin" else script_ref fi
 
+    // The name a script's source is compiled under, which its backtraces and
+    // failed asserts show: the script's own file name with no directory, or
+    // `stdin.ghul`. The compiler reads only files ending in `.ghul`, so a
+    // script without that ending gets it. A character that an option or a
+    // response file could take for something else becomes `_`.
+    script_source_name(script_ref: string) -> string is
+        let name = Path.get_file_name(shown_script(script_ref))!
+        let safe = Text.StringBuilder()
+
+        for c in name do
+            let is_safe = c.is_letter_or_digit \/ c == '.' \/ c == '_' \/ c == ' ' \/ (c == '-' /\ safe.length > 0)
+
+            safe.append(if is_safe then c else '_' fi)
+        od
+
+        let result = safe.to_string()
+
+        return if result.ends_with(".ghul") then result else "{result}.ghul" fi
+    si
+
     is_readable(path: string) -> bool is
         try
             let stream = File.open_read(path)
@@ -1157,7 +1177,7 @@ namespace Ghul.Cli is
         // The same build, into the same cache entry, that running the script
         // makes; what is printed is what runs: a wasm build's loader, which
         // Node runs, or the native build's executable.
-        let built = build_native_script(source, shown_script(script_ref), chosen.target!, chosen.reason, no_cache)
+        let built = build_native_script(source, script_ref, chosen.target!, chosen.reason, no_cache)
 
         if !built.project? then
             return built.exit_code
@@ -1197,7 +1217,7 @@ namespace Ghul.Cli is
         let source = script_bytes(script_ref)
 
         if let chosen: Ghul.Project.CHOSEN_TARGET = script_target() then
-            return run_native_script(source, shown_script(script_ref), chosen.target!, chosen.reason, script_args, no_cache)
+            return run_native_script(source, script_ref, chosen.target!, chosen.reason, script_args, no_cache)
         fi
 
         return 1
@@ -1244,13 +1264,13 @@ namespace Ghul.Cli is
     SCRIPT_CACHE_FORMAT: int => 1
 
     // The directory a script's build is kept in, named by the script's text,
-    // its target and the cache format. The compiler and libraries are left
+    // the name it is compiled under, its target and the cache format. The compiler and libraries are left
     // out: `ghul update` marks the builds to be made again when it brings in
     // newer ones, and until then a script that hasn't changed keeps running
     // the build it has. A compiler or ghul-llvm the environment names
     // is a request for that one, so it is part of the name.
-    script_directory(script: ARRAY[ubyte], target: Ghul.Project.BuildTarget) -> string is
-        let key = Text.StringBuilder("{Ghul.Project.BUILD_TARGETS.compiler_name(target)} format-{SCRIPT_CACHE_FORMAT}")
+    script_directory(script: ARRAY[ubyte], source_name: string, target: Ghul.Project.BuildTarget) -> string is
+        let key = Text.StringBuilder("{Ghul.Project.BUILD_TARGETS.compiler_name(target)} format-{SCRIPT_CACHE_FORMAT} {source_name}")
 
         for name in ["GHUL_COMPILER", "GHUL_LLVM"] do
             if let value = System.Environment.get_environment_variable(name) /\ value.length > 0 then
@@ -1266,12 +1286,13 @@ namespace Ghul.Cli is
 
     // The project a script is built as.
     script_manifest(
+        source_name: string,
         target: Ghul.Project.BuildTarget,
         dependencies: Collections.Map[string, Ghul.Project.DEPENDENCY]
     ) -> Ghul.Project.MANIFEST =>
         Ghul.Project.MANIFEST(
             "script", null, Ghul.Project.ManifestKind.PROGRAM,
-            Collections.LIST[Ghul.Project.BuildTarget]([target]), Collections.LIST[string](["script.ghul"]),
+            Collections.LIST[Ghul.Project.BuildTarget]([target]), Collections.LIST[string]([source_name]),
             Ghul.Project.MANIFEST_OPTIONS(null, false, Collections.LIST[string](), Collections.LIST[string](), Collections.LIST[string](), Collections.LIST[string](), Collections.LIST[string](), Collections.LIST[string](), null, null, false, false),
             dependencies, null, Collections.MAP[string, Ghul.Project.VERSION_RANGE]())
 
@@ -1303,10 +1324,10 @@ namespace Ghul.Cli is
     // built with the compiler, ghul-runtime and ghul-llvm on this machine,
     // and the network is used only for one that is missing.
     //
-    // - shown_as: what the compiler's messages call the script
+    // - script_ref: the script as the user named it: a path, or `-`
     build_native_script(
         script: ARRAY[ubyte],
-        shown_as: string,
+        script_ref: string,
         target: Ghul.Project.BuildTarget,
         reason: string?,
         force: bool
@@ -1314,11 +1335,13 @@ namespace Ghul.Cli is
         let say = (message: string) -> void => LOG.say(message)
 
         let mode = Ghul.Project.BUILD_MODE(false, null)
-        let run_dir = script_directory(script, target)
+        let shown_as = shown_script(script_ref)
+        let source_name = script_source_name(script_ref)
+        let run_dir = script_directory(script, source_name, target)
 
         let project =
             Ghul.Project.LOADED_PROJECT(
-                script_manifest(target, Collections.MAP[string, Ghul.Project.DEPENDENCY]()), run_dir, target)
+                script_manifest(source_name, target, Collections.MAP[string, Ghul.Project.DEPENDENCY]()), run_dir, target)
 
         let output = Ghul.Project.PROJECT_BUILD.output_path(project, mode)
 
@@ -1383,7 +1406,7 @@ namespace Ghul.Cli is
                 let scratch_dir = "{run_dir}.tmp-{System.Environment.process_id}-{System.Guid.new_guid().to_string("N")}"
 
                 Directory.create_directory(scratch_dir)
-                File.write_all_bytes(Path.join([scratch_dir, "script.ghul"]), script)
+                File.write_all_bytes(Path.join([scratch_dir, source_name]), script)
 
                 let extra = Collections.LIST[string]()
 
@@ -1391,7 +1414,7 @@ namespace Ghul.Cli is
 
                 let exit_code =
                     Ghul.Project.PROJECT_BUILD.build(
-                        Ghul.Project.LOADED_PROJECT(script_manifest(target, dependencies), scratch_dir, target),
+                        Ghul.Project.LOADED_PROJECT(script_manifest(source_name, target, dependencies), scratch_dir, target),
                         chosen!.compiler, chosen!.version, chosen!.runtime_assembly, cache, linker, mode, say, extra, true, shown_as)
 
                 if exit_code != 0 then
@@ -1419,7 +1442,7 @@ namespace Ghul.Cli is
     // built.
     run_native_script(
         script: ARRAY[ubyte],
-        shown_as: string,
+        script_ref: string,
         target: Ghul.Project.BuildTarget,
         reason: string?,
         script_args: Collections.List[string],
@@ -1435,7 +1458,7 @@ namespace Ghul.Cli is
             fi
         fi
 
-        let built = build_native_script(script, shown_as, target, reason, force)
+        let built = build_native_script(script, script_ref, target, reason, force)
 
         if let project: Ghul.Project.LOADED_PROJECT = built.project then
             let say = (message: string) -> void => LOG.say("{message}")
