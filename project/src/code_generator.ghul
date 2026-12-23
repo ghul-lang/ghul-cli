@@ -95,6 +95,22 @@ namespace Ghul.Project is
         not_supported(version: string, remedy: string) -> string =>
             "{_written}: not supported by compiler {version}; {remedy}"
 
+        /// Whether `line` is how a compiler whose own generator only builds
+        /// statically linked programs refuses one linked dynamically.
+        ///
+        /// - line: a line the compiler wrote
+        is_static_only(line: string) -> bool static =>
+            line =~ "error: {COMPILER_OPTION} needs a statically linked executable"
+
+        /// What to tell the user when the compiler's own generator only
+        /// builds statically linked programs.
+        ///
+        /// - version: the compiler's version
+        /// - remedy: how to get a newer one, as `COMPILER_REQUEST.remedy`
+        ///   gives it
+        no_dynamic_link(version: string, remedy: string) -> string =>
+            "{_written}: not supported with link-mode dynamic by compiler {version}; {remedy}"
+
         /// Whether `line` says ghūl's own generator can't compile some of the
         /// program.
         ///

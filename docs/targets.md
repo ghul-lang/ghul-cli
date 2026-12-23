@@ -318,7 +318,8 @@ program, use LLVM: set `code-generator` to `llvm` in the manifest, or pass
 - the project is a library or an object, although `ghul test
   --code-generator ghul` can test a library
 - you pass `--emit`, because it lists the code LLVM generates
-- the compiler is too old to have the generator
+- the compiler is too old to have the generator, or too old to use it for a
+  dynamically linked program
 
 Backtraces and debuggers can't show line numbers for the code that this
 generator compiles. That includes a `--debug` build.

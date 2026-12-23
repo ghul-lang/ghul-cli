@@ -77,6 +77,14 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        a_compiler_that_only_links_statically_is_named_with_its_version() is
+            assert CODE_GENERATOR_CHOICE.is_static_only("error: --x86-codegen needs a statically linked executable")
+            assert !CODE_GENERATOR_CHOICE.is_static_only("error: --x86-codegen can only build an executable")
+
+            _same("--code-generator ghul: not supported with link-mode dynamic by compiler 97.11.1; run ghul update", _option.no_dynamic_link("97.11.1", "run ghul update"))
+        si
+
+        @Test()
         a_program_it_cannot_compile_is_sent_to_llvm() is
             // The compiler's own unit tests pin the text of this line.
             assert CODE_GENERATOR_CHOICE.is_refusal("error: the x86-64 code generator can't compile 2 functions, so this program needs LLVM:")

@@ -715,6 +715,8 @@ namespace Ghul.Project is
                     let message =
                         if mode.generator.is_ghul /\ unknown =~ CODE_GENERATOR_CHOICE.COMPILER_OPTION then
                             mode.generator.not_supported(compiler_version, compiler.remedy)
+                        elif CODE_GENERATOR_CHOICE.is_static_only(unknown) then
+                            mode.generator.no_dynamic_link(compiler_version, compiler.remedy)
                         else
                             COMPILER_REFUSAL.message(unknown)
                         fi
@@ -742,7 +744,8 @@ namespace Ghul.Project is
         // Copies what the compiler writes to standard error to this
         // process's, a line at a time, leaving out its success line when
         // `quiet`. Once the compiler says it does not know an option nothing
-        // more is copied, and the option is returned. Also returned is whether
+        // more is copied, and the option is returned. So is the line that
+        // says its own code generator can't link dynamically. Also returned is whether
         // the compiler's own code generator couldn't compile the program. A
         // line about the `renamed` source file names it as the user knows it.
         _pass_on(reader: IO.TextReader, quiet: bool, renamed: (from: string, to: string)?) -> (refused: string?, needs_llvm: bool) static is
@@ -755,6 +758,8 @@ namespace Ghul.Project is
                 if !refused? then
                     if let unknown = COMPILER_REFUSAL.unknown_in(line) then
                         refused = unknown
+                    elif CODE_GENERATOR_CHOICE.is_static_only(line) then
+                        refused = line
                     elif (line !~ SUCCESS_LINE) \/ !quiet then
                         IO.Std.error.write_line(_renamed(line, renamed))
                     fi
