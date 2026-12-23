@@ -305,9 +305,12 @@ To use it for every native build of a project, set it in the manifest:
 `--code-generator llvm` overrides the manifest for one build.
 
 The build goes into its own directory, such as `out/native-ghul/` or
-`out/native-O3-ghul/`. The compiler gives LLVM any function that its own
-generator can't compile, and lists those functions, with the reasons, in
-`out/native-ghul/<name>.x86.log`. LLVM still links the program.
+`out/native-O3-ghul/`. LLVM still links the program.
+
+If the generator can't compile some of your program's functions, the build
+stops with an error that names each of them and the reason. To build that
+program, use LLVM: set `code-generator` to `llvm` in the manifest, or pass
+`--code-generator llvm` for one build.
 
 `ghul` reports an error, and doesn't build with LLVM instead, if:
 
