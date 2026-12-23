@@ -7,7 +7,7 @@ namespace Ghul.Project is
         /// LLVM, for the whole program.
         LLVM,
 
-        /// ghūl's own x86-64 code generator. It is experimental.
+        /// ghūl's own code generator, for x86-64 Linux.
         GHUL
     si
 
@@ -61,11 +61,10 @@ namespace Ghul.Project is
         ///
         /// - kind: the kind of project being built
         /// - target: what the build produces
-        /// - dynamic_link: whether the program is linked dynamically
         /// - emit: whether the build writes a listing
         /// - is_supported_machine: whether this machine is one ghūl's own
         ///   generator compiles for
-        problem(kind: ManifestKind, target: BuildTarget, dynamic_link: bool, emit: bool, is_supported_machine: bool) -> string? is
+        problem(kind: ManifestKind, target: BuildTarget, emit: bool, is_supported_machine: bool) -> string? is
             if target != BuildTarget.LLVM then
                 return if is_option then "{OPTION}: native target only" else null fi
             fi
@@ -78,8 +77,6 @@ namespace Ghul.Project is
                 return "{_written}: not valid for a library"
             elif kind == ManifestKind.OBJECT then
                 return "{_written}: not valid for an object"
-            elif dynamic_link then
-                return "{_written}: not valid with link-mode dynamic"
             elif emit then
                 return "{_written}: not valid with --emit, which lists the code LLVM generates"
             elif !is_supported_machine then
@@ -97,6 +94,22 @@ namespace Ghul.Project is
         ///   gives it
         not_supported(version: string, remedy: string) -> string =>
             "{_written}: not supported by compiler {version}; {remedy}"
+
+        /// Whether `line` is how a compiler whose own generator only builds
+        /// statically linked programs refuses one linked dynamically.
+        ///
+        /// - line: a line the compiler wrote
+        is_static_only(line: string) -> bool static =>
+            line =~ "error: {COMPILER_OPTION} needs a statically linked executable"
+
+        /// What to tell the user when the compiler's own generator only
+        /// builds statically linked programs.
+        ///
+        /// - version: the compiler's version
+        /// - remedy: how to get a newer one, as `COMPILER_REQUEST.remedy`
+        ///   gives it
+        no_dynamic_link(version: string, remedy: string) -> string =>
+            "{_written}: not supported with link-mode dynamic by compiler {version}; {remedy}"
 
         /// Whether `line` says ghūl's own generator can't compile some of the
         /// program.

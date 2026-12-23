@@ -331,10 +331,10 @@ namespace Ghul.Cli.Tests is
             assert (_read(DEFAULT)!).options.code_generator == Ghul.Project.CodeGenerator.LLVM
             assert (_read("{{ \"name\": \"app\", \"native\": {{ \"code-generator\": \"ghul\" }} }}")!).options.code_generator == Ghul.Project.CodeGenerator.GHUL
             assert (_read("{{ \"name\": \"app\", \"native\": {{ \"code-generator\": \"llvm\" }} }}")!).options.code_generator == Ghul.Project.CodeGenerator.LLVM
+            assert (_read("{{ \"name\": \"app\", \"native\": {{ \"code-generator\": \"ghul\", \"link-mode\": \"dynamic\" }} }}")!).options.code_generator == Ghul.Project.CodeGenerator.GHUL
 
             for (manifest, message) in [
                 ("\"native\": {{ \"code-generator\": \"gcc\" }}", "native.code-generator: must be llvm or ghul"),
-                ("\"native\": {{ \"code-generator\": \"ghul\", \"link-mode\": \"dynamic\" }}", "native.code-generator: ghul not valid with link-mode dynamic"),
                 ("\"kind\": \"library\", \"native\": {{ \"code-generator\": \"ghul\" }}", "native.code-generator: ghul not valid for a library"),
                 ("\"kind\": \"object\", \"native\": {{ \"code-generator\": \"ghul\" }}", "native.code-generator: ghul not valid for an object")
             ] do

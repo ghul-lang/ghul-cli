@@ -104,8 +104,8 @@ Only `name` is required. The other keys are:
     project that builds for native.
     `ghul` checks it for each library that the project depends on as well,
     and stops the build if a library doesn't accept the `ghul-llvm` in use.
-  - `native.code-generator` is `llvm`, the default, or `ghul`, which is
-    experimental and only for programs (see
+  - `native.code-generator` is `llvm`, the default, or `ghul`, which is only
+    for programs on x86-64 Linux (see
     [ghūl's own code generator](targets.md#ghūls-own-code-generator)).
   - `native.collector` is `default` or `parallel`. The `parallel` collector
     marks with several threads, which helps a program that keeps a large

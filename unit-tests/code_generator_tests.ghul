@@ -44,37 +44,44 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        a_static_program_on_a_supported_machine_can_use_it() is
-            assert !_option.problem(ManifestKind.PROGRAM, BuildTarget.LLVM, false, false, true)?
-            assert !_key.problem(ManifestKind.PROGRAM, BuildTarget.LLVM, false, false, true)?
+        a_program_on_a_supported_machine_can_use_it() is
+            assert !_option.problem(ManifestKind.PROGRAM, BuildTarget.LLVM, false, true)?
+            assert !_key.problem(ManifestKind.PROGRAM, BuildTarget.LLVM, false, true)?
         si
 
         @Test()
         what_it_cannot_build_is_refused_naming_where_it_was_chosen() is
-            _same("--code-generator ghul: not valid for a library", _option.problem(ManifestKind.LIBRARY, BuildTarget.LLVM, false, false, true))
-            _same("--code-generator ghul: not valid for an object", _option.problem(ManifestKind.OBJECT, BuildTarget.LLVM, true, false, true))
-            _same("--code-generator ghul: not valid with link-mode dynamic", _option.problem(ManifestKind.PROGRAM, BuildTarget.LLVM, true, false, true))
-            _same("native.code-generator: ghul: not valid with --emit, which lists the code LLVM generates", _key.problem(ManifestKind.PROGRAM, BuildTarget.LLVM, false, true, true))
-            _same("native.code-generator: ghul: x86-64 Linux only", _key.problem(ManifestKind.PROGRAM, BuildTarget.LLVM, false, false, false))
+            _same("--code-generator ghul: not valid for a library", _option.problem(ManifestKind.LIBRARY, BuildTarget.LLVM, false, true))
+            _same("--code-generator ghul: not valid for an object", _option.problem(ManifestKind.OBJECT, BuildTarget.LLVM, false, true))
+            _same("native.code-generator: ghul: not valid with --emit, which lists the code LLVM generates", _key.problem(ManifestKind.PROGRAM, BuildTarget.LLVM, true, true))
+            _same("native.code-generator: ghul: x86-64 Linux only", _key.problem(ManifestKind.PROGRAM, BuildTarget.LLVM, false, false))
         si
 
         @Test()
         the_llvm_generator_builds_everything() is
             let llvm = CODE_GENERATOR_CHOICE(CodeGenerator.LLVM, true)
 
-            assert !llvm.problem(ManifestKind.LIBRARY, BuildTarget.LLVM, true, true, false)?
+            assert !llvm.problem(ManifestKind.LIBRARY, BuildTarget.LLVM, true, false)?
         si
 
         @Test()
         only_the_option_is_refused_for_another_target() is
-            _same("--code-generator: native target only", _option.problem(ManifestKind.PROGRAM, BuildTarget.WASM, false, false, true))
-            assert !_key.problem(ManifestKind.PROGRAM, BuildTarget.WASM, false, false, false)?
+            _same("--code-generator: native target only", _option.problem(ManifestKind.PROGRAM, BuildTarget.WASM, false, true))
+            assert !_key.problem(ManifestKind.PROGRAM, BuildTarget.WASM, false, false)?
         si
 
         @Test()
         a_compiler_without_it_is_named_with_its_version() is
             _same("--code-generator ghul: not supported by compiler 97.5.0; run ghul update", _option.not_supported("97.5.0", "run ghul update"))
             _same("native.code-generator: ghul: not supported by compiler 97.5.0; --compiler chose it", _key.not_supported("97.5.0", "--compiler chose it"))
+        si
+
+        @Test()
+        a_compiler_that_only_links_statically_is_named_with_its_version() is
+            assert CODE_GENERATOR_CHOICE.is_static_only("error: --x86-codegen needs a statically linked executable")
+            assert !CODE_GENERATOR_CHOICE.is_static_only("error: --x86-codegen can only build an executable")
+
+            _same("--code-generator ghul: not supported with link-mode dynamic by compiler 97.11.1; run ghul update", _option.no_dynamic_link("97.11.1", "run ghul update"))
         si
 
         @Test()

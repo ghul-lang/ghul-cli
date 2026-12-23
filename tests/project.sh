@@ -640,6 +640,13 @@ C
             fail "expected a compiler without the ghul code generator to be refused"
         fi
         [[ "$err" == *"--code-generator ghul: not supported by compiler 97.5.0; --compiler chose it"* ]] || fail "unexpected message for a compiler without the ghul code generator: $err"
+        printf '#!/bin/sh\n[ $# = 0 ] && echo "compiler 97.11.1" && exit 0\necho "error: --x86-codegen needs a statically linked executable" >&2\nexit 2\n' > "$scratch/static-compiler"
+        chmod +x "$scratch/static-compiler"
+        touch "$adder/src/main.ghul"
+        if err="$(cd "$adder" && dotnet "$cli" run --code-generator ghul --compiler "$scratch/static-compiler" 2>&1)"; then
+            fail "expected a compiler whose code generator only links statically to be refused"
+        fi
+        [[ "$err" == *"--code-generator ghul: not supported with link-mode dynamic by compiler 97.11.1; --compiler chose it"* && "$err" != *"--x86-codegen"* ]] || fail "unexpected message for a compiler whose code generator only links statically: $err"
         printf '#!/bin/sh\n[ $# = 0 ] && echo "compiler 99.0.0" && exit 0\necho "error: the x86-64 code generator can'"'"'t compile a function, so this program needs LLVM:" >&2\necho "  f: half precision values" >&2\nexit 1\n' > "$scratch/refusing-compiler"
         chmod +x "$scratch/refusing-compiler"
         touch "$adder/src/main.ghul"
