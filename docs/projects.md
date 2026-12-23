@@ -210,9 +210,10 @@ arguments after `--` to the program. `ghul run <script>` still runs a script,
 whether or not you are in a project.
 
 If you run a project again and nothing has changed, `ghul run` and `ghul test`
-don't build it again. They build it again after you change its source files or
-its manifest, and after `ghul update` brings in a newer compiler, library or
-`ghul-llvm` that the project uses. To build it again yourself, run `ghul build`.
+don't build it again. They build it again after you change, add or delete a
+source file or change the manifest, and after `ghul update` brings in a newer
+compiler, library or `ghul-llvm` that the project uses. To build it again
+yourself, run `ghul build`.
 
 A project that lists one target builds for that target. When a project lists
 several, `ghul` chooses the target like this:

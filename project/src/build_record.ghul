@@ -3,8 +3,8 @@ namespace Ghul.Project is
     use IO.Path
 
     /// What a build was made with, kept in a file beside its output: the
-    /// compiler, the libraries and, where the build uses them, `ghul-llvm`
-    /// and the ghul-runtime assembly. A run compares it with what a build
+    /// compiler, the libraries, the names of the source files and, where the
+    /// build uses them, `ghul-llvm` and the ghul-runtime assembly. A run compares it with what a build
     /// would use now to tell whether the build is still the right one.
     ///
     /// A program or assembly is described by its path and when it was
@@ -40,13 +40,16 @@ namespace Ghul.Project is
         /// - libraries: the libraries the build compiles in
         /// - linker: the `ghul-llvm` executable, or null
         /// - runtime: the ghul-runtime assembly the build references, or null
+        /// - files: the source files the build reads from the project and
+        ///   from libraries it uses by path
         text(
             version: string?,
             compiler: COMPILER_PROCESS,
             compiler_version: string,
             libraries: Collections.List[SOURCE_LIBRARY],
             linker: string?,
-            runtime: string?
+            runtime: string?,
+            files: Collections.List[string]
         ) -> string static is
             let result = Text.StringBuilder()
 
@@ -73,6 +76,10 @@ namespace Ghul.Project is
             if runtime? then
                 result.append("runtime {_file(runtime)}\n")
             fi
+
+            for file in files do
+                result.append("file {file}\n")
+            od
 
             return result.to_string()
         si

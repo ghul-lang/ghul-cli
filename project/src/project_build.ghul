@@ -199,8 +199,21 @@ namespace Ghul.Project is
             return library_files? /\ library_files |> Ghul.Pipes.all(file => File.exists(file) /\ File.get_last_write_time(file) <= built)
         si
 
+        // The source files of `project` and the files of the libraries it
+        // uses by path. A file added or removed changes the list.
+        _source_files(project: LOADED_PROJECT) -> Collections.List[string] static is
+            let result = LIST[string](SOURCE_SET.expand(project.directory, project.manifest.sources))
+
+            if let library_files = DEPENDENCY_LIBRARIES.path_files(project.manifest, project.directory) then
+                result.add_range(library_files)
+            fi
+
+            return result
+        si
+
         /// Whether the build of `project` at `mode` was made with the
-        /// compiler, `ghul-llvm` and libraries a build made now would use.
+        /// compiler, `ghul-llvm`, libraries and list of source files a build
+        /// made now would use.
         /// The libraries are looked up on this machine only: neither `git`
         /// nor the network is used, and if one isn't here the answer is no.
         ///
@@ -237,7 +250,7 @@ namespace Ghul.Project is
 
             return BUILD_RECORD.matches(
                 output_path(project, mode),
-                BUILD_RECORD.text(project.manifest.version, compiler, compiler_version, compiled_in, linker, references?.runtime))
+                BUILD_RECORD.text(project.manifest.version, compiler, compiler_version, compiled_in, linker, references?.runtime, _source_files(project)))
         si
 
         /// Compiles `project`, returning the compiler's exit status, or 1
@@ -411,7 +424,7 @@ namespace Ghul.Project is
 
             // Taken before the compiler runs, so that a compiler replaced
             // during the build makes the build stale.
-            let record = BUILD_RECORD.text(project.manifest.version, compiler, compiler_version, compiled_in, linker, references?.runtime)
+            let record = BUILD_RECORD.text(project.manifest.version, compiler, compiler_version, compiled_in, linker, references?.runtime, _source_files(project))
 
             let finish = (status: int) -> int is
                 if status == 0 then

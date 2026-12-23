@@ -64,6 +64,7 @@ namespace Ghul.Cli.Tests is
 
                 _hold(cache, _RUNTIME, "ghul-runtime", "v1.0.0")
                 _hold(cache, _OTHER, "other", "v1.0.0")
+                _write(Path.combine(scratch, "app", "main.ghul"), "")
 
                 let compiler = _write(Path.combine(scratch, "compilers", "1.0.0", "ghul-compiler"), "")
                 let linker = _write(Path.combine(scratch, "ghul-llvm", "v1.0.0", "ghul-llvm"), "")
@@ -74,7 +75,7 @@ namespace Ghul.Cli.Tests is
                 BUILD_RECORD.write(
                     output,
                     BUILD_RECORD.text(
-                        null, _compiler(compiler), "1.0.0", PROJECT_BUILD.libraries(project, cache, message => throw Ghul.Exception(message))!, linker, null))
+                        null, _compiler(compiler), "1.0.0", PROJECT_BUILD.libraries(project, cache, message => throw Ghul.Exception(message))!, linker, null, [Path.combine(scratch, "app", "main.ghul")]))
 
                 let is_current = (compiler: string, linker: string) -> bool =>
                     PROJECT_BUILD.is_built_with(project, BUILD_MODE.release, _compiler(compiler), "1.0.0", null, cache, linker)
@@ -135,6 +136,20 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        a_source_file_added_or_deleted_makes_a_build_stale() is
+            _with_build((scratch, cache, is_current) is
+                let extra = _write(Path.combine(scratch, "app", "extra.ghul"), "")
+                assert !is_current(_compiler_path(scratch), _linker_path(scratch)) else "added"
+
+                File.delete(extra)
+                assert is_current(_compiler_path(scratch), _linker_path(scratch)) else "as it was"
+
+                File.delete(Path.combine(scratch, "app", "main.ghul"))
+                assert !is_current(_compiler_path(scratch), _linker_path(scratch)) else "deleted"
+            si)
+        si
+
+        @Test()
         a_build_with_no_record_is_stale() is
             _with_build((scratch, cache, is_current) is
                 BUILD_RECORD.clear(PROJECT_BUILD.output_path(_project(Path.combine(scratch, "app")), BUILD_MODE.release))
@@ -146,7 +161,7 @@ namespace Ghul.Cli.Tests is
         @Test()
         a_compiler_named_by_a_command_with_no_path_is_told_apart_by_its_version() is
             let compiler = COMPILER_PROCESS("no-such-program-here", LIST[string](["ghul-compiler"]))
-            let record = (version: string) -> string => BUILD_RECORD.text(null, compiler, version, LIST[Ghul.Project.SOURCE_LIBRARY](), null, null)
+            let record = (version: string) -> string => BUILD_RECORD.text(null, compiler, version, LIST[Ghul.Project.SOURCE_LIBRARY](), null, null, LIST[string]())
 
             assert record("1.0.0") =~ record("1.0.0")
             assert record("1.0.0") !~ record("1.1.0")
