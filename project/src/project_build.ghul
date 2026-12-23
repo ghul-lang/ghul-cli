@@ -715,6 +715,8 @@ namespace Ghul.Project is
                     let message =
                         if mode.generator.is_ghul /\ unknown =~ CODE_GENERATOR_CHOICE.COMPILER_OPTION then
                             mode.generator.not_supported(compiler_version, compiler.remedy)
+                        elif unknown =~ GHUL_COLLECTOR.COMPILER_OPTION then
+                            GHUL_COLLECTOR.not_supported(compiler_version, compiler.remedy)
                         elif CODE_GENERATOR_CHOICE.is_static_only(unknown) then
                             mode.generator.no_dynamic_link(compiler_version, compiler.remedy)
                         else

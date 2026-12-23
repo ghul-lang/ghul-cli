@@ -841,14 +841,26 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        the_native_collector__reads_default_and_parallel_and_refuses_anything_else() is
+        the_native_collector__reads_default_parallel_and_ghul_and_refuses_anything_else() is
             assert !(_read("{{\"name\": \"app\"}}")!).options.parallel_gc
             assert !(_read("{{\"name\": \"app\", \"native\": {{\"collector\": \"default\"}}}}")!).options.parallel_gc
             assert (_read("{{\"name\": \"app\", \"native\": {{\"collector\": \"parallel\"}}}}")!).options.parallel_gc
 
-            let problems = _problems("{{\"name\": \"app\", \"native\": {{\"collector\": \"boehm\"}}}}")
+            let ghul = (_read("{{\"name\": \"app\", \"native\": {{\"collector\": \"ghul\"}}}}")!).options
 
-            assert problems.count == 1 /\ problems[0].contains("native.collector") else problems |> join("; ")
+            assert ghul.ghul_collector /\ !ghul.parallel_gc
+            assert !(_read("{{\"name\": \"app\", \"native\": {{\"collector\": \"parallel\"}}}}")!).options.ghul_collector
+
+            for (manifest, message) in [
+                ("\"native\": {{ \"collector\": \"boehm\" }}", "native.collector: must be default, parallel or ghul"),
+                ("\"kind\": \"library\", \"native\": {{ \"collector\": \"ghul\" }}", "native.collector: ghul not valid for a library"),
+                ("\"kind\": \"object\", \"native\": {{ \"collector\": \"ghul\" }}", "native.collector: ghul not valid for an object"),
+                ("\"native\": {{ \"collector\": \"ghul\", \"link-mode\": \"dynamic\" }}", "native.collector: ghul not valid with link-mode dynamic")
+            ] do
+                let problems = _problems("{{ \"name\": \"app\", {manifest} }}")
+
+                assert problems.count == 1 /\ problems[0].contains(message) else problems |> join("; ")
+            od
         si
     si
 si

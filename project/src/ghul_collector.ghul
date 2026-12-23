@@ -1,0 +1,40 @@
+namespace Ghul.Project is
+    /// The garbage collector written in ghūl, which a native program uses
+    /// when its manifest sets `native.collector` to `ghul`.
+    class GHUL_COLLECTOR is
+        /// The manifest key that chooses a collector.
+        KEY: string static => "native.collector"
+
+        /// The compiler option that chooses one.
+        COMPILER_OPTION: string static => "--llvm-collector"
+
+        /// Why a project can't use this collector, or null if it can.
+        ///
+        /// - kind: the kind of project the manifest describes
+        /// - dynamic_link: whether its programs are linked dynamically
+        problem(kind: ManifestKind, dynamic_link: bool) -> string? static =>
+            if kind == ManifestKind.LIBRARY then
+                "ghul not valid for a library"
+            elif kind == ManifestKind.OBJECT then
+                "ghul not valid for an object"
+            elif dynamic_link then
+                "ghul not valid with link-mode dynamic"
+            else
+                null
+            fi
+
+        /// What to tell the user when the build uses ghūl's own code
+        /// generator, which can't compile for this collector.
+        needs_llvm: string static =>
+            "{KEY}: ghul: not valid with ghūl's own code generator; use {CODE_GENERATOR_CHOICE.OPTION} llvm"
+
+        /// What to tell the user when the compiler doesn't have this
+        /// collector's option.
+        ///
+        /// - version: the compiler's version
+        /// - remedy: how to get a newer one, as `COMPILER_REQUEST.remedy`
+        ///   gives it
+        not_supported(version: string, remedy: string) -> string static =>
+            "{KEY}: ghul: not supported by compiler {version}; {remedy}"
+    si
+si

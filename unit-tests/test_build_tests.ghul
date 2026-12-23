@@ -208,5 +208,16 @@ namespace Ghul.Cli.Tests is
 
             assert built.manifest.options.code_generator == Ghul.Project.CodeGenerator.GHUL
         si
+
+        @Test()
+        a_test_build_keeps_the_projects_collector() is
+            let manifest = _manifest(_testing)
+
+            manifest.options.ghul_collector = true
+
+            let built = TEST_BUILD.project_for(LOADED_PROJECT(manifest, "/project", BuildTarget.LLVM))!
+
+            assert built.manifest.options.ghul_collector
+        si
     si
 si

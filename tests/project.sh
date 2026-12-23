@@ -656,6 +656,25 @@ C
         [[ "$err" == *"f: half precision values"*"pass --code-generator llvm"* ]] || fail "unexpected message for a program the ghul code generator cannot compile: $err"
     fi
 
+    echo "project: native.collector ghul builds and runs a program, and what cannot build one is refused..." >&2
+    collected="$scratch/collected"
+    mkdir -p "$collected/src"
+    echo '{ "name": "collected", "targets": ["native"], "dependencies": { "ghul-runtime": { "version": ">=63.18.0" } }, "native": { "collector": "ghul" } }' > "$collected/ghul-project.json"
+    printf 'use default\n\nwrite_line("{1::100000 |> map(n => "{n}".length) |> sum()}")\n' > "$collected/src/main.ghul"
+    out="$(cd "$collected" && dotnet "$cli" run --target native 2>"$scratch/step.err")" || fail "ghul run with native.collector ghul failed"
+    check "$out" "488895" "native program with the collector written in ghūl"
+    if err="$(cd "$collected" && dotnet "$cli" build --target native --code-generator ghul 2>&1)"; then
+        fail "expected native.collector ghul to be refused with the ghul code generator"
+    fi
+    [[ "$err" == *"native.collector: ghul: not valid with"* || "$err" == *"x86-64 Linux only"* ]] || fail "unexpected message for native.collector ghul with the ghul code generator: $err"
+    printf '#!/bin/sh\n[ $# = 0 ] && echo "compiler 97.13.0" && exit 0\necho "error: unknown option: --llvm-collector" >&2\nexit 2\n' > "$scratch/collector-compiler"
+    chmod +x "$scratch/collector-compiler"
+    touch "$collected/src/main.ghul"
+    if err="$(cd "$collected" && dotnet "$cli" build --target native --compiler "$scratch/collector-compiler" 2>&1)"; then
+        fail "expected a compiler without the ghul collector to be refused"
+    fi
+    [[ "$err" == *"native.collector: ghul: not supported by compiler 97.13.0; --compiler chose it"* ]] || fail "unexpected message for a compiler without the ghul collector: $err"
+
     echo "project: a native program links the native object a library it depends on names..." >&2
     native_library="$scratch/native-adder"
     mkdir -p "$native_library/src" "$native_library/native"

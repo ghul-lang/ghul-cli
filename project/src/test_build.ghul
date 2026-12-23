@@ -81,6 +81,7 @@ namespace Ghul.Project is
             test_options.wasm_compiler_options = options.wasm_compiler_options
             test_options.llvm_compiler_options = options.llvm_compiler_options
             test_options.code_generator = options.code_generator
+            test_options.ghul_collector = options.ghul_collector
 
             let test_manifest =
                 MANIFEST(

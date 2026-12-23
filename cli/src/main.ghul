@@ -1990,6 +1990,11 @@ namespace Ghul.Cli is
             return 1
         fi
 
+        if generator.is_ghul /\ project.target == Ghul.Project.BuildTarget.LLVM /\ project.manifest.options.ghul_collector then
+            say(Ghul.Project.GHUL_COLLECTOR.needs_llvm)
+            return 1
+        fi
+
         let mode =
             Ghul.Project.BUILD_MODE(command_line.debug, command_line.optimise ?? project.manifest.options.optimise, command_line.emit, generator)
 
