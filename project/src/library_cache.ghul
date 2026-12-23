@@ -21,6 +21,20 @@ namespace Ghul.Project is
         for_this_user() -> LIBRARY_CACHE static =>
             LIBRARY_CACHE(Path.join([cache_home(), "libraries"]))
 
+        /// Whether only what is already on this machine is used. Looking up
+        /// or fetching anything else is then an error, and neither `git` nor
+        /// the network is used.
+        is_held_only: bool
+
+        /// This cache, using only what is already on this machine.
+        held_only() -> LIBRARY_CACHE is
+            let result = LIBRARY_CACHE(root)
+
+            result.is_held_only = true
+
+            return result
+        si
+
         /// The directory this tool keeps what it fetches in:
         /// `ghul-cli` under `XDG_CACHE_HOME` where that is set, and under
         /// `~/.cache` where it is not.
@@ -54,6 +68,10 @@ namespace Ghul.Project is
 
             if let found = _recorded(repository, tag_record) then
                 return OK(found)
+            fi
+
+            if is_held_only then
+                return ERROR("{url}: {tag} not on this machine")
             fi
 
             let lock = FILE_LOCK.acquire(Path.join([repository, ".lock"]), "ghul: waiting for lock: {url}")
@@ -99,8 +117,8 @@ namespace Ghul.Project is
         /// - url: the repository, as `git clone` takes it
         /// - range: the versions accepted, or null for any
         highest_release(url: string, range: VERSION_RANGE?) -> string? =>
-            for release in releases(url) do
-                if !range? \/ range!.admits(release.version) then
+            for release in _recorded_releases(url) do
+                if (!range? \/ range!.admits(release.version)) /\ held_tag(url, release.tag)? then
                     break release.tag
                 fi
             od
@@ -110,6 +128,20 @@ namespace Ghul.Project is
         ///
         /// - url: the repository, as `git clone` takes it
         releases(url: string) -> Collections.List[(tag: string, version: System.Version)] is
+            let result = LIST[(tag: string, version: System.Version)]()
+
+            for release in _recorded_releases(url) do
+                if held_tag(url, release.tag)? then
+                    result.add(release)
+                fi
+            od
+
+            return result
+        si
+
+        // The releases of the repository at `url` that a tag is recorded for,
+        // newest first, whether or not their files are still here.
+        _recorded_releases(url: string) -> Collections.List[(tag: string, version: System.Version)] is
             let repository = Path.join([root, repository_directory_name(url)])
             let tags = Path.join([repository, "tags"])
             let result = LIST[(tag: string, version: System.Version)]()
@@ -125,8 +157,7 @@ namespace Ghul.Project is
                 if
                     tag.starts_with("v") /\
                     System.Version.try_parse(tag.substring(1), version ref) /\
-                    version? /\
-                    _recorded(repository, record)?
+                    version?
                 then
                     result.add((tag = tag, version = version))
                 fi
@@ -169,6 +200,10 @@ namespace Ghul.Project is
         fetch_branch(url: string, branch: string) -> Result[(directory: string, commit: string), string] is
             if let found = held_branch(url, branch) then
                 return OK(found)
+            fi
+
+            if is_held_only then
+                return ERROR("{url}: {branch} not on this machine")
             fi
 
             return update_branch(url, branch)

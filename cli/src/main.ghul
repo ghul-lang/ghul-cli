@@ -1972,10 +1972,15 @@ namespace Ghul.Cli is
             fi
         fi
 
-        // A run of a build that is already there and nothing has touched
-        // since runs it as it stands, with nothing said: the build is not
-        // what was asked for, the program is.
-        if wants_run /\ Ghul.Project.PROJECT_BUILD.is_fresh(project, mode) then
+        // A run of a build that is already there, that nothing has touched
+        // since and that was made with what a build would use now, runs it as
+        // it stands, with nothing said: the build is not what was asked for,
+        // the program is.
+        if
+            wants_run /\
+            Ghul.Project.PROJECT_BUILD.is_fresh(project, mode) /\
+            is_built_with_held_tools(project, overrides, mode)
+        then
             return start(Ghul.Project.PROJECT_BUILD.output_path(project, mode))
         fi
 
@@ -1992,10 +1997,7 @@ namespace Ghul.Cli is
 
             let linker: string? mut = null
 
-            // A program or an object for the native target is linked by the
-            // compiler, with ghul-llvm, and a listing of any native build
-            // is written by it.
-            if project.target == Ghul.Project.BuildTarget.LLVM /\ (project.manifest.kind != Ghul.Project.ManifestKind.LIBRARY \/ mode.emit?) then
+            if uses_llvm(project, mode) then
                 let found =
                     LLVM_TOOLCHAIN.for_this_user().executable(_tool_range(project.manifest, Ghul.Project.PROJECT_TOOLS.LLVM))
 
@@ -2030,6 +2032,89 @@ namespace Ghul.Cli is
 
         say("ghul.compiler not installed")
         return 1
+    si
+
+    // Whether a build of `project` runs ghul-llvm. A program or an object for
+    // the native target is linked by the compiler, with ghul-llvm, and a
+    // listing of any native build is written by it.
+    uses_llvm(project: Ghul.Project.LOADED_PROJECT, mode: Ghul.Project.BUILD_MODE) -> bool =>
+        project.target == Ghul.Project.BuildTarget.LLVM /\
+        (project.manifest.kind != Ghul.Project.ManifestKind.LIBRARY \/ mode.emit?)
+
+    // Whether the build of `project` was made with the compiler, ghul-llvm
+    // and libraries that a build would find on this machine now. Nothing is
+    // installed or fetched: if something a build needs isn't here, the answer
+    // is no, and the build fetches it.
+    is_built_with_held_tools(
+        project: Ghul.Project.LOADED_PROJECT,
+        overrides: Ghul.Project.BUILD_OVERRIDES,
+        mode: Ghul.Project.BUILD_MODE
+    ) -> bool is
+        let linker =
+            if uses_llvm(project, mode) then
+                LLVM_TOOLCHAIN.for_this_user().held_executable(_tool_range(project.manifest, Ghul.Project.PROJECT_TOOLS.LLVM))
+            else
+                null
+            fi
+
+        if uses_llvm(project, mode) /\ !linker? then
+            return false
+        fi
+
+        if let (compiler, version, runtime_assembly) = held_compiler(project, overrides) then
+            return Ghul.Project.PROJECT_BUILD.is_built_with(
+                project, mode, compiler, version, runtime_assembly, Ghul.Project.LIBRARY_CACHE.for_this_user(), linker)
+        fi
+
+        return false
+    si
+
+    // The compiler `build_compiler` gives for `project` if it is already
+    // installed, or null if a build would have to install one. A compiler
+    // named by a command that gives its path is not run to ask its version,
+    // which is then "0.0.0".
+    held_compiler(
+        project: Ghul.Project.LOADED_PROJECT,
+        overrides: Ghul.Project.BUILD_OVERRIDES
+    ) -> (compiler: Ghul.Project.COMPILER_PROCESS, version: string, runtime_assembly: string?)? is
+        let request = Ghul.Project.COMPILER_REQUEST.from_environment(overrides.compiler_command)
+
+        if let problem: Ghul.Project.CompilerRequest.PROBLEM = request then
+            return null
+        fi
+
+        if let named: Ghul.Project.CompilerRequest.COMMAND = request then
+            let words = Ghul.Project.BUILD_OVERRIDES.command_words(named.command)
+            let compiler = Ghul.Project.COMPILER_PROCESS(words[0], Collections.LIST[string](words[1..<0]))
+
+            if !Ghul.Project.BUILD_RECORD.names_a_file(compiler) then
+                return command_compiler(named.command)
+            fi
+
+            return (compiler, "0.0.0", Ghul.Project.BUILD_OVERRIDES.runtime_assembly_beside(named.command))
+        fi
+
+        let planned =
+            if project.target == Ghul.Project.BuildTarget.DOTNET then
+                planned_stores(Ghul.Project.CompilerHost.DOTNET)
+            else
+                planned_stores()
+            fi
+
+        if !planned? then
+            return null
+        fi
+
+        for store in planned! do
+            if
+                let version = usable_installed_version(store, null) /\
+                !Ghul.Project.TOOL_FLOOR.problem(project.manifest.tools, Ghul.Project.PROJECT_TOOLS.COMPILER, version)?
+            then
+                return _built_compiler(store, version)
+            fi
+        od
+
+        return null
     si
 
     // The compiler a project build runs, its version and the runtime

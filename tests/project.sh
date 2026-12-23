@@ -82,7 +82,24 @@ sed -i.bak 's/hello, /still, /' "$program/src/greeting.ghul"
 out="$(cd "$program" && offline run -- offline 2>"$scratch/step.err")" || fail "ghul run offline failed"
 check "$out" "still, offline" "an offline build's output"
 mv "$program/src/greeting.ghul.bak" "$program/src/greeting.ghul"
+touch "$program/src/greeting.ghul"
 [[ ! -e "$scratch/git-calls" ]] || fail "a second build started git: $(cat "$scratch/git-calls")"
+
+echo "project: a run builds again only when the compiler on the machine changes, with no git or network..." >&2
+(cd "$program" && offline run > /dev/null 2>"$scratch/step.err") || fail "ghul run failed"
+touch "$scratch/before-unchanged-run"
+sleep 0.1
+out="$(cd "$program" && offline run 2>"$scratch/step.err")" || fail "an unchanged ghul run failed"
+check "$out" "hello, world" "an unchanged run's output"
+[[ "$program/out/wasm/greeter.wasm" -ot "$scratch/before-unchanged-run" ]] || fail "an unchanged run built the project again"
+held_compiler="$(ls -d "$XDG_CACHE_HOME"/ghul-cli/compilers/*/*/ | head -1)"
+newer_compiler="$(dirname "$held_compiler")/9999.0.0"
+cp -r "$held_compiler" "$newer_compiler"
+out="$(cd "$program" && offline run 2>"$scratch/step.err")" || fail "ghul run with a newer compiler failed"
+check "$out" "hello, world" "the output of a run with a newer compiler"
+[[ "$program/out/wasm/greeter.wasm" -nt "$scratch/before-unchanged-run" ]] || fail "a run with a newer compiler reused the old build"
+rm -rf "$newer_compiler"
+[[ ! -e "$scratch/git-calls" ]] || fail "a repeated run started git: $(cat "$scratch/git-calls")"
 
 echo "project: a range that nothing on the machine is in is named when nothing can be fetched..." >&2
 mkdir -p "$scratch/unheld"

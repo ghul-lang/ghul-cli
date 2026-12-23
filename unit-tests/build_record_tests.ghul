@@ -1,0 +1,155 @@
+namespace Ghul.Cli.Tests is
+    use Collections.LIST
+    use IO.Directory
+    use IO.File
+    use IO.Path
+
+    use Ghul.Project.BUILD_MODE
+    use Ghul.Project.BUILD_RECORD
+    use Ghul.Project.BuildTarget
+    use Ghul.Project.COMPILER_PROCESS
+    use Ghul.Project.LIBRARY_CACHE
+    use Ghul.Project.LOADED_PROJECT
+    use Ghul.Project.MANIFEST_READER
+    use Ghul.Project.PROJECT_BUILD
+    use Ghul.Project.ReadOutcome
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    // Whether a build was made with what a build would use now, against a
+    // library cache, a compiler and a ghul-llvm the test writes.
+    @TestClass()
+    class BUILD_RECORD_TESTS is
+        // Nothing can be fetched from here, so a lookup that isn't answered
+        // by the cache fails.
+        _RUNTIME: string => "https://example.invalid/ghul-runtime"
+        _OTHER: string => "https://example.invalid/other"
+
+        init() is si
+
+        _write(path: string, text: string) -> string is
+            Directory.create_directory(Path.get_directory_name(path)!)
+            File.write_all_text(path, text)
+
+            return path
+        si
+
+        // A release of the library at `url`, as fetching it leaves it.
+        _hold(cache: LIBRARY_CACHE, url: string, name: string, tag: string) is
+            let repository = Path.combine(cache.root, LIBRARY_CACHE.repository_directory_name(url))
+
+            _write(Path.combine(repository, "tags", tag), "commit-of-{tag}")
+            _write(
+                Path.combine(repository, "commit-of-{tag}", "ghul-project.json"),
+                "{{ \"name\": \"{name}\", \"kind\": \"library\", \"targets\": [\"wasm\", \"native\"], \"sources\": [\"*.ghul\"] }}")
+        si
+
+        _project(directory: string) -> LOADED_PROJECT is
+            let text =
+                "{{ \"name\": \"app\", \"targets\": [\"native\"], \"sources\": [\"*.ghul\"], \"dependencies\": {{ \"ghul-runtime\": {{ \"git\": \"{_RUNTIME}\", \"version\": \"^1.0.0\" }}, \"other\": {{ \"git\": \"{_OTHER}\", \"version\": \"^1.0.0\" }} }} }}"
+
+            return LOADED_PROJECT(cast ReadOutcome.OK(MANIFEST_READER.read(text, "ghul-project.json")).manifest, directory, BuildTarget.LLVM)
+        si
+
+        // Runs `check` with a project that has a record of being built with
+        // the compiler, ghul-llvm and libraries it is given, and a function
+        // that says whether that build is still what a build would make.
+        _with_build(check: (string, LIBRARY_CACHE, (string, string) -> bool) -> void) is
+            let scratch = Path.combine(Path.get_temp_path(), "ghul-br-{System.Guid.new_guid().to_string("N").substring(0, 8)}")
+
+            try
+                let cache = LIBRARY_CACHE(Path.combine(scratch, "libraries"))
+                let project = _project(Path.combine(scratch, "app"))
+
+                _hold(cache, _RUNTIME, "ghul-runtime", "v1.0.0")
+                _hold(cache, _OTHER, "other", "v1.0.0")
+
+                let compiler = _write(Path.combine(scratch, "compilers", "1.0.0", "ghul-compiler"), "")
+                let linker = _write(Path.combine(scratch, "ghul-llvm", "v1.0.0", "ghul-llvm"), "")
+                let output = PROJECT_BUILD.output_path(project, BUILD_MODE.release)
+
+                _write(output, "")
+
+                BUILD_RECORD.write(
+                    output,
+                    BUILD_RECORD.text(
+                        null, _compiler(compiler), "1.0.0", PROJECT_BUILD.libraries(project, cache, message => throw Ghul.Exception(message))!, linker, null))
+
+                let is_current = (compiler: string, linker: string) -> bool =>
+                    PROJECT_BUILD.is_built_with(project, BUILD_MODE.release, _compiler(compiler), "1.0.0", null, cache, linker)
+
+                assert is_current(compiler, linker) else "nothing has changed"
+
+                check(scratch, cache, is_current)
+            finally
+                Directory.delete(scratch, true)
+            yrt
+        si
+
+        _compiler(path: string) -> COMPILER_PROCESS => COMPILER_PROCESS(path, LIST[string]())
+
+        _compiler_path(scratch: string) -> string => Path.combine(scratch, "compilers", "1.0.0", "ghul-compiler")
+        _linker_path(scratch: string) -> string => Path.combine(scratch, "ghul-llvm", "v1.0.0", "ghul-llvm")
+
+        @Test()
+        a_newer_compiler_or_ghul_llvm_makes_a_build_stale() is
+            _with_build((scratch, cache, is_current) is
+                let compiler = _write(Path.combine(scratch, "compilers", "1.1.0", "ghul-compiler"), "")
+                let linker = _write(Path.combine(scratch, "ghul-llvm", "v1.1.0", "ghul-llvm"), "")
+
+                assert !is_current(compiler, _linker_path(scratch)) else "newer compiler"
+                assert !is_current(_compiler_path(scratch), linker) else "newer ghul-llvm"
+            si)
+        si
+
+        @Test()
+        a_compiler_replaced_in_place_makes_a_build_stale() is
+            _with_build((scratch, cache, is_current) is
+                File.set_last_write_time(_compiler_path(scratch), Time.DateTime.now.add_minutes(5.0))
+
+                assert !is_current(_compiler_path(scratch), _linker_path(scratch))
+            si)
+        si
+
+        @Test()
+        a_newer_library_makes_a_build_stale_only_if_the_project_accepts_it() is
+            for (url, name) in [(_RUNTIME, "ghul-runtime"), (_OTHER, "other")] do
+                _with_build((scratch, cache, is_current) is
+                    _hold(cache, url, name, "v2.0.0")
+                    assert is_current(_compiler_path(scratch), _linker_path(scratch)) else "{name} outside the range"
+
+                    _hold(cache, url, name, "v1.1.0")
+                    assert !is_current(_compiler_path(scratch), _linker_path(scratch)) else "{name} inside the range"
+                si)
+            od
+        si
+
+        @Test()
+        a_library_that_is_no_longer_held_makes_a_build_stale_without_fetching_it() is
+            _with_build((scratch, cache, is_current) is
+                Directory.delete(Path.combine(cache.root, LIBRARY_CACHE.repository_directory_name(_OTHER)), true)
+
+                assert !is_current(_compiler_path(scratch), _linker_path(scratch))
+            si)
+        si
+
+        @Test()
+        a_build_with_no_record_is_stale() is
+            _with_build((scratch, cache, is_current) is
+                BUILD_RECORD.clear(PROJECT_BUILD.output_path(_project(Path.combine(scratch, "app")), BUILD_MODE.release))
+
+                assert !is_current(_compiler_path(scratch), _linker_path(scratch))
+            si)
+        si
+
+        @Test()
+        a_compiler_named_by_a_command_with_no_path_is_told_apart_by_its_version() is
+            let compiler = COMPILER_PROCESS("no-such-program-here", LIST[string](["ghul-compiler"]))
+            let record = (version: string) -> string => BUILD_RECORD.text(null, compiler, version, LIST[Ghul.Project.SOURCE_LIBRARY](), null, null)
+
+            assert record("1.0.0") =~ record("1.0.0")
+            assert record("1.0.0") !~ record("1.1.0")
+        si
+    si
+si

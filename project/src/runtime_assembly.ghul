@@ -65,6 +65,10 @@ namespace Ghul.Project is
                         return OK(held)
                     fi
 
+                    if cache.is_held_only then
+                        return ERROR("{RUNTIME_LIBRARY.NAME} {range}: no release on this machine")
+                    fi
+
                     let newest =
                         LIBRARY_RESOLVER.newest_of(RUNTIME_LIBRARY.NAME, git.url, range, LIBRARY_RESOLVER.releases(git.url))
 
@@ -128,6 +132,10 @@ namespace Ghul.Project is
 
             if File.exists(cached) then
                 return OK(cached)
+            fi
+
+            if cache.is_held_only then
+                return ERROR("{RUNTIME_LIBRARY.NAME} {wanted}: not on this machine")
             fi
 
             let downloaded = _download(wanted, cached)

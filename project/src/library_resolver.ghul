@@ -47,6 +47,10 @@ namespace Ghul.Project is
             let tag mut = held
 
             if !tag? then
+                if cache.is_held_only then
+                    return ERROR(_none_held(name, url, range, "no release on this machine"))
+                fi
+
                 let newest = newest_of(name, url, range, releases(url))
 
                 if let (problem): Result.ERROR = newest then

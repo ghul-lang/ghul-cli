@@ -94,7 +94,7 @@ namespace Ghul.Project is
 
             let repository = RUNTIME_LIBRARY.repository()
             let held = cache.highest_release(repository)
-            let newest = if held? then null else LIBRARY_RESOLVER(cache).latest(RUNTIME_LIBRARY.NAME, repository) fi
+            let newest = if held? \/ cache.is_held_only then null else LIBRARY_RESOLVER(cache).latest(RUNTIME_LIBRARY.NAME, repository) fi
             let release = held ?? (if newest? then newest! else "v0.0.0" fi)
             let floor = release.substring(1)
 
@@ -148,9 +148,9 @@ namespace Ghul.Project is
         /// Whether the build of `project` at `mode` is already written and
         /// newer than everything on this machine that goes into it: the
         /// manifest, every source it names, its native code, and the same
-        /// of each library it depends on by path. What the timestamps
-        /// cannot see - a fetched library, a newer compiler - is not
-        /// judged here; a run skips the build on this alone. Never so for a
+        /// of each library it depends on by path. `is_built_with` says
+        /// whether the compiler and the fetched libraries are still the ones
+        /// a build would use. Never so for a
         /// project whose build runs commands, since what they read isn't known.
         is_fresh(project: LOADED_PROJECT, mode: BUILD_MODE) -> bool static is
             if project.manifest.pre_build.count > 0 \/ project.manifest.post_build.count > 0 \/ project.manifest.runs? then
@@ -197,6 +197,47 @@ namespace Ghul.Project is
             let library_files = DEPENDENCY_LIBRARIES.path_files(project.manifest, project.directory)
 
             return library_files? /\ library_files |> Ghul.Pipes.all(file => File.exists(file) /\ File.get_last_write_time(file) <= built)
+        si
+
+        /// Whether the build of `project` at `mode` was made with the
+        /// compiler, `ghul-llvm` and libraries a build made now would use.
+        /// The libraries are looked up on this machine only: neither `git`
+        /// nor the network is used, and if one isn't here the answer is no.
+        ///
+        /// - project: the project
+        /// - mode: how the build is made
+        /// - compiler: the compiler a build would run
+        /// - compiler_version: its version, used only if
+        ///   `BUILD_RECORD.names_a_file` is false for it
+        /// - runtime_assembly: the ghul-runtime the compiler carries, or null
+        /// - cache: where fetched libraries are kept
+        /// - linker: the `ghul-llvm` a build would link with, or null
+        is_built_with(
+            project: LOADED_PROJECT,
+            mode: BUILD_MODE,
+            compiler: COMPILER_PROCESS,
+            compiler_version: string,
+            runtime_assembly: string?,
+            cache: LIBRARY_CACHE,
+            linker: string?
+        ) -> bool static is
+            let held = cache.held_only()
+            let ignore = (message: string) -> void is si
+            let compiled_in = libraries(project, held, ignore)
+
+            if !compiled_in? then
+                return false
+            fi
+
+            let references = dotnet_references(project, held, runtime_assembly, compiled_in, ignore)
+
+            if project.target == BuildTarget.DOTNET /\ !references? then
+                return false
+            fi
+
+            return BUILD_RECORD.matches(
+                output_path(project, mode),
+                BUILD_RECORD.text(project.manifest.version, compiler, compiler_version, compiled_in, linker, references?.runtime))
         si
 
         /// Compiles `project`, returning the compiler's exit status, or 1
@@ -368,6 +409,20 @@ namespace Ghul.Project is
                 return 1
             fi
 
+            // Taken before the compiler runs, so that a compiler replaced
+            // during the build makes the build stale.
+            let record = BUILD_RECORD.text(project.manifest.version, compiler, compiler_version, compiled_in, linker, references?.runtime)
+
+            let finish = (status: int) -> int is
+                if status == 0 then
+                    BUILD_RECORD.write(output, record)
+                fi
+
+                return status
+            si
+
+            BUILD_RECORD.clear(output)
+
             let scratch = Path.join([Path.get_temp_path(), "ghul-build-{System.Environment.process_id}-{System.Guid.new_guid().to_string("N")}"])
 
             Directory.create_directory(scratch)
@@ -393,15 +448,15 @@ namespace Ghul.Project is
                 let status = _compile(compiler, compiler_version, mode, response_file, project.directory, linker, say, quiet, renamed)
 
                 if status == 0 /\ listing? then
-                    return _write_listing(linker!, module, mode.level, listing, output, say)
+                    return finish(_write_listing(linker!, module, mode.level, listing, output, say))
                 fi
 
                 if status == 0 /\ project.target == BuildTarget.DOTNET /\ project.manifest.kind != ManifestKind.LIBRARY then
-                    return _finish_dotnet_program(project, output, references!, say)
+                    return finish(_finish_dotnet_program(project, output, references!, say))
                 fi
 
                 if status != 0 \/ project.target != BuildTarget.WASM \/ project.manifest.kind == ManifestKind.LIBRARY then
-                    return status
+                    return finish(status)
                 fi
 
                 let written = WASM_EXTERNS.write(output, WASM_EXTERNS.modules(project.manifest, native, compiled_in))
@@ -411,7 +466,7 @@ namespace Ghul.Project is
                     return 1
                 fi
 
-                return status
+                return finish(status)
             finally
                 Directory.delete(scratch, true)
             yrt

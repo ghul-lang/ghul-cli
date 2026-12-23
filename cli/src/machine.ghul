@@ -6,17 +6,48 @@ namespace Ghul.Cli is
     ///
     /// - rid: the .NET runtime identifier, such as `linux-arm64`, or null
     ///   where it is not known
-    /// - has_dotnet: whether a .NET host is there to run the managed compiler
-    /// - has_node: whether a Node.js that runs the wasm target can be started
-    /// - has_native_compiler: whether a Native AOT compiler is already installed
-    class MACHINE(rid: string?, has_dotnet: bool, has_node: bool, has_native_compiler: bool) is
+    /// - find_dotnet: whether a .NET host is there to run the managed compiler
+    /// - find_node: whether a Node.js that runs the wasm target can be started
+    /// - find_native_compiler: whether a Native AOT compiler is already installed
+    ///
+    /// Each engine is looked for the first time it is asked about, since
+    /// finding out can mean starting it.
+    class MACHINE(rid: string?, find_dotnet: () -> bool, find_node: () -> bool, find_native_compiler: () -> bool) is
+        _find_dotnet: () -> bool
+        _find_node: () -> bool
+        _find_native_compiler: () -> bool
+
+        _has_dotnet: bool?
+        _has_node: bool?
+        _has_native_compiler: bool?
+
+        /// Whether a .NET host is there to run the managed compiler.
+        has_dotnet: bool => _has_dotnet ?? (let found = _find_dotnet(); _has_dotnet = found; found)
+
+        /// Whether a Node.js that runs the wasm target can be started.
+        has_node: bool => _has_node ?? (let found = _find_node(); _has_node = found; found)
+
+        /// Whether a Native AOT compiler is already installed.
+        has_native_compiler: bool =>
+            _has_native_compiler ?? (let found = _find_native_compiler(); _has_native_compiler = found; found)
+
+        /// A machine whose engines are already known.
+        ///
+        /// - rid: the .NET runtime identifier, or null
+        /// - has_dotnet: whether it has a .NET host
+        /// - has_node: whether it has a Node.js that runs the wasm target
+        /// - has_native_compiler: whether it has a Native AOT compiler
+        init(rid: string?, has_dotnet: bool, has_node: bool, has_native_compiler: bool) is
+            init(rid, () => has_dotnet, () => has_node, () => has_native_compiler)
+        si
+
         /// The machine ghul is running on.
         this_machine() -> MACHINE static =>
             MACHINE(
                 Host.HOST.rid(),
-                Host.HOST.has_dotnet(),
-                Ghul.Project.WASM_HOST_SELECTION.resolve("node")?,
-                Host.COMPILER_STORE.native_for_this_user().highest_version()?)
+                () => Host.HOST.has_dotnet(),
+                () => Ghul.Project.WASM_HOST_SELECTION.resolve("node")?,
+                () => Host.COMPILER_STORE.native_for_this_user().highest_version()?)
 
         /// Whether a Native AOT compiler is published for this machine.
         native_is_built: bool => Host.COMPILER_STORE.native_is_built_for(rid)
