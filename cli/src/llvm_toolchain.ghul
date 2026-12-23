@@ -409,17 +409,7 @@ namespace Ghul.Cli is
         /// in this toolchain comes from, or null where its path doesn't say.
         ///
         /// - tool: the `ghul-llvm` executable of the release
-        release_version(tool: string) -> System.Version? is
-            // <root>/<tag>/<triple>/bin/ghul-llvm
-            let tag = Path.get_file_name(Path.get_directory_name(Path.get_directory_name(Path.get_directory_name(tool) ?? "") ?? "") ?? "") ?? ""
-            let version: System.Version? mut
-
-            if tag.starts_with("v") /\ System.Version.try_parse(tag.substring(1), version ref) then
-                return version
-            fi
-
-            return null
-        si
+        release_version(tool: string) -> System.Version? => Ghul.Project.LLVM_RELEASE.version_of(tool)
 
         host_executable(tool: string) -> Result[string, string] is
             let named = System.Environment.get_environment_variable("GHUL_HOST")

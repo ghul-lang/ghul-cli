@@ -1,0 +1,135 @@
+namespace Ghul.Cli.Tests is
+    use Collections.LIST
+    use Collections.MAP
+    use IO.Directory
+    use IO.File
+    use IO.Path
+
+    use Ghul.Project.BuildTarget
+    use Ghul.Project.DEPENDENCY_LIBRARIES
+    use Ghul.Project.DEPENDENCY_REQUIREMENTS
+    use Ghul.Project.LIBRARY_CACHE
+    use Ghul.Project.MANIFEST_READER
+    use Ghul.Project.PROJECT_TOOLS
+    use Ghul.Project.ReadOutcome
+    use Ghul.Project.SOURCE_LIBRARY
+    use Ghul.Project.VERSION_RANGE
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    // What a build reports about the compiler and ghul-llvm versions its
+    // libraries require.
+    @TestClass()
+    class DEPENDENCY_REQUIREMENTS_TESTS is
+        init() is si
+
+        // A library called `name` that accepts `range` of `tool`.
+        _library(name: string, tool: string, range: string) -> SOURCE_LIBRARY is
+            let library = SOURCE_LIBRARY(name, "1.0.0", "/{name}", LIST[string]())
+            let requires = MAP[string, VERSION_RANGE]()
+
+            requires[tool] = VERSION_RANGE.parse(range)!
+            library.requires = requires
+
+            return library
+        si
+
+        _compiler_problems(library: SOURCE_LIBRARY, version: string) -> string =>
+            string.join("|", DEPENDENCY_REQUIREMENTS.compiler_problems(LIST[SOURCE_LIBRARY]([library]), version))
+
+        _linker_problems(library: SOURCE_LIBRARY, linker: string) -> string =>
+            string.join("|", DEPENDENCY_REQUIREMENTS.linker_problems(LIST[SOURCE_LIBRARY]([library]), linker))
+
+        @Test()
+        a_compiler_below_a_librarys_floor_is_reported_with_the_library_and_both_versions() is
+            let problems = _compiler_problems(_library("lib", PROJECT_TOOLS.COMPILER, ">=98.0.0"), "97.8.2")
+
+            assert problems =~ "lib: compiler 97.8.2 does not satisfy requires >=98.0.0; run ghul update" else problems
+        si
+
+        @Test()
+        a_compiler_above_a_librarys_exact_version_is_not_answered_with_an_update() is
+            let problems = _compiler_problems(_library("lib", PROJECT_TOOLS.COMPILER, "97.0.0"), "97.8.2")
+
+            assert problems =~ "lib: compiler 97.8.2 does not satisfy requires 97.0.0; requires allows only 97.0.0" else problems
+        si
+
+        @Test()
+        a_compiler_every_library_accepts_is_not_reported() is
+            assert _compiler_problems(_library("lib", PROJECT_TOOLS.COMPILER, ">=97.8.2"), "97.8.2") =~ ""
+            assert _compiler_problems(SOURCE_LIBRARY("lib", "1.0.0", "/lib", LIST[string]()), "1.0.0") =~ ""
+        si
+
+        @Test()
+        a_compiler_that_is_not_a_release_is_not_reported() is
+            assert _compiler_problems(_library("lib", PROJECT_TOOLS.COMPILER, ">=98.0.0"), "0.0.0-local-slug.1") =~ ""
+        si
+
+        @Test()
+        every_library_that_does_not_accept_the_compiler_is_reported() is
+            let libraries = LIST[SOURCE_LIBRARY]([
+                _library("a", PROJECT_TOOLS.COMPILER, ">=98.0.0"),
+                _library("b", PROJECT_TOOLS.COMPILER, ">=97.0.0"),
+                _library("c", PROJECT_TOOLS.COMPILER, ">=99.0.0")
+            ])
+
+            let problems = DEPENDENCY_REQUIREMENTS.compiler_problems(libraries, "97.8.2")
+
+            assert problems.count == 2
+            assert problems[0].starts_with("a: ")
+            assert problems[1].starts_with("c: ")
+        si
+
+        @Test()
+        a_ghul_llvm_release_below_a_librarys_floor_is_reported() is
+            let library = _library("lib", PROJECT_TOOLS.LLVM, ">=1.22.0")
+            let problems = _linker_problems(library, "/tools/ghul-llvm/v1.14.0/x86_64-unknown-linux-musl/bin/ghul-llvm")
+
+            assert problems =~ "lib: ghul-llvm 1.14.0 does not satisfy native.requires >=1.22.0; run ghul update" else problems
+            assert _linker_problems(library, "/tools/ghul-llvm/v1.22.0/x86_64-unknown-linux-musl/bin/ghul-llvm") =~ ""
+        si
+
+        @Test()
+        a_ghul_llvm_outside_a_release_is_not_reported() is
+            assert _linker_problems(_library("lib", PROJECT_TOOLS.LLVM, ">=1.22.0"), "/usr/local/bin/ghul-llvm") =~ ""
+        si
+
+        _write(directory: string, name: string, rest: string) is
+            Directory.create_directory(Path.combine(directory, "src"))
+
+            File.write_all_text(
+                Path.combine(directory, "ghul-project.json"),
+                "{{ \"name\": \"{name}\", \"kind\": \"library\", \"targets\": [\"native\"], \"sources\": [\"src/*.ghul\"], {rest} }}")
+        si
+
+        @Test()
+        what_a_library_requires_is_read_from_its_manifest_at_any_depth() is
+            let scratch = Path.combine(Path.get_temp_path(), "ghul-dr-{System.Guid.new_guid().to_string("N").substring(0, 8)}")
+
+            try
+                let app = Path.combine(scratch, "app")
+
+                _write(app, "app", "\"dependencies\": {{ \"near\": {{ \"path\": \"../near\" }} }}")
+                _write(Path.combine(scratch, "near"), "near", "\"dependencies\": {{ \"far\": {{ \"path\": \"../far\" }} }}")
+                _write(
+                    Path.combine(scratch, "far"), "far",
+                    "\"requires\": {{ \"compiler\": \">=98.0.0\" }}, \"native\": {{ \"requires\": {{ \"ghul-llvm\": \">=1.22.0\" }} }}")
+
+                let path = Path.combine(app, "ghul-project.json")
+                let manifest = (cast ReadOutcome.OK(MANIFEST_READER.read(File.read_all_text(path), path))).manifest
+                let libraries = DEPENDENCY_LIBRARIES.find(manifest, app, LIBRARY_CACHE(Path.combine(scratch, "cache")), BuildTarget.LLVM)!
+
+                let of_compiler = DEPENDENCY_REQUIREMENTS.compiler_problems(libraries, "97.8.2")
+                let of_linker = DEPENDENCY_REQUIREMENTS.linker_problems(libraries, "/v1.14.0/x86_64/bin/ghul-llvm")
+
+                assert of_compiler.count == 1 /\ of_compiler[0].starts_with("far: compiler ")
+                assert of_linker.count == 1 /\ of_linker[0].starts_with("far: ghul-llvm ")
+            finally
+                if Directory.exists(scratch) then
+                    Directory.delete(scratch, true)
+                fi
+            yrt
+        si
+    si
+si

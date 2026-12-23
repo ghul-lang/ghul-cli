@@ -223,6 +223,7 @@ namespace Ghul.Project is
             // A library's native code is carried into the program, its
             // paths read relative to the library rather than the program.
             library.native = manifest.native.resolved(root)
+            library.requires = manifest.tools
 
             let runtime: DEPENDENCY mut
 

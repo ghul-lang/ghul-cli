@@ -151,6 +151,7 @@ namespace Ghul.Project is
                     SOURCE_SET.expand(root, manifest.sources))
 
             library.native = manifest.native.resolved(root)
+            library.requires = manifest.tools
 
             return OK(library)
         si

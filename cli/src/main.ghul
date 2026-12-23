@@ -2078,6 +2078,8 @@ namespace Ghul.Cli is
         if let named: Ghul.Project.CompilerRequest.COMMAND = request then
             let given = command_compiler(named.command)
 
+            given.compiler.is_named = true
+
             // A compiler given as a command is used as it stands, so a floor
             // it is below is only reported.
             if let problem = Ghul.Project.TOOL_FLOOR.problem(tools, Ghul.Project.PROJECT_TOOLS.COMPILER, given.version) then
