@@ -89,8 +89,8 @@ jobs:
       timeout-minutes: 6
       run: ./tests/jupyter-native.sh
 
-  build_and_smoke_test:
-    name: Build and smoke test
+  smoke_test:
+    name: Smoke test
     needs: [version]
     runs-on: ubuntu-latest
 
@@ -102,25 +102,72 @@ jobs:
     - name: Restore local tools
       run: dotnet tool restore
 
+    - name: Update the local ghul.compiler to the latest published
+      run: dotnet tool update --local ghul.compiler
+
+    # A wasm program runs under Node.js: scripts and projects both build for
+    # wasm.
+    - name: Set up Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version: '24'
+
+    - name: Run the smoke test
+      run: ./tests/smoke.sh
+
+  project_test:
+    name: Project test
+    needs: [version]
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 10
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Restore local tools
+      run: dotnet tool restore
+
+    - name: Update the local ghul.compiler to the latest published
+      run: dotnet tool update --local ghul.compiler
+
+    # A wasm program runs under Node.js: scripts and projects both build for
+    # wasm.
+    - name: Set up Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version: '24'
+
+    - name: Run the project test
+      run: ./tests/project.sh
+
+  # The status check a pull request requires, so it runs even where a test it
+  # waits for failed, and then fails: a skipped check would count as a pass.
+  build_and_smoke_test:
+    name: Build and smoke test
+    needs: [version, smoke_test, project_test]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 10
+
+    steps:
+    - name: Check that the smoke and project tests passed
+      run: |
+        echo "smoke test: ${{ needs.smoke_test.result }}, project test: ${{ needs.project_test.result }}"
+        [ "${{ needs.smoke_test.result }}" = success ] && [ "${{ needs.project_test.result }}" = success ]
+
+    - uses: actions/checkout@v7
+
+    - name: Restore local tools
+      run: dotnet tool restore
+
     # The tool manifest's pin is only a local-dev fallback; this
     # repoints at the latest published ghul.compiler so the build
     # compiles this project's own sources with the newest compiler
     # regardless of when the manifest was last bumped.
     - name: Update the local ghul.compiler to the latest published
       run: dotnet tool update --local ghul.compiler
-
-    # A wasm program runs under Node.js: scripts and projects both build for
-    # wasm, so it is needed from the smoke test on.
-    - name: Set up Node.js
-      uses: actions/setup-node@v7
-      with:
-        node-version: '24'
-
-    - name: Run smoke test
-      run: ./tests/smoke.sh
-
-    - name: Run the project test
-      run: ./tests/project.sh
 
     - name: Run the Jupyter kernel test
       timeout-minutes: 6
