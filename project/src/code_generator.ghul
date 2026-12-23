@@ -61,11 +61,10 @@ namespace Ghul.Project is
         ///
         /// - kind: the kind of project being built
         /// - target: what the build produces
-        /// - dynamic_link: whether the program is linked dynamically
         /// - emit: whether the build writes a listing
         /// - is_supported_machine: whether this machine is one ghūl's own
         ///   generator compiles for
-        problem(kind: ManifestKind, target: BuildTarget, dynamic_link: bool, emit: bool, is_supported_machine: bool) -> string? is
+        problem(kind: ManifestKind, target: BuildTarget, emit: bool, is_supported_machine: bool) -> string? is
             if target != BuildTarget.LLVM then
                 return if is_option then "{OPTION}: native target only" else null fi
             fi
@@ -78,8 +77,6 @@ namespace Ghul.Project is
                 return "{_written}: not valid for a library"
             elif kind == ManifestKind.OBJECT then
                 return "{_written}: not valid for an object"
-            elif dynamic_link then
-                return "{_written}: not valid with link-mode dynamic"
             elif emit then
                 return "{_written}: not valid with --emit, which lists the code LLVM generates"
             elif !is_supported_machine then

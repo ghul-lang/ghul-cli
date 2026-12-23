@@ -317,7 +317,6 @@ program, use LLVM: set `code-generator` to `llvm` in the manifest, or pass
 - the machine isn't x86-64 Linux
 - the project is a library or an object, although `ghul test
   --code-generator ghul` can test a library
-- `native.link-mode` is `dynamic`
 - you pass `--emit`, because it lists the code LLVM generates
 - the compiler is too old to have the generator
 
