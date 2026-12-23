@@ -100,6 +100,22 @@ for given in broken.ghul ./broken.ghul "$scratch/broken.ghul" -; do
     fi
 done
 
+echo "smoke: a script's failed assert and backtrace name the user's file, and no path..." >&2
+printf 'use default\n\nassert args.count > 5\n' > "$scratch/first.ghul"
+cp "$scratch/first.ghul" "$scratch/second.ghul"
+for given in first.ghul "$scratch/second.ghul" -; do
+    named="$(basename "$given")"
+    [[ "$given" != "-" ]] || named="stdin.ghul"
+    if err="$(cd "$scratch" && offline "$given" 2>&1 < first.ghul)"; then
+        echo "smoke: expected a non-zero exit for a failed assert" >&2
+        exit 1
+    fi
+    if [[ "$err" != *": $named 3,"* || "$err" == *"script.ghul"* || "$err" == *"$scratch"* ]]; then
+        echo "smoke: expected the assert to name '$named', got: $err" >&2
+        exit 1
+    fi
+done
+
 echo "smoke: 'ghul update' under .NET names the dotnet tool command..." >&2
 update_out="$(dotnet "$cli" update 2>&1)" || {
     echo "smoke: 'ghul update' under .NET exited non-zero: $update_out" >&2

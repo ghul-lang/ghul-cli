@@ -157,7 +157,9 @@ script's target like this:
 
 `ghul` compiles a script once for each target and keeps the result. If the
 script hasn't changed, `ghul` runs that result without using the network,
-even after you update `ghul`, the compiler or a library. When a script compiles cleanly, `ghul` doesn't
+even after you update `ghul`, the compiler or a library. If you rename the
+script, `ghul` compiles it again, because the messages for failed asserts and
+unhandled exceptions name its file. When a script compiles cleanly, `ghul` doesn't
 print anything about it.
 
 Programs built for native and wasm can use almost all of the ghūl runtime
