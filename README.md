@@ -430,7 +430,9 @@ session's commands.
 `ghul` compiles a script once for each combination of script content and
 target, and caches the result under `~/.cache/ghul-cli/scripts`. When you run
 a script that hasn't changed, `ghul` runs the cached build. It doesn't look
-for newer versions of anything first. If you set `GHUL_COMPILER` or
+for newer versions of anything first. After `ghul update` brings in a newer
+compiler, ghul-runtime or `ghul-llvm`, `ghul` compiles each script again once,
+the next time you run it. If you set `GHUL_COMPILER` or
 `GHUL_LLVM`, `ghul` keeps a separate build for each value.
 
 To compile a new or changed script, `ghul` uses the newest compiler,

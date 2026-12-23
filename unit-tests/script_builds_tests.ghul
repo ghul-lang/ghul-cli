@@ -1,0 +1,91 @@
+namespace Ghul.Cli.Tests is
+    use IO.Directory
+    use IO.File
+    use IO.Path
+
+    use Ghul.Cli.SCRIPT_BUILDS
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    // Which cached script builds an update leaves due to be made again.
+    @TestClass()
+    class SCRIPT_BUILDS_TESTS is
+        init() is si
+
+        _with_cache(check: (string, SCRIPT_BUILDS) -> void) is
+            let root = Path.combine(Path.get_temp_path(), "ghul-sb-{System.Guid.new_guid().to_string("N").substring(0, 8)}")
+
+            try
+                check(root, SCRIPT_BUILDS(root))
+            finally
+                if Directory.exists(root) then
+                    Directory.delete(root, true)
+                fi
+            yrt
+        si
+
+        // A build in its own directory, made under the cache's present mark.
+        _build(root: string, name: string, mark: string) -> string is
+            let directory = Path.combine(root, name)
+
+            Directory.create_directory(directory)
+            File.write_all_text(Path.combine(directory, "script"), name)
+            SCRIPT_BUILDS.record(directory, mark)
+
+            return directory
+        si
+
+        @Test()
+        a_build_in_a_cache_no_update_has_marked__is_current() is
+            _with_cache((root, builds) is
+                assert builds.is_current(_build(root, "a", builds.mark()))
+            si)
+        si
+
+        @Test()
+        each_build_after_an_update__is_due_until_it_is_made_again() is
+            _with_cache((root, builds) is
+                let first = _build(root, "a", builds.mark())
+                let second = _build(root, "b", builds.mark())
+
+                builds.expire()
+
+                assert !builds.is_current(first)
+                assert !builds.is_current(second)
+
+                _build(root, "a", builds.mark())
+
+                assert builds.is_current(first)
+                assert !builds.is_current(second)
+
+                builds.expire()
+
+                assert !builds.is_current(first)
+            si)
+        si
+
+        @Test()
+        a_build_an_update_finished_during__is_due_again() is
+            _with_cache((root, builds) is
+                let before = builds.mark()
+
+                builds.expire()
+
+                assert !builds.is_current(_build(root, "a", before))
+            si)
+        si
+
+        @Test()
+        replacing_a_build__leaves_only_the_new_one() is
+            _with_cache((root, builds) is
+                let old = _build(root, "a", "")
+                let scratch = _build(root, "a.tmp", "")
+
+                assert SCRIPT_BUILDS.replace(scratch, old)
+                assert File.read_all_text(Path.combine(old, "script")) =~ "a.tmp"
+                assert Directory.get_directories(root).count == 1
+            si)
+        si
+    si
+si

@@ -1245,8 +1245,9 @@ namespace Ghul.Cli is
 
     // The directory a script's build is kept in, named by the script's text,
     // its target and the cache format. The compiler and libraries are left
-    // out, so a script that hasn't changed keeps running the build it has
-    // when they are updated. A compiler or ghul-llvm the environment names
+    // out: `ghul update` marks the builds to be made again when it brings in
+    // newer ones, and until then a script that hasn't changed keeps running
+    // the build it has. A compiler or ghul-llvm the environment names
     // is a request for that one, so it is part of the name.
     script_directory(script: ARRAY[ubyte], target: Ghul.Project.BuildTarget) -> string is
         let key = Text.StringBuilder("{Ghul.Project.BUILD_TARGETS.compiler_name(target)} format-{SCRIPT_CACHE_FORMAT}")
@@ -1297,7 +1298,8 @@ namespace Ghul.Cli is
     // Builds a script for its target as a project of one source file, or
     // finds the build it already has: the build's exit status, and on
     // success the project it was built as and its output. A script that has
-    // a build runs no compiler and looks nothing up. One that doesn't is
+    // a build made since the last `ghul update` that brought in something it
+    // is built with runs no compiler and looks nothing up. One that doesn't is
     // built with the compiler, ghul-runtime and ghul-llvm on this machine,
     // and the network is used only for one that is missing.
     //
@@ -1320,9 +1322,14 @@ namespace Ghul.Cli is
 
         let output = Ghul.Project.PROJECT_BUILD.output_path(project, mode)
 
-        if !force /\ File.exists(output) then
+        let builds = SCRIPT_BUILDS(cache_root())
+        let has_build = () => File.exists(output) /\ builds.is_current(run_dir)
+
+        if !force /\ has_build() then
             return (exit_code = 0, project = project, output = output)
         fi
+
+        let mark = builds.mark()
 
         // A script takes its compiler as a build does, with no floor.
         let chosen =
@@ -1368,7 +1375,7 @@ namespace Ghul.Cli is
         let lock_stream = acquire_lock("{cache_root()}/.locks/{Path.get_file_name(run_dir)}.lock", null)
 
         try
-            if force \/ !File.exists(output) then
+            if force \/ !has_build() then
                 if let shown: string = reason then
                     say(shown)
                 fi
@@ -1392,11 +1399,14 @@ namespace Ghul.Cli is
                     return (exit_code = exit_code, project = null, output = "")
                 fi
 
-                if Directory.exists(run_dir) then
-                    Directory.delete(run_dir, true)
-                fi
+                SCRIPT_BUILDS.record(scratch_dir, mark)
 
-                Directory.move(scratch_dir, run_dir)
+                // A build that is running can't be replaced on Windows. It
+                // runs again as it is, and is replaced on a later run.
+                if !SCRIPT_BUILDS.replace(scratch_dir, run_dir) then
+                    Directory.delete(scratch_dir, true)
+                    say("{shown_as}: the cached build is in use, so it was not replaced")
+                fi
             fi
         finally
             lock_stream.close()

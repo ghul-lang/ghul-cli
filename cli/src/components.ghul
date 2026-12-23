@@ -44,11 +44,21 @@ namespace Ghul.Cli is
         ///
         /// - requested: the version that was asked for
         settled(requested: string) -> string => requested
+
+        /// Called when an update has brought in a newer version. The
+        /// components that scripts are built with mark the cached builds as
+        /// due to be made again.
+        updated() is
+        si
     si
 
     /// A compiler of one kind.
     class COMPILER_COMPONENT(_kind: CompilerKind): Component is
         title() -> string => COMPILER_PLAN.title(_kind)
+
+        updated() is
+            SCRIPT_BUILDS(cache_root()).expire()
+        si
 
         installed() -> string? => COMPILER_PLAN.store(_kind).highest_version()
 
@@ -86,6 +96,10 @@ namespace Ghul.Cli is
     /// The ghul-llvm tool the native target links with.
     class LLVM_COMPONENT(_machine: MACHINE): Component is
         title() -> string => "ghul-llvm"
+
+        updated() is
+            SCRIPT_BUILDS(cache_root()).expire()
+        si
 
         installed() -> string? is
             let platform = LLVM_TOOLCHAIN.triple_for(_machine.rid)
@@ -141,6 +155,10 @@ namespace Ghul.Cli is
     ///   counts as held
     class RUNTIME_COMPONENT(_cache: Ghul.Project.LIBRARY_CACHE, _repository: string, _dotnet_compiler: Host.COMPILER_STORE): Component is
         title() -> string => "ghul-runtime"
+
+        updated() is
+            SCRIPT_BUILDS(cache_root()).expire()
+        si
 
         /// The release held, or the older of the two where the sources and
         /// the assembly are at different releases.
@@ -454,6 +472,7 @@ namespace Ghul.Cli is
                 return 1
             fi
 
+            component.updated()
             work.finish("{title} updated {held} to {LOG.version(component.settled(newest!))}")
 
             return 0

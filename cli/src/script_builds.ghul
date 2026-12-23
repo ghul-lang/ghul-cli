@@ -1,0 +1,86 @@
+namespace Ghul.Cli is
+    use IO.Directory
+    use IO.File
+    use IO.Path
+
+    /// Which cached script builds are due to be made again. `ghul update`
+    /// marks the cache when it brings in a compiler, a ghul-runtime or a
+    /// ghul-llvm. Each build keeps a copy of the mark it was made under, so
+    /// a build from before the last mark is made again when its script next
+    /// runs, and a later run compares two short files.
+    ///
+    /// - root: the directory the builds are kept in
+    class SCRIPT_BUILDS(_root: string) is
+        _FILE_NAME: string static => ".last-update"
+
+        /// The cache's mark, or an empty string if no update has marked it.
+        /// Read it before choosing what to build with: an update that
+        /// finishes during the build then leaves the build due again.
+        mark() -> string => _read(_root)
+
+        /// Marks every build in the cache as due to be made again.
+        expire() is
+            Directory.create_directory(_root)
+
+            let path = Path.join([_root, _FILE_NAME])
+            let scratch = "{path}.{System.Guid.new_guid().to_string("N")}"
+
+            File.write_all_text(scratch, System.Guid.new_guid().to_string("N"))
+            File.move(scratch, path, true)
+        si
+
+        /// Records the mark that the build in `directory` was made under.
+        ///
+        /// - directory: the build's own directory
+        /// - mark: the mark, as `mark` gave it before the build
+        record(directory: string, mark: string) static is
+            if mark.length > 0 then
+                File.write_all_text(Path.join([directory, _FILE_NAME]), mark)
+            fi
+        si
+
+        /// Whether the build in `directory` was made since the last update.
+        ///
+        /// - directory: the build's own directory
+        is_current(directory: string) -> bool => _read(directory) =~ mark()
+
+        /// Puts the build in `scratch` in the place of any in `directory`.
+        /// False, with both left as they are, if the one there can't be
+        /// moved because it is running, as on Windows.
+        ///
+        /// - scratch: the new build's directory
+        /// - directory: the build's own directory
+        replace(scratch: string, directory: string) -> bool static is
+            let old = "{scratch}.old"
+            let had_one = Directory.exists(directory)
+
+            if had_one then
+                try
+                    Directory.move(directory, old)
+                catch e: IO.IOException
+                    return false
+                catch e: Ghul.UnauthorizedAccessException
+                    return false
+                yrt
+            fi
+
+            Directory.move(scratch, directory)
+
+            if had_one then
+                try
+                    Directory.delete(old, true)
+                catch e: IO.IOException
+                catch e: Ghul.UnauthorizedAccessException
+                yrt
+            fi
+
+            return true
+        si
+
+        _read(directory: string) -> string static is
+            let path = Path.join([directory, _FILE_NAME])
+
+            return if File.exists(path) then File.read_all_text(path) else "" fi
+        si
+    si
+si
