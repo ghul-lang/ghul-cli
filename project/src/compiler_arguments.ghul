@@ -7,8 +7,25 @@ namespace Ghul.Project is
         name: string,
         version: string,
         root: string,
-        files: Collections.List[string]
+        find_files: () -> Collections.List[string]
     ) is
+        _find_files: () -> Collections.List[string]
+        _files: Collections.List[string]?
+
+        /// The library's files. They are looked for the first time they are
+        /// asked for.
+        files: Collections.List[string] is
+            if let found = _files then
+                return found
+            fi
+
+            let found = _find_files()
+
+            _files = found
+
+            return found
+        si
+
         /// The native code the library's manifest brings to a program that
         /// compiles it in, with paths resolved against `root`.
         native: NATIVE_INPUTS public
@@ -24,6 +41,16 @@ namespace Ghul.Project is
         init(..) is
             native = NATIVE_INPUTS.none
             requires = Collections.MAP[string, VERSION_RANGE]()
+        si
+
+        /// A library whose files are already known.
+        ///
+        /// - name: the library's name
+        /// - version: its version
+        /// - root: the directory its files are under
+        /// - files: the files
+        init(name: string, version: string, root: string, files: Collections.List[string]) is
+            init(name, version, root, () => files)
         si
     si
 

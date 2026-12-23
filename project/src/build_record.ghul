@@ -1,0 +1,117 @@
+namespace Ghul.Project is
+    use IO.File
+    use IO.Path
+
+    /// What a build was made with, kept in a file beside its output: the
+    /// compiler, the libraries, the names of the source files and, where the
+    /// build uses them, `ghul-llvm` and the ghul-runtime assembly. A run compares it with what a build
+    /// would use now to tell whether the build is still the right one.
+    ///
+    /// A program or assembly is described by its path and when it was
+    /// written, so a compiler rebuilt in place counts as a different one. A
+    /// library is described by the directory it is in, which for a fetched
+    /// library names its commit.
+    class BUILD_RECORD is
+        // Raised when builds that earlier versions of this tool made have to
+        // be made again.
+        _FORMAT: int static => 1
+
+        /// Where the record of the build written to `output` is kept.
+        ///
+        /// - output: the build's output, as `PROJECT_BUILD.output_path`
+        ///   gives it
+        path(output: string) -> string static =>
+            Path.join([Path.get_directory_name(output) ?? ".", ".{Path.get_file_name(output)}.built-with"])
+
+        /// Whether any word of the command that starts `compiler` is the path
+        /// of a file. If none is, only the version the compiler prints tells
+        /// one compiler from another.
+        ///
+        /// - compiler: how the compiler is started
+        names_a_file(compiler: COMPILER_PROCESS) -> bool static =>
+            File.exists(compiler.file_name) \/ compiler.leading_arguments |> Ghul.Pipes.any(word => File.exists(word))
+
+        /// The record of a build.
+        ///
+        /// - version: the version the program is built as, or null
+        /// - compiler: how the compiler is started
+        /// - compiler_version: the compiler's version, used only if
+        ///   `names_a_file` is false
+        /// - libraries: the libraries the build compiles in
+        /// - linker: the `ghul-llvm` executable, or null
+        /// - runtime: the ghul-runtime assembly the build references, or null
+        /// - files: the source files the build reads from the project and
+        ///   from libraries it uses by path
+        text(
+            version: string?,
+            compiler: COMPILER_PROCESS,
+            compiler_version: string,
+            libraries: Collections.List[SOURCE_LIBRARY],
+            linker: string?,
+            runtime: string?,
+            files: Collections.List[string]
+        ) -> string static is
+            let result = Text.StringBuilder()
+
+            result.append("format {_FORMAT}\n")
+            result.append("version {version ?? ""}\n")
+            result.append("compiler {_file(compiler.file_name)}\n")
+
+            for word in compiler.leading_arguments do
+                result.append("compiler {_file(word)}\n")
+            od
+
+            if !names_a_file(compiler) then
+                result.append("compiler-version {compiler_version}\n")
+            fi
+
+            for library in libraries do
+                result.append("library {library.name} {library.root}\n")
+            od
+
+            if linker? then
+                result.append("ghul-llvm {_file(linker)}\n")
+            fi
+
+            if runtime? then
+                result.append("runtime {_file(runtime)}\n")
+            fi
+
+            for file in files do
+                result.append("file {file}\n")
+            od
+
+            return result.to_string()
+        si
+
+        /// Whether the build written to `output` has a record and it is
+        /// `text`.
+        ///
+        /// - output: the build's output
+        /// - text: the record a build made now would have
+        matches(output: string, text: string) -> bool static is
+            let record = path(output)
+
+            return File.exists(record) /\ File.read_all_text(record) =~ text
+        si
+
+        /// Records that the build written to `output` is described by `text`.
+        ///
+        /// - output: the build's output
+        /// - text: the record
+        write(output: string, text: string) static is
+            File.write_all_text(path(output), text)
+        si
+
+        /// Removes the record of the build written to `output`, so that a
+        /// build that fails part of the way is not taken as a finished one.
+        ///
+        /// - output: the build's output
+        clear(output: string) static is
+            File.delete(path(output))
+        si
+
+        _file(word: string) -> string static =>
+            if File.exists(word) then "{word} {File.get_last_write_time_utc(word).ticks}" else word fi
+    si
+si

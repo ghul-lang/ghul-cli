@@ -218,7 +218,7 @@ namespace Ghul.Project is
                     manifest.name,
                     manifest.version ?? place.version,
                     root,
-                    SOURCE_SET.expand(root, manifest.sources))
+                    () => SOURCE_SET.expand(root, manifest.sources))
 
             // A library's native code is carried into the program, its
             // paths read relative to the library rather than the program.

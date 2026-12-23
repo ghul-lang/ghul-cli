@@ -218,6 +218,24 @@ namespace Ghul.Cli is
             return executable_in(range, platform)
         si
 
+        /// The `ghul-llvm` executable that `executable` gives if it is
+        /// already on this machine, or null if it isn't. Nothing is fetched.
+        ///
+        /// - range: the versions the project accepts, or null for any
+        held_executable(range: Ghul.Project.VERSION_RANGE?) -> string? is
+            let named = System.Environment.get_environment_variable("GHUL_LLVM")
+
+            if named? /\ named.length > 0 then
+                return named
+            fi
+
+            if let platform = triple(), tag = highest_kept(platform, range) then
+                return Path.join([root, tag, platform, "bin", "ghul-llvm"])
+            fi
+
+            return null
+        si
+
         /// The `ghul-llvm` executable for `triple` that `executable` gives,
         /// whatever this machine is and `GHUL_LLVM` names.
         ///
