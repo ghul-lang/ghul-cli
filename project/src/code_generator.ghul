@@ -7,7 +7,7 @@ namespace Ghul.Project is
         /// LLVM, for the whole program.
         LLVM,
 
-        /// ghūl's own x86-64 code generator. It is experimental.
+        /// ghūl's own code generator, for x86-64 Linux.
         GHUL
     si
 

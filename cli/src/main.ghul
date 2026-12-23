@@ -386,7 +386,7 @@ namespace Ghul.Cli is
         out.write_line("")
         out.write_line("<script> of - reads stdin")
         out.write_line("--emit asm|ll (native only) writes out/native[-<mode>]-{{asm,ll}}/<name>.{{s,ll}} instead of a program")
-        out.write_line("--code-generator ghul (native only, x86-64 Linux, experimental) uses the compiler's own code generator instead of LLVM")
+        out.write_line("--code-generator ghul (native only, x86-64 Linux) uses the compiler's own code generator instead of LLVM")
     si
 
     // The target `GHUL_TARGET` names, where it names one: how a `#!`

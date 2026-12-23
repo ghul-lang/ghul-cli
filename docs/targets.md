@@ -288,9 +288,9 @@ gdb out/native-debug/<name>
 ### ghūl's own code generator
 
 By default, LLVM generates the machine code of a native executable. The
-compiler also has an x86-64 code generator of its own, which is experimental.
-To use it for one build, pass `--code-generator ghul` to `ghul build`,
-`ghul run` or `ghul test`:
+compiler also has a code generator of its own, for x86-64 Linux. To use it for
+one build, pass `--code-generator ghul` to `ghul build`, `ghul run` or
+`ghul test`:
 
 ```sh
 ghul run --code-generator ghul
@@ -320,8 +320,8 @@ program, use LLVM: set `code-generator` to `llvm` in the manifest, or pass
 - you pass `--emit`, because it lists the code LLVM generates
 - the compiler is too old to have the generator
 
-You can use `--debug`, but a debugger can't show line numbers for the code
-that this generator compiles.
+Backtraces and debuggers can't show line numbers for the code that this
+generator compiles. That includes a `--debug` build.
 
 ### reading the generated code
 
