@@ -529,9 +529,10 @@ jobs:
   # Native AOT builds on the operating system it is for. The archive holds the
   # tool alone: ghul fetches the wasm-built compiler and runs it under Node.
   # As with arm64, the job may fail without failing the run, and the release
-  # then goes out without this archive. It also runs for a pull request from a
-  # branch whose name holds `platform-archive`, so a change to it can be tried
-  # before a release depends on it.
+  # then goes out without this archive; running this job again adds it. It
+  # also runs for a pull request from a branch whose name holds
+  # `platform-archive`, so a change to it can be tried before a release depends
+  # on it.
   aot_release_archive_macos:
     name: Build the Native AOT archive for macOS
     needs: [version]
@@ -833,6 +834,22 @@ jobs:
             windows+=("./aot/ghul-cli-$rid.zip" "./aot/ghul-cli-$rid.zip.sha256")
           fi
         done
+        # The release exists already where a job that gave no archive has been
+        # run again: add what is missing, and leave what people may already
+        # have downloaded as it is. A checksum goes up after its archive,
+        # because ghul update takes the checksum to mean the archive is there.
+        if held="$(gh release view "${{ needs.version.outputs.tag }}" --json assets --jq '.assets[].name')"; then
+          for file in "${arm64[@]}" "${macos[@]}" "${windows[@]}"; do
+            case "${file}" in *.sha256) continue ;; esac
+            if ! grep -qxF "$(basename "${file}").sha256" <<<"${held}"; then
+              gh release upload "${{ needs.version.outputs.tag }}" "${file}" --clobber
+              gh release upload "${{ needs.version.outputs.tag }}" "${file}.sha256" --clobber
+            fi
+          done
+          gh release edit "${{ needs.version.outputs.tag }}" --notes-file changelog.txt
+          exit 0
+        fi
+
         gh release create "${{ needs.version.outputs.tag }}" \
           ./nupkg/ghul.cli.${{ needs.version.outputs.package }}.nupkg \
           ./nupkg/ghul.repl.${{ needs.version.outputs.package }}.nupkg \
