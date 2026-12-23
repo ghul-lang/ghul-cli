@@ -107,10 +107,13 @@ Only `name` is required. The other keys are:
   - `native.code-generator` is `llvm`, the default, or `ghul`, which is only
     for programs on x86-64 Linux (see
     [ghūl's own code generator](targets.md#ghūls-own-code-generator)).
-  - `native.collector` is `default` or `parallel`. The `parallel` collector
-    marks with several threads, which helps a program that keeps a large
-    heap. It costs a small program memory and speed, so it isn't the
-    default.
+  - `native.collector` is `default`, `parallel` or `ghul`. The `parallel`
+    collector marks with several threads, which helps a program that keeps a
+    large heap. It costs a small program memory and speed, so it isn't the
+    default. The `ghul` collector is written in ghūl, and is experimental. Only
+    a statically linked program that LLVM generates code for can use it, and
+    the program can't start a thread. See
+    [its other limits](https://github.com/ghul-lang/ghul/blob/main/docs/targets.md#the-collector-written-in-ghūl).
 - `native.link`, `native.libraries` and `native.library-paths`: native code that a
   native program links with.
   - `link` lists object files and static archives. `ghul` passes each one to

@@ -332,6 +332,19 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        the_ghul_collector_is_passed_to_an_llvm_build_only() is
+            let options = _built_options(null, false)
+
+            options.ghul_collector = true
+
+            let llvm = _joined(COMPILER_ARGUMENTS.options(_manifest(ManifestKind.PROGRAM, options), BuildTarget.LLVM, _no_libraries()))
+            let wasm = _joined(COMPILER_ARGUMENTS.options(_manifest(ManifestKind.PROGRAM, options), BuildTarget.WASM, _no_libraries()))
+
+            assert llvm.contains("--llvm-collector ghul") else llvm
+            assert !wasm.contains("--llvm-collector") else wasm
+        si
+
+        @Test()
         a_dynamic_link_is_passed_to_an_llvm_build_only() is
             let llvm = _joined(COMPILER_ARGUMENTS.options(_manifest(ManifestKind.PROGRAM, _built_options(null, false, true)), BuildTarget.LLVM, _no_libraries()))
             let wasm = _joined(COMPILER_ARGUMENTS.options(_manifest(ManifestKind.PROGRAM, _built_options(null, false, true)), BuildTarget.WASM, _no_libraries()))

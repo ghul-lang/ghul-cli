@@ -47,8 +47,8 @@ namespace Ghul.Project is
             let dotnet = _dotnet_section(root)
             let host_wasm = _engine(wasm)
             let optimise = _optimise(llvm)
-            let parallel_gc = _collector(llvm)
             let dynamic_link = _link_mode(llvm, kind)
+            let (parallel_gc, ghul_collector) = _collector(llvm, kind, dynamic_link)
             let native = _native(llvm, wasm)
 
             native.dependencies.add_range(_native_dependencies(llvm))
@@ -58,6 +58,7 @@ namespace Ghul.Project is
             fi
             let options = _options(root, optimise, parallel_gc, dynamic_link)
 
+            options.ghul_collector = ghul_collector
             options.code_generator = _code_generator(llvm, kind)
             options.compiler_options = _compiler_options(root, "compiler-options")
             options.wasm_compiler_options = _compiler_options(wasm, "wasm.compiler-options")
@@ -959,24 +960,29 @@ namespace Ghul.Project is
             return null
         si
 
-        // Whether the native section asks for the collector that marks with
-        // several threads: `parallel`, against `default`.
-        _collector(llvm: JsonElement?) -> bool is
+        // The collector the native section asks for: `parallel`, which marks
+        // with several threads, `ghul`, the one written in ghūl, or neither
+        // for `default`.
+        _collector(llvm: JsonElement?, kind: ManifestKind, dynamic_link: bool) -> (parallel: bool, ghul: bool) is
             let value: JsonElement mut
 
             if !llvm? \/ !llvm.try_get_property("collector", value ref) then
-                return false
+                return (parallel = false, ghul = false)
             fi
 
             let text = if value.value_kind == JsonValueKind.STRING then value.get_string() ?? "" else "" fi
 
-            if text =~ "parallel" then
-                return true
-            elif text !~ "default" then
-                _report("native.collector", "must be default or parallel")
+            let is_ghul = text =~ "ghul"
+
+            if is_ghul then
+                if let problem = GHUL_COLLECTOR.problem(kind, dynamic_link) then
+                    _report(GHUL_COLLECTOR.KEY, problem)
+                fi
+            elif text !~ "parallel" /\ text !~ "default" then
+                _report(GHUL_COLLECTOR.KEY, "must be default, parallel or ghul")
             fi
 
-            return false
+            return (parallel = text =~ "parallel", ghul = is_ghul)
         si
 
         // Whether the native section asks for a program linked dynamically

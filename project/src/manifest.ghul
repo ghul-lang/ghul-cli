@@ -240,6 +240,10 @@ namespace Ghul.Project is
         // `native.code-generator`: what generates a native build's machine code.
         code_generator: CodeGenerator public
 
+        // `native.collector` set to `ghul`: a native program uses the garbage
+        // collector written in ghūl.
+        ghul_collector: bool public
+
         init(..) is
             compiler_options = Collections.LIST[string]()
             wasm_compiler_options = Collections.LIST[string]()
