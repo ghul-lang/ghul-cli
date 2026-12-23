@@ -13,6 +13,11 @@ namespace Ghul.Project is
         /// `COMPILER_REQUEST.remedy` gives it.
         remedy: string public
 
+        /// Whether the user named this compiler with `--compiler` or
+        /// `GHUL_COMPILER`. Such a compiler is used even if a library in the
+        /// build requires a different one, with a warning.
+        is_named: bool public
+
         init(..) is
             remedy = "run ghul update"
         si
@@ -293,6 +298,29 @@ namespace Ghul.Project is
             return true
         si
 
+        // Whether the build can go on with this compiler and linker, given
+        // what the libraries require. Each problem is reported to `say`.
+        _meets_requirements(
+            libraries: Collections.List[SOURCE_LIBRARY],
+            compiler: COMPILER_PROCESS,
+            compiler_version: string,
+            linker: string?,
+            say: (string) -> void
+        ) -> bool static is
+            let of_compiler = DEPENDENCY_REQUIREMENTS.compiler_problems(libraries, compiler_version)
+            let of_linker = if linker? then DEPENDENCY_REQUIREMENTS.linker_problems(libraries, linker) else LIST[string]() fi
+
+            for problem in of_compiler do
+                say(problem)
+            od
+
+            for problem in of_linker do
+                say(problem)
+            od
+
+            return (of_compiler.count == 0 \/ compiler.is_named) /\ of_linker.count == 0
+        si
+
         // Compiles `project`, as `build` does between the project's commands.
         _build(
             project: LOADED_PROJECT,
@@ -309,7 +337,7 @@ namespace Ghul.Project is
         ) -> int static is
             let compiled_in = libraries(project, cache, say)
 
-            if !compiled_in? then
+            if !compiled_in? \/ !_meets_requirements(compiled_in, compiler, compiler_version, linker, say) then
                 return 1
             fi
 

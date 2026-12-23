@@ -47,6 +47,12 @@ Only `name` is required. The other keys are:
   include the newest release, `ghul` reports it. If you name a compiler below
   the floor with `--compiler` or `GHUL_COMPILER`, `ghul` uses it and prints a
   warning. If there is no `requires`, any release will do.
+  `ghul` also checks the `requires` of each library that the project depends
+  on. If a library doesn't accept the compiler, the build stops, and the
+  message names the library, the compiler in use and the versions that the
+  library accepts. `ghul` doesn't update the compiler for a library, so run
+  `ghul update`. If you name a compiler with `--compiler` or
+  `GHUL_COMPILER`, `ghul` prints the message as a warning and builds.
 - `dependencies`: the libraries the project compiles in, as described in
   [the wasm target](targets.md#the-wasm-target).
 - `language`: the options that change what the program means:
@@ -96,6 +102,8 @@ Only `name` is required. The other keys are:
   - `native.requires` names the oldest `ghul-llvm` release the project works
     with, as `requires` does for the compiler. `ghul new` writes it for a
     project that builds for native.
+    `ghul` checks it for each library that the project depends on as well,
+    and stops the build if a library doesn't accept the `ghul-llvm` in use.
   - `native.code-generator` is `llvm`, the default, or `ghul`, which is
     experimental and only for programs (see
     [ghūl's own code generator](targets.md#ghūls-own-code-generator)).

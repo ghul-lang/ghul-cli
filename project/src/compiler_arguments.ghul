@@ -17,8 +17,13 @@ namespace Ghul.Project is
         /// where it declares none or takes it from a directory.
         runtime: DEPENDENCY.GIT? public
 
+        /// The compiler and ghul-llvm versions the library's own manifest
+        /// accepts, as `MANIFEST.tools` gives them.
+        requires: Collections.Map[string, VERSION_RANGE] public
+
         init(..) is
             native = NATIVE_INPUTS.none
+            requires = Collections.MAP[string, VERSION_RANGE]()
         si
     si
 

@@ -464,6 +464,33 @@ if err="$(cd "$old_wasm" && dotnet "$cli" build --target wasm 2>&1)"; then
 fi
 [[ "$err" == *"compiler: obsolete; use requires.compiler"* ]] || fail "unexpected message for a compiler version: $err"
 
+echo "project: a library that requires a newer compiler stops the build..." >&2
+newer="$scratch/newer"
+mkdir -p "$newer/app/src" "$newer/lib/src"
+cat > "$newer/lib/ghul-project.json" <<'JSON'
+{
+    "name": "lib", "kind": "library", "targets": ["wasm"], "sources": ["src/*.ghul"],
+    "requires": { "compiler": ">=999.0.0" },
+    "dependencies": { "ghul-runtime": { "version": ">=0.0.0" } }
+}
+JSON
+cat > "$newer/lib/src/lib.ghul" <<'GHUL'
+namespace Lib is
+    greet() -> string => "hello from lib"
+si
+GHUL
+cat > "$newer/app/ghul-project.json" <<'JSON'
+{
+    "name": "app", "targets": ["wasm"], "sources": ["src/*.ghul"],
+    "dependencies": { "ghul-runtime": { "version": ">=0.0.0" }, "lib": { "path": "../lib" } }
+}
+JSON
+echo 'IO.Std.write_line(Lib.greet())' > "$newer/app/src/main.ghul"
+if err="$(cd "$newer/app" && dotnet "$cli" build 2>&1)"; then
+    fail "expected a library that requires a newer compiler to stop the build: $err"
+fi
+[[ "$err" == *"lib: compiler "*" does not satisfy requires >=999.0.0; run ghul update"* ]] || fail "unexpected message for a library that requires a newer compiler: $err"
+
 echo "project: a manifest with a host key is refused in favour of wasm.engine..." >&2
 old_host="$scratch/old-host"
 mkdir -p "$old_host/src"

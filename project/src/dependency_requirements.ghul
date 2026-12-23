@@ -1,0 +1,72 @@
+namespace Ghul.Project is
+    use Collections.LIST
+
+    /// Checks the compiler and the ghul-llvm a build uses against what the
+    /// libraries it compiles in require, as `requires` and `native.requires`
+    /// in each library's own manifest give it.
+    class DEPENDENCY_REQUIREMENTS is
+        /// A line for each library in `libraries` that doesn't accept the
+        /// compiler, naming the library, the version in use and the versions
+        /// it accepts. Empty if they all accept it, or if the compiler is a
+        /// build rather than a release.
+        ///
+        /// - libraries: the libraries the build compiles in
+        /// - version: the compiler's version
+        compiler_problems(libraries: Collections.List[SOURCE_LIBRARY], version: string) -> Collections.List[string] static =>
+            _problems(
+                libraries,
+                PROJECT_TOOLS.COMPILER,
+                version,
+                library => COMPILER_REQUEST.remedy(null, null, library.requires))
+
+        /// A line for each library in `libraries` that doesn't accept the
+        /// ghul-llvm at `linker`, as `compiler_problems` gives for the
+        /// compiler. Empty if `linker` isn't in the directory of a release.
+        ///
+        /// - libraries: the libraries the build compiles in
+        /// - linker: the ghul-llvm executable the build links with
+        linker_problems(libraries: Collections.List[SOURCE_LIBRARY], linker: string) -> Collections.List[string] static is
+            if let version = LLVM_RELEASE.version_of(linker) then
+                return _problems(libraries, PROJECT_TOOLS.LLVM, version.to_string(), library => "run ghul update")
+            fi
+
+            return LIST[string]()
+        si
+
+        _problems(
+            libraries: Collections.List[SOURCE_LIBRARY],
+            tool: string,
+            version: string,
+            remedy: (SOURCE_LIBRARY) -> string
+        ) -> Collections.List[string] static is
+            let result = LIST[string]()
+
+            for library in libraries do
+                if let problem = TOOL_FLOOR.problem(library.requires, tool, version) then
+                    result.add("{library.name}: {problem}; {remedy(library)}")
+                fi
+            od
+
+            return result
+        si
+    si
+
+    /// Where a release of ghul-llvm is kept.
+    class LLVM_RELEASE is
+        /// The version of the release that the executable `tool` belongs to,
+        /// from the directory it was fetched into, or null if it isn't in one.
+        ///
+        /// - tool: the path of a ghul-llvm executable
+        version_of(tool: string) -> System.Version? static is
+            // <root>/<tag>/<triple>/bin/ghul-llvm
+            let tag = IO.Path.get_file_name(IO.Path.get_directory_name(IO.Path.get_directory_name(IO.Path.get_directory_name(tool) ?? "") ?? "") ?? "") ?? ""
+            let version: System.Version? mut
+
+            if tag.starts_with("v") /\ System.Version.try_parse(tag.substring(1), version ref) then
+                return version
+            fi
+
+            return null
+        si
+    si
+si
