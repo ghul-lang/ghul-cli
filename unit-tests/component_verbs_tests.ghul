@@ -17,6 +17,7 @@ namespace Ghul.Cli.Tests is
         install_error: string? public;
         installed_versions: LIST[string] public;
         newest_flags: LIST[bool] public;
+        updates: int public;
 
         init(held: string?, newest: string) is
             self.held = held
@@ -24,9 +25,14 @@ namespace Ghul.Cli.Tests is
             self.install_error = null
             self.installed_versions = LIST[string]()
             self.newest_flags = LIST[bool]()
+            self.updates = 0
         si
 
         title() -> string => "thing"
+
+        updated() is
+            updates = updates + 1
+        si
 
         installed() -> string? => held
 
@@ -154,6 +160,7 @@ namespace Ghul.Cli.Tests is
 
             assert said =~ "0 | ghul: thing 2.0.0 available, 1.0.0 installed" else said
             assert fake.installed_versions.count == 0
+            assert fake.updates == 0
         si
 
         @Test()
@@ -164,6 +171,21 @@ namespace Ghul.Cli.Tests is
             assert said =~ "0 | ghul: thing updated 1.0.0 to 2.0.0" else said
             assert fake.installed_versions[0] =~ "2.0.0"
             assert fake.newest_flags[0]
+            assert fake.updates == 1
+        si
+
+        @Test()
+        a_refresh_that_brings_in_nothing__reports_no_update_to_the_component() is
+            let current = FAKE_COMPONENT("2.0.0", "2.0.0")
+            let failing = FAKE_COMPONENT("1.0.0", "2.0.0")
+
+            failing.install_error = "no space"
+
+            _run(said => COMPONENT_VERBS.refresh(current, false))
+            _run(said => COMPONENT_VERBS.refresh(failing, false))
+
+            assert current.updates == 0
+            assert failing.updates == 0
         si
 
         @Test()

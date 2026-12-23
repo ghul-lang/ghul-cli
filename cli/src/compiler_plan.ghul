@@ -94,7 +94,8 @@ namespace Ghul.Cli is
             when CompilerKind.LLVM_BUILT then Host.COMPILER_STORE.llvm_for_this_user()
             esac
 
-        /// What ghul calls a compiler of `kind` in what it says.
+        /// What ghul calls a compiler of `kind` in what it says. The native
+        /// one is the usual one, so only the others are named by kind.
         ///
         /// - kind: the kind of compiler
         title(kind: CompilerKind) -> string static =>
@@ -102,7 +103,7 @@ namespace Ghul.Cli is
             when CompilerKind.MANAGED then "ghul.compiler (dotnet)"
             when CompilerKind.NATIVE then "ghul.compiler (Native AOT)"
             when CompilerKind.WASM then "ghul.compiler (wasm)"
-            when CompilerKind.LLVM_BUILT then "ghul.compiler (native)"
+            when CompilerKind.LLVM_BUILT then "ghul.compiler"
             esac
 
         /// The first release whose llvm-built compiler serves analysis mode

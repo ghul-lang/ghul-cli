@@ -259,6 +259,22 @@ compiled_no_cache="$(dotnet "$cli" compile --no-cache "$no_cache_script")"
 out="$(run_built "$compiled_no_cache")"
 check "$out" "fourth version" "'ghul compile --no-cache' output"
 
+# `ghul update` leaves this mark when it brings in something scripts are built
+# with; there is nothing newer to bring in here, so the test leaves it.
+echo "smoke: a script is compiled again once after an update..." >&2
+stamp() { stat -c %Y "$compiled_no_cache" 2>/dev/null || stat -f %m "$compiled_no_cache"; }
+before="$(stamp)"
+dotnet "$cli" run "$no_cache_script" > /dev/null
+[[ "$(stamp)" == "$before" ]] || { echo "smoke: an unchanged script was compiled again without an update" >&2; exit 1; }
+sleep 1
+echo "an update" > "$HOME/.cache/ghul-cli/scripts/.last-update"
+out="$(dotnet "$cli" run "$no_cache_script")"
+check "$out" "fourth version" "the first run after an update"
+after="$(stamp)"
+[[ "$after" != "$before" ]] || { echo "smoke: a script was not compiled again after an update" >&2; exit 1; }
+dotnet "$cli" run "$no_cache_script" > /dev/null
+[[ "$(stamp)" == "$after" ]] || { echo "smoke: a script was compiled again twice after one update" >&2; exit 1; }
+
 echo "smoke: 'ghul cache clear' empties the whole cache..." >&2
 cache_home="$HOME/.cache/ghul-cli"
 if [[ ! -d "$cache_home/scripts" ]]; then
