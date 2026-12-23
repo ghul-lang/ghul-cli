@@ -7,8 +7,7 @@ namespace Ghul.Project is
         /// LLVM, for the whole program.
         LLVM,
 
-        /// ghūl's own x86-64 code generator, which leaves the functions it
-        /// can't compile to LLVM. It is experimental.
+        /// ghūl's own x86-64 code generator. It is experimental.
         GHUL
     si
 
@@ -98,5 +97,21 @@ namespace Ghul.Project is
         ///   gives it
         not_supported(version: string, remedy: string) -> string =>
             "{_written}: not supported by compiler {version}; {remedy}"
+
+        /// Whether `line` says ghūl's own generator can't compile some of the
+        /// program.
+        ///
+        /// - line: a line the compiler wrote
+        is_refusal(line: string) -> bool static =>
+            line.starts_with("error: the x86-64 code generator can't compile ")
+
+        /// What to tell the user when ghūl's own generator can't compile
+        /// some of the program.
+        use_llvm: string =>
+            if is_option then
+                "{_written}: to build this program with LLVM, pass {OPTION} llvm"
+            else
+                "{_written}: to build this program with LLVM, set {KEY} to llvm, or pass {OPTION} llvm for one build"
+            fi
     si
 si

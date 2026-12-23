@@ -632,7 +632,7 @@ C
         echo "project: --code-generator ghul builds and runs a program in a directory of its own, and an older compiler is refused..." >&2
         out="$(cd "$adder" && dotnet "$cli" run --code-generator ghul 2>"$scratch/step.err")" || fail "ghul run --code-generator ghul failed"
         check "$out" "1 + 2 is 3" "native program from the ghul code generator"
-        [[ -e "$adder/out/native-ghul/adder.x86.log" ]] || fail "--code-generator ghul did not use the compiler's own code generator"
+        [[ -x "$adder/out/native-ghul/adder" ]] || fail "--code-generator ghul did not use the compiler's own code generator"
         printf '#!/bin/sh\n[ $# = 0 ] && echo "compiler 97.5.0" && exit 0\necho "error: unknown option: --x86-codegen" >&2\nexit 2\n' > "$scratch/older-compiler"
         chmod +x "$scratch/older-compiler"
         touch "$adder/src/main.ghul"
@@ -640,6 +640,13 @@ C
             fail "expected a compiler without the ghul code generator to be refused"
         fi
         [[ "$err" == *"--code-generator ghul: not supported by compiler 97.5.0; --compiler chose it"* ]] || fail "unexpected message for a compiler without the ghul code generator: $err"
+        printf '#!/bin/sh\n[ $# = 0 ] && echo "compiler 99.0.0" && exit 0\necho "error: the x86-64 code generator can'"'"'t compile a function, so this program needs LLVM:" >&2\necho "  f: half precision values" >&2\nexit 1\n' > "$scratch/refusing-compiler"
+        chmod +x "$scratch/refusing-compiler"
+        touch "$adder/src/main.ghul"
+        if err="$(cd "$adder" && dotnet "$cli" run --code-generator ghul --compiler "$scratch/refusing-compiler" 2>&1)"; then
+            fail "expected a program the ghul code generator cannot compile to be refused"
+        fi
+        [[ "$err" == *"f: half precision values"*"pass --code-generator llvm"* ]] || fail "unexpected message for a program the ghul code generator cannot compile: $err"
     fi
 
     echo "project: a native program links the native object a library it depends on names..." >&2

@@ -706,7 +706,7 @@ namespace Ghul.Project is
             if let process: System.Diagnostics.Process = PROCESS_START.start(start_info) then
                 let copied = process.standard_output.base_stream.copy_to_async(IO.Std.open_standard_error())
 
-                let refused = _pass_on(process.standard_error, quiet, renamed)
+                let (refused, needs_llvm) = _pass_on(process.standard_error, quiet, renamed)
 
                 process.wait_for_exit()
                 copied.wait()
@@ -724,6 +724,10 @@ namespace Ghul.Project is
                     return if process.exit_code == 0 then 1 else process.exit_code fi
                 fi
 
+                if needs_llvm then
+                    IO.Std.error.write_line("ghul: {mode.generator.use_llvm}")
+                fi
+
                 return process.exit_code
             fi
 
@@ -738,12 +742,16 @@ namespace Ghul.Project is
         // Copies what the compiler writes to standard error to this
         // process's, a line at a time, leaving out its success line when
         // `quiet`. Once the compiler says it does not know an option nothing
-        // more is copied, and the option is returned. A line about the
-        // `renamed` source file names it as the user knows it.
-        _pass_on(reader: IO.TextReader, quiet: bool, renamed: (from: string, to: string)?) -> string? static is
+        // more is copied, and the option is returned. Also returned is whether
+        // the compiler's own code generator couldn't compile the program. A
+        // line about the `renamed` source file names it as the user knows it.
+        _pass_on(reader: IO.TextReader, quiet: bool, renamed: (from: string, to: string)?) -> (refused: string?, needs_llvm: bool) static is
             let refused: string? mut = null
+            let needs_llvm mut = false
 
             while let line = reader.read_line() do
+                needs_llvm = needs_llvm \/ CODE_GENERATOR_CHOICE.is_refusal(line)
+
                 if !refused? then
                     if let unknown = COMPILER_REFUSAL.unknown_in(line) then
                         refused = unknown
@@ -753,7 +761,7 @@ namespace Ghul.Project is
                 fi
             od
 
-            return refused
+            return (refused, needs_llvm)
         si
 
         _renamed(line: string, renamed: (from: string, to: string)?) -> string static =>

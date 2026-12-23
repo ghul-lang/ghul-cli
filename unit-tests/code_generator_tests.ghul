@@ -78,6 +78,15 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        a_program_it_cannot_compile_is_sent_to_llvm() is
+            assert CODE_GENERATOR_CHOICE.is_refusal("error: the x86-64 code generator can't compile 2 functions, so this program needs LLVM:")
+            assert !CODE_GENERATOR_CHOICE.is_refusal("error: ghul-llvm failed: undefined symbol: f")
+
+            _same("--code-generator ghul: to build this program with LLVM, pass --code-generator llvm", _option.use_llvm)
+            _same("native.code-generator: ghul: to build this program with LLVM, set native.code-generator to llvm, or pass --code-generator llvm for one build", _key.use_llvm)
+        si
+
+        @Test()
         an_update_is_suggested_only_where_it_can_help() is
             let none = MAP[string, VERSION_RANGE]()
 
