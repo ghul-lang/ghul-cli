@@ -131,6 +131,38 @@ namespace Ghul.Cli.Tests is
             assert manifest.options.suppress |> Ghul.Pipes.any(s => s =~ "top-level-statements-not-run")
         si
 
+        // An editor reads the project as its own build does, with the tests
+        // beside it: a library stays a library.
+        @Test()
+        an_editor_is_given_the_test_sources_and_libraries() is
+            let manifest = _manifest(_testing)
+            let project = TEST_BUILD.editor_project_for(LOADED_PROJECT(manifest, "/p", BuildTarget.WASM))
+
+            assert project.manifest.name =~ manifest.name
+            assert project.manifest.kind == manifest.kind
+            assert project.manifest.options == manifest.options
+            assert project.manifest.sources |> Ghul.Pipes.any(s => s =~ "tests/**/*.ghul")
+            assert project.manifest.sources.count == manifest.sources.count + 1
+            assert project.manifest.dependencies.contains_key("ghul-runtime") /\ project.manifest.dependencies.contains_key("ghul-testing")
+        si
+
+        @Test()
+        an_editor_is_given_a_project_without_tests_as_it_is() is
+            let project = LOADED_PROJECT(_manifest(""), "/p", BuildTarget.WASM)
+
+            assert TEST_BUILD.editor_project_for(project) == project
+        si
+
+        @Test()
+        an_editor_uses_the_projects_own_choice_of_a_library_named_twice() is
+            let section = ", \"test\": {{ \"sources\": [\"tests/*.ghul\"], \"dependencies\": {{ \"ghul-runtime\": {{ \"version\": \">=42.4.0\" }} }} }}"
+            let manifest = _manifest(section)
+            let project = TEST_BUILD.editor_project_for(LOADED_PROJECT(manifest, "/p", BuildTarget.WASM))
+
+            assert project.manifest.dependencies.count == 1
+            assert project.manifest.dependencies["ghul-runtime"] == manifest.dependencies["ghul-runtime"]
+        si
+
         @Test()
         a_library_named_twice_is_refused() is
             let section = ", \"test\": {{ \"sources\": [\"tests/*.ghul\"], \"dependencies\": {{ \"ghul-runtime\": {{ \"version\": \">=42.4.0\" }} }} }}"

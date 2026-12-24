@@ -84,27 +84,7 @@ namespace Ghul.Project is
                 dependencies[pair.key] = DEPENDENCY.PATH(pair.value)
             od
 
-            let result = MANIFEST(
-                manifest.name,
-                version ?? manifest.version,
-                manifest.kind,
-                manifest.targets,
-                manifest.sources,
-                manifest.options,
-                dependencies,
-                manifest.host_wasm,
-                manifest.tools)
-
-            result.invariant_globalization = manifest.invariant_globalization
-            result.members.add_range(manifest.members)
-            result.native = manifest.native
-            result.test = manifest.test
-            result.pre_build = manifest.pre_build
-            result.post_build = manifest.post_build
-            result.runs = manifest.runs
-            result.take_names(manifest)
-
-            return result
+            return manifest.with(version ?? manifest.version, manifest.sources, dependencies)
         si
 
         /// The words of a compiler command: the program, then the arguments

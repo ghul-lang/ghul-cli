@@ -24,6 +24,11 @@ For a wasm build, the file also holds the runtime library: its
 one on each line, relative to the manifest. The editor expands these globs
 and watches the files they match.
 
+If the manifest has a `test` section, both files include it: the response file
+has the libraries in `test.dependencies`, and the globs include
+`test.sources`. The editor can then analyze a test file together with the
+project it tests.
+
 When the manifest lists more than one target, `ghul` chooses the target like
 this:
 

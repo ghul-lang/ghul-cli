@@ -105,6 +105,37 @@ namespace Ghul.Project is
             return OK(LOADED_PROJECT(test_manifest, project.directory, project.target))
         si
 
+        /// What an editor analyzes for `project`: the project with the
+        /// `test` section's sources and libraries beside its own, so that a
+        /// test file is read with what it uses. Its kind and options stay the
+        /// project's, and a library that both sections name is the project's.
+        /// The project itself where the manifest has no `test` section.
+        ///
+        /// - project: the project as loaded
+        editor_project_for(project: LOADED_PROJECT) -> LOADED_PROJECT static is
+            let manifest = project.manifest
+
+            if let test = manifest.test then
+                let sources = LIST[string](manifest.sources)
+
+                sources.add_range(test.sources)
+
+                let dependencies = MAP[string, DEPENDENCY]()
+
+                for (name, dependency) in test.dependencies do
+                    dependencies[name] = dependency
+                od
+
+                for (name, dependency) in manifest.dependencies do
+                    dependencies[name] = dependency
+                od
+
+                return LOADED_PROJECT(manifest.with(manifest.version, sources, dependencies), project.directory, project.target)
+            fi
+
+            return project
+        si
+
         /// The source of the entry a test build runs: it finds the tests
         /// through reflection and runs them with the arguments it is given.
         entry_source: string static =>
