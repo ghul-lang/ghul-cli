@@ -142,6 +142,18 @@ if err="$(cd "$library" && dotnet "$cli" run 2>&1 >/dev/null)"; then
 fi
 [[ "$err" == *"ghul: shapes: library cannot be run"* ]] || fail "unexpected message for running a library: $err"
 
+echo "project: a project ghul can't build names what does, and an editor still reads it..." >&2
+sed -i.bak 's/"kind": "library",/"kind": "library", "built-by": ".\/build.sh",/' "$library/ghul-project.json"
+for verb in build run test; do
+    if err="$(cd "$library" && dotnet "$cli" "$verb" 2>&1 >/dev/null)"; then
+        fail "expected ghul $verb of a project with built-by to fail"
+    fi
+    [[ "$err" == *"ghul: shapes: ghul can't build this project: run ./build.sh"* ]] || fail "unexpected message for ghul $verb with built-by: $err"
+done
+(cd "$library" && dotnet "$cli" project response-file --output "$scratch/built-by.rsp" --source-globs "$scratch/built-by.globs") >&2 \
+    || fail "ghul project response-file failed with built-by"
+check "$(cat "$scratch/built-by.globs")" "src/**/*.ghul" "source globs with built-by"
+
 echo "project: a project under a collection takes its defaults..." >&2
 collection="$scratch/collection"
 mkdir -p "$collection/hello-there"

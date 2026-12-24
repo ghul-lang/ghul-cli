@@ -46,6 +46,16 @@ namespace Ghul.Project is
         /// doesn't name one, and for every other kind of project.
         runs: string? public
 
+        /// The command that builds the project, where `ghul build` can't:
+        /// the manifest is then for what reads the project without building
+        /// it, such as an editor. Null for a project that ghul builds.
+        built_by: string? public
+
+        /// Why ghul doesn't build this project, naming the command that
+        /// does, or null where ghul builds it.
+        not_built_reason: string? =>
+            if let command = built_by then "{name}: ghul can't build this project: run {command}" else null fi
+
         /// Whether the manifest, or the collection it inherits from, gives
         /// the native target or its section the old name `llvm`.
         has_old_names: bool public
@@ -92,6 +102,7 @@ namespace Ghul.Project is
             result.pre_build = pre_build
             result.post_build = post_build
             result.runs = runs
+            result.built_by = built_by
             result.take_names(self)
 
             return result

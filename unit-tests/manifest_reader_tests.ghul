@@ -362,6 +362,17 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        a_project_ghul_cannot_build_names_what_does() is
+            let manifest = _read("{{ \"name\": \"kernel\", \"kind\": \"library\", \"built-by\": \"./build.sh\" }}")!
+
+            assert manifest.built_by =~ "./build.sh"
+            assert manifest.not_built_reason =~ "kernel: ghul can't build this project: run ./build.sh"
+            assert !_read("{{ \"name\": \"app\" }}")!.not_built_reason?
+            assert _problems("{{ \"name\": \"kernel\", \"built-by\": \" \" }}") |> Ghul.Pipes.any(p => p =~ "built-by: empty")
+            assert _problems("{{ \"name\": \"kernel\", \"built-by\": true }}") |> Ghul.Pipes.any(p => p =~ "built-by: not a string")
+        si
+
+        @Test()
         an_object_names_the_program_its_build_links() is
             assert _read("{{ \"name\": \"query\", \"kind\": \"object\", \"runs\": \"out/native/query\" }}")!.runs =~ "out/native/query"
             assert !_read("{{ \"name\": \"query\", \"kind\": \"object\" }}")!.runs?

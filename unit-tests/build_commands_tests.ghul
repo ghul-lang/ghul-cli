@@ -146,6 +146,13 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        a_project_with_overrides_keeps_the_command_that_builds_it() is
+            let manifest = _manifest("\"kind\": \"library\", \"built-by\": \"./build.sh\"")
+
+            _same("./build.sh", BUILD_OVERRIDES("2.0.0", Collections.MAP[string, string](), null).apply(manifest).built_by ?? "")
+        si
+
+        @Test()
         a_test_build_runs_only_the_commands_before_it() is
             let manifest = _manifest("\"pre-build\": [[\"cc\"]], \"post-build\": [[\"strip\"]], \"test\": {{ \"sources\": [\"tests/*.ghul\"] }}")
             let tests = TEST_BUILD.project_for(LOADED_PROJECT(manifest, "/project", BuildTarget.LLVM))!

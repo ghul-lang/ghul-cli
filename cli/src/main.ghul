@@ -1937,6 +1937,15 @@ namespace Ghul.Cli is
         let applied =
             Ghul.Project.LOADED_PROJECT(overrides.apply(as_loaded.manifest), as_loaded.directory, as_loaded.target)
 
+        // The test section's sources are ghul's to build, whatever builds the
+        // project itself.
+        if !for_tests \/ !applied.manifest.test? then
+            if let reason = applied.manifest.not_built_reason then
+                say(reason)
+                return 1
+            fi
+        fi
+
         let project mut = applied
 
         if for_tests then
