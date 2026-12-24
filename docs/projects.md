@@ -93,6 +93,8 @@ Only `name` is required. The other keys are:
   [build commands](#build-commands).
 - `runs`: the program that `ghul run` and `ghul test` run for an `object`
   project, as described in [objects for C](#objects-for-c).
+- `built-by`: the command that builds the project, if `ghul` can't build it,
+  as described in [projects that `ghul` can't build](#projects-that-ghul-cant-build).
 - `wasm`, `native` and `dotnet`: settings that only that target reads.
   `native` was called `llvm` before ghul-cli 13, and `ghul` still accepts
   [the old name](targets.md#the-old-name-llvm).
@@ -347,6 +349,35 @@ in a script and name the script as the program.
 library's commands, and a collection's `defaults` can't have any. An editor
 that opens the project doesn't run them either.
 
+## projects that `ghul` can't build
+
+Some projects need a build that `ghul build` doesn't do. An operating system's
+kernel is one, because it links with a layout of its own. You can still give
+such a project a manifest, so that an editor can analyze its source. Set
+`built-by` to the command that builds it:
+
+```json
+{
+    "name": "kernel",
+    "kind": "library",
+    "targets": ["native"],
+    "built-by": "./build.sh"
+}
+```
+
+`ghul build` and `ghul run` then stop with an error that names the command:
+
+```
+ghul: kernel: ghul can't build this project: run ./build.sh
+```
+
+`ghul` doesn't run the command itself. `ghul test` builds and runs the project's
+[test sources](#testing) if the manifest lists any, and otherwise stops with the same
+error. `ghul update` still updates the project's libraries, editors still analyze
+the project, and other projects can still use it as a library.
+
+Versions of `ghul` before 13.5 report `built-by` as an unknown key.
+
 ## objects for C
 
 A project whose `kind` is `object` builds one object file that a C or C++
@@ -451,8 +482,8 @@ so you write them once instead of in each project:
 ```
 
 `defaults` takes any key a project's manifest takes, except `name`, `kind`,
-`version`, `members`, `inherit`, `pre-build` and `post-build`, which each
-project writes for itself. If
+`version`, `members`, `inherit`, `pre-build`, `post-build`, `runs` and
+`built-by`, which each project writes for itself. If
 a project under the collection doesn't give a `name`, `ghul` names it after
 its folder, so the project's manifest can be just `{}`. The project still
 needs that manifest: the manifest is what makes the folder a project.

@@ -69,6 +69,7 @@ namespace Ghul.Project is
             let pre_build = _commands(root, BUILD_COMMANDS.PRE_BUILD)
             let post_build = _commands(root, BUILD_COMMANDS.POST_BUILD)
             let runs = _runs(root, kind)
+            let built_by = _built_by(root)
 
             // A manifest with anything wrong with it is not a manifest,
             // so anything the walk found rules the whole thing out - the
@@ -85,6 +86,7 @@ namespace Ghul.Project is
             manifest.pre_build = pre_build
             manifest.post_build = post_build
             manifest.runs = runs
+            manifest.built_by = built_by
             manifest.native_target_name = _native_target_name
             manifest.has_old_names = _native_target_name? /\ _native_target_name =~ OLD_NAMES.LLVM
 
@@ -111,6 +113,19 @@ namespace Ghul.Project is
             fi
 
             return path
+        si
+
+        // `built-by`: the command that builds a project ghul can't, or null
+        // where there is no such key.
+        _built_by(root: JsonElement) -> string? is
+            let command = _string_member(root, "built-by")
+
+            if command? /\ command.trim().length == 0 then
+                _report("built-by", "empty")
+                return null
+            fi
+
+            return command
         si
 
         // The commands under `key`: a list of commands, each a list of strings
@@ -1275,6 +1290,7 @@ namespace Ghul.Project is
             keys.add(BUILD_COMMANDS.PRE_BUILD)
             keys.add("requires")
             keys.add("runs")
+            keys.add("built-by")
             keys.add("sources")
             keys.add("targets")
             keys.add("test")
