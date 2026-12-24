@@ -72,6 +72,31 @@ namespace Ghul.Project is
             native_target_name = other.native_target_name
         si
 
+        /// This manifest with another version, sources and libraries, and
+        /// everything else as it is.
+        ///
+        /// - version: the version the new manifest gives, or null for none
+        /// - sources: the source globs the new manifest lists
+        /// - dependencies: the libraries the new manifest names
+        with(
+            version: string?,
+            sources: Collections.List[string],
+            dependencies: Collections.Map[string, DEPENDENCY]
+        ) -> MANIFEST is
+            let result = MANIFEST(name, version, kind, targets, sources, options, dependencies, host_wasm, tools)
+
+            result.invariant_globalization = invariant_globalization
+            result.members.add_range(members)
+            result.native = native
+            result.test = test
+            result.pre_build = pre_build
+            result.post_build = post_build
+            result.runs = runs
+            result.take_names(self)
+
+            return result
+        si
+
         init(..) is
             pre_build = Collections.LIST[Collections.List[string]]()
             post_build = Collections.LIST[Collections.List[string]]()

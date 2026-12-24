@@ -2557,8 +2557,9 @@ namespace Ghul.Cli is
             let as_loaded = cast Ghul.Project.LoadOutcome.LOADED(loaded).project
 
             let project =
-                Ghul.Project.LOADED_PROJECT(
-                    options.overrides.apply(as_loaded.manifest), as_loaded.directory, as_loaded.target)
+                Ghul.Project.TEST_BUILD.editor_project_for(
+                    Ghul.Project.LOADED_PROJECT(
+                        options.overrides.apply(as_loaded.manifest), as_loaded.directory, as_loaded.target))
 
             if Ghul.Project.EDITOR_FILES.write(
                 project,
