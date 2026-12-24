@@ -364,6 +364,10 @@ if fetch "${base}/${archive}.sha256" "${work}/${archive}.sha256" 2>/dev/null; th
     if [ "${expected}" != "${actual}" ]; then
         fail "${archive}: sha256 mismatch: expected ${expected}, got ${actual}"
     fi
+elif [ -n "${GHUL_CLI_REQUIRE_CHECKSUM:-}" ]; then
+    # Set by a program that installs ghul for someone who isn't reading what
+    # this prints, such as an editor.
+    fail "${archive}: no published sha256"
 else
     spin_stop
     say "ghul: warning: ${archive}: no published sha256; not verified"

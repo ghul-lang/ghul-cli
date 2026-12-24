@@ -244,6 +244,10 @@ try {
         if ($expected -ne $actual) {
             Fail "${archive}: sha256 mismatch: expected $expected, got $actual"
         }
+    } elseif ($env:GHUL_CLI_REQUIRE_CHECKSUM) {
+        # Set by a program that installs ghul for someone who isn't reading
+        # what this prints, such as an editor.
+        Fail "${archive}: no published sha256"
     } else {
         Say "ghul: warning: ${archive}: no published sha256; not verified"
     }

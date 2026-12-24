@@ -201,6 +201,16 @@ rm -rf "$held"
 
 echo "$good_checksum" > "$mirror/download/v$newer/ghul-cli-install.sh.sha256"
 
+echo "update: the installer refuses an archive with no checksum when it is told to..." >&2
+archive_sum="$mirror/download/v$newer/ghul-cli-$rid.tar.gz.sha256"
+mv "$archive_sum" "$archive_sum.away"
+if out="$(GHUL_CLI_REQUIRE_CHECKSUM=1 sh "$repo_root/install.sh" --version "v$newer" --dir "$scratch/unchecked" 2>&1)"; then
+    fail "expected an archive with no checksum to be refused, got: $out"
+fi
+grep -q "no published sha256" <<< "$out" || fail "expected the missing checksum to be named, got: $out"
+[ ! -e "$scratch/unchecked" ] || fail "an archive with no checksum was installed"
+mv "$archive_sum.away" "$archive_sum"
+
 echo "update: in a project, its libraries move as far as their ranges allow..." >&2
 latest "v$running"
 release_library v1.1.0
