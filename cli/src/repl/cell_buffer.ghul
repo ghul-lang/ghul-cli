@@ -415,29 +415,6 @@ namespace Ghul.Cli.Repl is
             _set_line(adjusted)
             column = System.Math.clamp(column + adjusted.length - text.length, 0, adjusted.length)
         si
-
-        // What completing a name that starts `typed` adds, given the names
-        // on offer: as much as every one of them agrees on beyond what is
-        // typed, which is the whole of the rest when there is only one.
-        extension(typed: string, names: Collections.List[string]) -> string static is
-            if names.count == 0 then
-                return ""
-            fi
-
-            let common mut = names[0]
-
-            for name in names do
-                let length mut = 0
-
-                while length < common.length /\ length < name.length /\ common[length] == name[length] do
-                    length = length + 1
-                od
-
-                common = common.substring(0, length)
-            od
-
-            return if common.length > typed.length then common.substring(typed.length) else "" fi
-        si
     si
 
     class CELL_TEXT is

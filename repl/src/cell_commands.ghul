@@ -1,0 +1,437 @@
+namespace Ghul.Repl is
+    use Collections.LIST
+    use Concurrency.Future
+    use Ghul.Repl.Host.CELL_RECORD
+    use Ghul.Result
+
+    /// How a cell that a command ran ended.
+    enum CellOutcome is
+        /// It ran to its end.
+        COMPLETED,
+
+        /// It didn't compile, or it didn't run to its end.
+        STOPPED,
+
+        /// It ended the session, so nothing runs after it.
+        ENDED
+    si
+
+    /// What `CELL_COMMANDS` needs of the front end that it is in. An operation
+    /// that is already done when it returns can give a future that is complete.
+    trait CommandHost open is
+        /// The cells as they now stand.
+        cells: Collections.List[CELL_RECORD];
+
+        /// The commands that this front end doesn't have, such as `:nuget`.
+        missing: Collections.Iterable[string];
+
+        /// Shows a line of what a command says.
+        write(line: string);
+
+        /// Runs text as a new cell, and shows how it went.
+        ///
+        /// - source: the text of the cell
+        submit(source: string) -> Future[CellOutcome];
+
+        /// Runs a cell again on the session as it now is, and shows how it went.
+        ///
+        /// - cell: the cell
+        rerun(cell: CELL_RECORD) -> Future[CellOutcome];
+
+        /// Has the next text that is entered replace a cell.
+        ///
+        /// - cell: the cell
+        begin_edit(cell: CELL_RECORD);
+
+        /// Ends the session, and starts one with no cells.
+        reset() -> Future;
+
+        /// Why the session can't go back to how it was before a cell, or null if
+        /// it can.
+        ///
+        /// - number: the cell that `:replay` was given
+        why_no_restore(number: int) -> string?;
+
+        /// Brings the session back to how it was before a cell, or as near before
+        /// it as has been kept. Gives the number of the last cell that the
+        /// session still has, 0 if it has none, or null if nothing was kept.
+        ///
+        /// - number: the cell
+        restore_before(number: int) -> Future[int?];
+
+        /// What can be written at a position in some text, or null if the compiler
+        /// can't be asked.
+        ///
+        /// - text: the text, which isn't part of a cell
+        /// - line: the line, from 1
+        /// - column: the column in that line, from 1
+        complete(text: string, line: int, column: int) -> Future[Collections.List[ANALYSIS_COMPLETION]?];
+
+        /// The declaration of what is at a position in some text, or null if there
+        /// is nothing there or the compiler can't be asked. The arguments are those
+        /// of `complete`.
+        hover(text: string, line: int, column: int) -> Future[string?];
+
+        /// Whether the compiler can be asked about text.
+        is_analysis_available: bool;
+
+        /// Reads a file of text, or gives what is wrong.
+        ///
+        /// - path: the file
+        read_file(path: string) -> Future[Result[string, string]];
+
+        /// Writes a file of text, and gives what is wrong, or null.
+        ///
+        /// - path: the file, which is replaced if it is there
+        /// - text: what to write
+        write_file(path: string, text: string) -> Future[string?];
+    si
+
+    /// The commands of a session of cells, each a line that starts with `:`.
+    ///
+    /// `:quit` ends the front end itself, and `:ref` and `:nuget` reference
+    /// assemblies, so a front end handles those before it uses `run`. They are in
+    /// the list that `:help` shows unless they are in `CommandHost.missing`.
+    ///
+    /// - host: the front end
+    class CELL_COMMANDS(host: CommandHost) is
+        // The most cells that `:cells` lists.
+        _MOST_LISTED: int static => 20
+
+        /// Whether a value is shown with its type, as `:types` sets it.
+        shows_types: bool
+
+        init(..) is
+            shows_types = true
+        si
+
+        /// Whether a line is a command and not the text of a cell.
+        ///
+        /// - line: the line
+        is_command(line: string) -> bool static => COMPLETION_QUERY.extends(line.trim_start(), ":")
+
+        /// Runs a command, and gives how the last cell that it ran ended, which is
+        /// `COMPLETED` if it ran none.
+        ///
+        /// - line: the command
+        run(line: string) -> Future[CellOutcome] is
+            let command = line.trim()
+            let space = command.index_of(' ')
+            let name = if space < 0 then command else command.substring(0, space) fi
+            let argument = if space < 0 then "" else command.substring(space + 1).trim() fi
+
+            if host.missing |> Ghul.Pipes.any(m => m =~ name) then
+                host.write("unknown command: {command}")
+
+                return CellOutcome.COMPLETED
+            fi
+
+            case name
+            when ":help" then _write_lines(help())
+            when ":reset" then
+                await host.reset()
+                host.write("session reset")
+            when ":cells" then
+                _write_lines(if argument.length == 0 then CELL_LISTING.summary(host.cells, _MOST_LISTED) else CELL_LISTING.cell(host.cells, argument) fi)
+            when ":run" then return await _run(argument)
+            when ":replay" then return await _replay(argument)
+            when ":edit" then _edit(argument)
+            when ":complete" then await _complete(argument)
+            when ":hover" then await _hover(argument)
+            when ":type" then await _type(argument)
+            when ":types" then _types(argument)
+            when ":save" then await _save(argument)
+            when ":load" then return await _load(argument)
+            else host.write("unknown command: {command}")
+            esac
+
+            return CellOutcome.COMPLETED
+        si
+
+        /// The lines that `:help` shows, one for each command.
+        help() -> LIST[string] is
+            let all = [
+                (use_ = ":help", does = "this list"),
+                (use_ = ":reset", does = "new session"),
+                (use_ = ":cells", does = "list cells"),
+                (use_ = ":cells N", does = "show cell N"),
+                (use_ = ":run N", does = "run cell N again, as it now stands"),
+                (use_ = ":run N..", does = "run cell N and the later cells that completed; stop on failure"),
+                (use_ = ":replay N", does = "go back to before cell N, then run it and the later cells that completed (native)"),
+                (use_ = ":edit N", does = "replace cell N's text, then run it"),
+                (use_ = ":complete TEXT", does = "completions after TEXT"),
+                (use_ = ":hover TEXT", does = "hover at end of TEXT"),
+                (use_ = ":type EXPR", does = "type of EXPR, not run"),
+                (use_ = ":types on|off", does = "show value types (default on)"),
+                (use_ = ":ref FILE", does = "reference an assembly"),
+                (use_ = ":nuget PKG [V]", does = "reference a NuGet package"),
+                (use_ = ":save FILE", does = "write every cell to FILE"),
+                (use_ = ":load FILE", does = "submit cells from FILE"),
+                (use_ = ":quit", does = "exit")
+            ]
+            let missing = Collections.SET[string](host.missing)
+
+            return all |>
+                Ghul.Pipes.filter(c => !missing.contains(c.use_.split([' '])[0])) |>
+                Ghul.Pipes.map(c => "{c.use_.pad_right(17)}{c.does}") |>
+                LIST()
+        si
+
+        /// The names that could complete the one that ends at a position in some
+        /// text, each once and in order, or null if the compiler can't be asked.
+        ///
+        /// - text: the text, which isn't part of a cell yet
+        /// - line: the line, from 1
+        /// - column: the column in that line, from 1
+        names(text: string, line: int, column: int) -> Future[Collections.List[string]?] is
+            let offered = await host.complete(text, line, column)
+
+            if !offered? then
+                return null
+            fi
+
+            return COMPLETION_QUERY.narrow(offered |> Ghul.Pipes.map(o => o.name), ANALYSIS_REQUESTS.name_before(text, line, column))
+        si
+
+        /// The type of an expression, or null if the compiler can't say. The
+        /// expression isn't run.
+        ///
+        /// - expression: the expression
+        type_of(expression: string) -> Future[string?] is
+            let shown = await host.hover(TYPE_QUERY.probe(expression), 1, TYPE_QUERY.column)
+
+            return if shown? then TYPE_QUERY.type_from_hover(shown) else null fi
+        si
+
+        _write_lines(lines: Collections.Iterable[string]) is
+            for line in lines do
+                host.write(line)
+            od
+        si
+
+        _numbered(number: int) -> CELL_RECORD? => host.cells |> Ghul.Pipes.find(c => c.number == number)
+
+        _number_in(text: string) -> int? is
+            let number: int mut = 0
+
+            return if int.try_parse(text, number ref) then number else null fi
+        si
+
+        _edit(argument: string) is
+            let number = _number_in(argument)
+
+            if !number? then
+                host.write("usage: :edit N")
+            elif let cell = _numbered(number) then
+                host.begin_edit(cell)
+            else
+                host.write("no cell {number}")
+            fi
+        si
+
+        // `:run N` runs cell N again. `:run N..` runs it and every later cell
+        // that ran to its end, and stops at the first that doesn't.
+        _run(argument: string) -> Future[CellOutcome] is
+            let is_from = argument.ends_with("..")
+            let number = _number_in(if is_from then argument.substring(0, argument.length - 2).trim() else argument fi)
+
+            if !number? then
+                host.write("usage: :run N[..]")
+
+                return CellOutcome.COMPLETED
+            fi
+
+            let cells = if is_from then REPLAY.from(host.cells, number) else host.cells |> Ghul.Pipes.filter(c => c.number == number) |> LIST() fi
+
+            if cells.count == 0 then
+                host.write("no cell {number}")
+
+                return CellOutcome.COMPLETED
+            fi
+
+            return await _rerun(cells, is_from, "run")
+        si
+
+        // `:replay N` brings the session back to how it was before cell N ran, as
+        // the cells before it now stand, then runs N and every later cell that ran
+        // to its end. If that state wasn't kept, it goes back to the latest that was
+        // kept before it and runs the cells between as well. It says which first,
+        // since what they do happens again.
+        _replay(argument: string) -> Future[CellOutcome] is
+            let number = _number_in(argument)
+
+            if !number? then
+                host.write("usage: :replay N")
+
+                return CellOutcome.COMPLETED
+            fi
+
+            if let why = host.why_no_restore(number) then
+                host.write(why)
+
+                return CellOutcome.COMPLETED
+            fi
+
+            let cells = REPLAY.from(host.cells, number)
+
+            if cells.count == 0 then
+                host.write("no cell {number}")
+
+                return CellOutcome.COMPLETED
+            fi
+
+            let restored = await host.restore_before(number)
+
+            if !restored? then
+                host.write("ghul: the state from before cell {number} wasn't kept, so the cells run on top of this session")
+
+                return await _rerun(cells, true, "replay")
+            fi
+
+            let between = REPLAY.between(host.cells, restored + 1, number - 1)
+            let after = if restored == 0 then "when it started" else "after cell {restored}" fi
+
+            if restored == number - 1 then
+                host.write("ghul: the session is back to how it was before cell {number}")
+            elif between.count == 0 then
+                host.write("ghul: the session is back to how it was {after}")
+            else
+                let names = between |> Ghul.Pipes.map(c => "{c.number}") |> Ghul.Pipes.join(", ")
+                let which = if between.count == 1 then "cell {names} runs" else "cells {names} run" fi
+
+                host.write("ghul: the state from before cell {number} wasn't kept; the session is back to how it was {after}, and {which} again first")
+            fi
+
+            between.add_range(cells)
+
+            return await _rerun(between, true, "replay")
+        si
+
+        // Runs earlier cells again in order, each shown under its own number. If
+        // it is stopping, the first that doesn't run to its end stops it.
+        _rerun(cells: Collections.List[CELL_RECORD], is_stopping: bool, verb: string) -> Future[CellOutcome] is
+            for cell in cells do
+                _show(cell.number, cell.source)
+
+                let outcome = await host.rerun(cell)
+
+                if outcome == CellOutcome.ENDED then
+                    return outcome
+                fi
+
+                if is_stopping /\ outcome == CellOutcome.STOPPED then
+                    host.write("ghul: {verb} stopped at cell {cell.number}")
+
+                    return outcome
+                fi
+            od
+
+            return CellOutcome.COMPLETED
+        si
+
+        // Shows a cell's text as though it had been typed at its own prompt.
+        _show(number: int, source: string) is
+            let prompt = "{number}> "
+            let more = "| ".pad_left(prompt.length)
+            let lines = source.trim_end(['\n']).split(['\n'])
+
+            host.write("{prompt}{lines[0]}")
+
+            for line in lines |> Ghul.Pipes.skip(1) do
+                host.write("{more}{line}")
+            od
+        si
+
+        // What could follow some text, one name to a line.
+        _complete(text: string) -> Future is
+            if text.length == 0 then
+                host.write("usage: :complete TEXT")
+            elif let names = await names(text, 1, text.length + 1) then
+                _write_lines(names)
+            else
+                host.write("completion unavailable")
+            fi
+        si
+
+        // The declaration that the last character of some text is in.
+        _hover(text: string) -> Future is
+            if text.length == 0 then
+                host.write("usage: :hover TEXT")
+            elif let shown = await host.hover(text, 1, text.length) then
+                host.write(shown)
+            else
+                host.write(if host.is_analysis_available then "nothing to show" else "hover unavailable" fi)
+            fi
+        si
+
+        _type(expression: string) -> Future is
+            if expression.length == 0 then
+                host.write("usage: :type EXPRESSION")
+            elif let type = await type_of(expression) then
+                host.write(type)
+            else
+                host.write(if host.is_analysis_available then "no type" else "types unavailable" fi)
+            fi
+        si
+
+        _types(argument: string) is
+            case argument
+            when "on" then shows_types = true
+            when "off" then shows_types = false
+            when "" then
+            else
+                host.write("usage: :types on, or :types off")
+
+                return
+            esac
+
+            host.write(if shows_types then "types on" else "types off" fi)
+        si
+
+        _save(path: string) -> Future is
+            if path.length == 0 then
+                host.write("usage: :save FILE")
+            elif let why = await host.write_file(path, SCRIPT_FILE.text(host.cells)) then
+                host.write("{path}: {why}")
+            else
+                host.write("saved to {path}")
+            fi
+        si
+
+        // Submits a file's cells in order, each shown as if typed, and stops at
+        // the first that doesn't run to its end.
+        _load(path: string) -> Future[CellOutcome] is
+            if path.length == 0 then
+                host.write("usage: :load FILE")
+
+                return CellOutcome.COMPLETED
+            fi
+
+            let read = await host.read_file(path)
+
+            if let failed: Result.ERROR[string, string] = read then
+                host.write("{path}: {failed.error}")
+
+                return CellOutcome.COMPLETED
+            fi
+
+            for source in SCRIPT_FILE.cells(read!) do
+                let number = host.cells.count + 1
+
+                _show(number, source)
+
+                let outcome = await host.submit("{source}\n")
+
+                if outcome != CellOutcome.COMPLETED then
+                    if outcome == CellOutcome.STOPPED then
+                        host.write("ghul: {path}: load stopped at cell {number}")
+                    fi
+
+                    return outcome
+                fi
+            od
+
+            return CellOutcome.COMPLETED
+        si
+    si
+si

@@ -1,4 +1,10 @@
 namespace Ghul.Cli.Repl is
+    use Concurrency.Future
+    use Ghul.Repl.ANALYSIS_COMPLETION
+    use Ghul.Repl.CELL_COMMANDS
+    use Ghul.Repl.CellOutcome
+    use Ghul.Repl.CommandHost
+    use Ghul.Repl.Host.CELL_RECORD
     use Ghul.Repl.Host.HELD_CONSTRUCT
     use Collections.LIST
     use Ghul.Repl.CELL_DISPLAY
@@ -122,11 +128,10 @@ namespace Ghul.Cli.Repl is
         _make_session: () -> CellSession,
         _want_default_use: bool,
         _theme: ThemeChoice
-    ) is
+    ): CommandHost is
         _display: CELL_DISPLAY
 
-        // Whether a value is shown with its type, as `:types` sets it.
-        _show_types: bool
+        _commands: CELL_COMMANDS
         _current: CellSession?
 
         // What code and diagnostics are coloured with at a terminal.
@@ -140,7 +145,7 @@ namespace Ghul.Cli.Repl is
 
         init(..) is
             _display = CELL_DISPLAY()
-            _show_types = true
+            _commands = CELL_COMMANDS(self)
 
             let is_interactive = !Std.is_input_redirected /\ !Std.is_output_redirected
 
@@ -162,7 +167,7 @@ namespace Ghul.Cli.Repl is
 
                 _colours = _palette()
                 _editor = CELL_EDITOR(
-                    (text, line, column) => _names(text, line, column),
+                    (text, line, column) => _commands.names(text, line, column).result,
                     (text, line, column) => _current?.hover(text, line, column),
                     _colours,
                     CELL_END(check_ending))
@@ -188,11 +193,7 @@ namespace Ghul.Cli.Repl is
         run() -> int is
             Std.write_line("ghūl repl; :help for commands")
 
-            let session mut = _make_session()
-
-            session.set_display_sink(TERMINAL_DISPLAY_SINK(() => session.runtime))
-
-            _current = session
+            _start_session()
 
             loop: do
                 let read = _read()
@@ -206,49 +207,19 @@ namespace Ghul.Cli.Repl is
                 if read.is_command then
                     let command = read.source.trim()
 
-                    case command
-                    when ":quit", ":q" then
+                    if command =~ ":quit" \/ command =~ ":q" then
                         break loop
-                    when ":reset" then
-                        session.close()
-                        session = _make_session()
-                        session.set_display_sink(TERMINAL_DISPLAY_SINK(() => session.runtime))
-                        _current = session
-
-                        Std.write_line("session reset")
-                    when ":help" then
-                        _write_help()
+                    elif command.starts_with(":ref ") then
+                        _reference(_current!, command.substring(":ref ".length).trim())
+                    elif command.starts_with(":nuget ") then
+                        _package(_current!, command.substring(":nuget ".length).trim())
                     else
-                        if command.starts_with(":run ") then
-                            _run(session, command.substring(":run ".length).trim())
-                        elif command.starts_with(":replay ") then
-                            _replay(session, command.substring(":replay ".length).trim())
-                        elif command.starts_with(":edit ") then
-                            _edit(session, command.substring(":edit ".length).trim())
-                        elif command =~ ":cells" then
-                            _write_lines(CELL_LISTING.summary(session.cells, 20))
-                        elif command.starts_with(":cells ") then
-                            _write_lines(CELL_LISTING.cell(session.cells, command.substring(":cells ".length).trim()))
-                        elif command.starts_with(":complete ") then
-                            _complete(session, command.substring(":complete ".length))
-                        elif command.starts_with(":hover ") then
-                            _hover(session, command.substring(":hover ".length))
-                        elif command.starts_with(":ref ") then
-                            _reference(session, command.substring(":ref ".length).trim())
-                        elif command.starts_with(":nuget ") then
-                            _package(session, command.substring(":nuget ".length).trim())
-                        elif command =~ ":types" \/ command.starts_with(":types ") then
-                            _types(command.substring(":types".length).trim())
-                        elif command.starts_with(":type ") then
-                            _type(session, command.substring(":type ".length))
-                        elif command.starts_with(":save ") then
-                            _save(session, command.substring(":save ".length).trim())
-                        elif command.starts_with(":load ") then
-                            _load(session, command.substring(":load ".length).trim())
-                        else
-                            Std.write_line("unknown command: {command}")
+                        _commands.run(command).wait()
+
+                        if command =~ ":help" then
+                            _write_key_help()
                         fi
-                    esac
+                    fi
 
                     if _exit_status? then
                         break loop
@@ -262,7 +233,7 @@ namespace Ghul.Cli.Repl is
                 fi
 
                 let want_value = read.step == CellStep.SUBMIT
-
+                let session = _current!
                 let editing = _editing
                 _editing = null
 
@@ -284,7 +255,7 @@ namespace Ghul.Cli.Repl is
                 fi
             od
 
-            session.close()
+            _current?.close()
             _editor?.close()
 
             return _exit_status ?? 0
@@ -299,164 +270,85 @@ namespace Ghul.Cli.Repl is
         _editing: int?
         _pending_edit: string?
 
-        _edit(session: CellSession, argument: string) is
-            let number mut = 0
+        cells: Collections.List[CELL_RECORD] => _current!.cells
 
-            if !int.try_parse(argument, number ref) then
-                Std.write_line("usage: :edit N")
+        // Every command is known here, so that one this session can't do says
+        // why.
+        missing: Collections.Iterable[string] => LIST[string]()
 
-                return
-            fi
+        is_analysis_available: bool => _current!.is_analysis_available
 
-            if let cell = _cell_numbered(session, number) then
-                _editing = number
+        write(line: string) is Std.write_line(line) si
 
-                if _editor? then
-                    _pending_edit = cell.source
-                fi
+        submit(source: string) -> Future[CellOutcome] is
+            let session = _current!
+            let number = session.next_cell_number
 
-                return
-            fi
-
-            Std.write_line("no cell {number}")
+            return _report(session, session.submit(source, _presenter(session)), true, number, source)
         si
 
-        _cell_numbered(session: CellSession, number: int) -> Ghul.Repl.Host.CELL_RECORD? =>
-            session.cells |> Ghul.Pipes.find(c => c.number == number)
+        rerun(cell: CELL_RECORD) -> Future[CellOutcome] is
+            let session = _current!
+            let result = session.run(cell.number, _presenter(session))
 
-        // `:run N` runs cell N again on the session as it stands; `:run N..`
-        // runs N and every later cell that ran to the end, in order,
-        // stopping at the first that does not.
-        _run(session: CellSession, argument: string) is
-            let is_from = argument.ends_with("..")
-            let digits = if is_from then argument.substring(0, argument.length - 2).trim() else argument fi
-            let number mut = 0
-
-            if !int.try_parse(digits, number ref) then
-                Std.write_line("usage: :run N[..]")
-
-                return
-            fi
-
-            let cells =
-                if is_from then
-                    REPLAY.from(session.cells, number)
-                else
-                    session.cells |> Ghul.Pipes.filter(c => c.number == number) |> LIST()
-                fi
-
-            if cells.count == 0 then
-                Std.write_line("no cell {number}")
-
-                return
-            fi
-
-            _rerun(session, cells, is_from, "run")
+            return if result? then _report(session, result, true, cell.number, cell.source) else CellOutcome.STOPPED fi
         si
 
-        // `:replay N` brings the session back to how it was before cell N
-        // ran, as the cells before it now stand, then runs N and every later
-        // cell that ran to the end. Where that state wasn't kept, it goes
-        // back to the latest one kept before it and runs the cells between
-        // as well, saying which first, since what they do happens again.
-        _replay(session: CellSession, argument: string) is
-            let number mut = 0
+        begin_edit(cell: CELL_RECORD) is
+            _editing = cell.number
 
-            if !int.try_parse(argument, number ref) then
-                Std.write_line("usage: :replay N")
-
-                return
+            if _editor? then
+                _pending_edit = cell.source
             fi
+        si
 
-            if !session.can_restore then
-                Std.write_line(":replay needs the native REPL; :run {number}.. runs the cells again on top of this session")
+        reset() -> Future is
+            _current?.close()
+            _start_session()
+        si
 
-                return
-            fi
-
-            let cells = REPLAY.from(session.cells, number)
-
-            if cells.count == 0 then
-                Std.write_line("no cell {number}")
-
-                return
-            fi
-
-            let restored = session.restore_before(number)
-
-            if !restored? then
-                Std.write_line("ghul: the state from before cell {number} wasn't kept, so the cells run on top of this session")
-
-                _rerun(session, cells, true, "replay")
-
-                return
-            fi
-
-            let between = REPLAY.between(session.cells, restored! + 1, number - 1)
-
-            if restored! == number - 1 then
-                Std.write_line("ghul: the session is back to how it was before cell {number}")
-            elif between.count == 0 then
-                Std.write_line("ghul: the session is back to how it was {_after(restored!)}")
+        why_no_restore(number: int) -> string? =>
+            if _current!.can_restore then
+                null
             else
-                let names = between |> Ghul.Pipes.map(c => "{c.number}") |> Ghul.Pipes.join(", ")
-                let which = if between.count == 1 then "cell {names} runs" else "cells {names} run" fi
-
-                Std.write_line("ghul: the state from before cell {number} wasn't kept; the session is back to how it was {_after(restored!)}, and {which} again first")
+                ":replay needs the native REPL; :run {number}.. runs the cells again on top of this session"
             fi
 
-            between.add_range(cells)
-
-            _rerun(session, between, true, "replay")
+        restore_before(number: int) -> Future[int?] is
+            return _current!.restore_before(number)
         si
 
-        _after(prefix: int) -> string => if prefix == 0 then "when it started" else "after cell {prefix}" fi
-
-        // Runs earlier cells again, in order, each as itself, shown under its
-        // own number. With `is_stopping`, the first that doesn't run to the
-        // end stops it.
-        _rerun(session: CellSession, cells: Collections.List[Ghul.Repl.Host.CELL_RECORD], is_stopping: bool, verb: string) is
-            for cell in cells do
-                let source = cell.source
-
-                _show_replayed(cell.number, source)
-
-                let result = session.run(cell.number, _presenter(session))
-
-                if !result? then
-                    return
-                fi
-
-                _report(session, result, true, cell.number, source)
-
-                if _exit_status? then
-                    return
-                fi
-
-                if is_stopping /\ (!result.is_accepted \/ result.was_interrupted \/ result.run_error?) then
-                    Std.write_line("ghul: {verb} stopped at cell {cell.number}")
-
-                    return
-                fi
-            od
+        complete(text: string, line: int, column: int) -> Future[Collections.List[ANALYSIS_COMPLETION]?] is
+            return _current?.complete(text, line, column)
         si
 
-        // The text of a cell run again, written as though it had been typed
-        // at its own prompt.
-        _show_replayed(number: int, source: string) is
-            let prompt = "{number}> "
-            let continuation = "{string(' ', prompt.length - 2)}| "
-            let lines = source.trim_end(['\n']).split(['\n'])
-
-            for i in 0..lines.count do
-                Std.write_line("{if i == 0 then prompt else continuation fi}{lines[i]}")
-            od
+        hover(text: string, line: int, column: int) -> Future[string?] is
+            return _current?.hover(text, line, column)
         si
 
-        _write_lines(lines: Collections.Iterable[string]) is
-            for line in lines do
-                Std.write_line(line)
-            od
+        read_file(path: string) -> Future[Ghul.Result[string, string]] is
+            try
+                return Ghul.Result.OK(IO.File.read_all_text(path))
+            catch e: Ghul.Exception
+                return Ghul.Result.ERROR(e.message)
+            yrt
+        si
+
+        write_file(path: string, text: string) -> Future[string?] is
+            try
+                IO.File.write_all_text(path, text)
+
+                return null
+            catch e: Ghul.Exception
+                return e.message
+            yrt
+        si
+
+        _start_session() is
+            let session = _make_session()
+
+            session.set_display_sink(TERMINAL_DISPLAY_SINK(() => session.runtime))
+            _current = session
         si
 
         // The next cell, or null when the input has ended.
@@ -521,13 +413,13 @@ namespace Ghul.Cli.Repl is
         _presenter(session: CellSession) -> (object?) -> object? =>
             value => (_display.use_runtime(session.runtime); _display.format(value))
 
-        _report(session: CellSession, result: SUBMIT_RESULT, want_value: bool, number: int, source: string) is
+        _report(session: CellSession, result: SUBMIT_RESULT, want_value: bool, number: int, source: string) -> CellOutcome is
             // A cell that called exit ends the REPL, as it would end a
             // program.
             if let status = result.exit_status then
                 _exit_status = status
 
-                return
+                return CellOutcome.ENDED
             fi
 
             for line in Ghul.Repl.DIAGNOSTIC_VIEW.lines(result.records, "cell-{number}", source, _diagnostic_colours()) do
@@ -538,7 +430,7 @@ namespace Ghul.Cli.Repl is
             // prints and then ends on a value reads in the order it ran.
             if want_value then
                 if let shown = cast string?(result.value) then
-                    Std.write_line(_with_type(session, source, shown, result.value_type))
+                    Std.write_line(_with_type(source, shown, result.value_type))
                 fi
             fi
 
@@ -549,7 +441,7 @@ namespace Ghul.Cli.Repl is
             if result.was_interrupted then
                 Std.error.write_line("ghul: {session.interrupted_note}")
 
-                return
+                return CellOutcome.STOPPED
             fi
 
             if let error = result.run_error then
@@ -563,39 +455,8 @@ namespace Ghul.Cli.Repl is
                     Std.error.write_line(if result.is_accepted then "ghul: definitions kept" else "ghul: earlier definitions kept" fi)
                 fi
             fi
-        si
 
-        // The names that could complete the one being typed at a line and
-        // column of text, both from 1.
-        _names(text: string, line: int, column: int) -> Collections.List[string]? is
-            let lines = text.split(['\n'])
-            let line_text = if line >= 1 /\ line <= lines.count then lines[line - 1] else "" fi
-            let typed = COMPLETION_QUERY.prefix(line_text, column - 1)
-
-            let offered = _current?.complete(text, line, column)
-
-            if !offered? then
-                return null
-            fi
-
-            let names = LIST[string]()
-
-            for item in offered do
-                names.add(item.name)
-            od
-
-            return COMPLETION_QUERY.narrow(names, typed)
-        si
-
-        // What could follow some text, one name to a line.
-        _complete(session: CellSession, text: string) is
-            if let names = _names(text, 1, text.length + 1) then
-                for name in names do
-                    Std.write_line(name)
-                od
-            else
-                Std.write_line("completion unavailable")
-            fi
+            return if result.is_accepted /\ !result.run_error? then CellOutcome.COMPLETED else CellOutcome.STOPPED fi
         si
 
         // An assembly file, referenced by the cells after it.
@@ -641,14 +502,14 @@ namespace Ghul.Cli.Repl is
         // ended on where the build gave it or the analyser can say what it
         // is. The expression is asked about as `:type` asks, so it is not run
         // again.
-        _with_type(session: CellSession, source: string, shown: string, built: string?) -> string is
-            if !_show_types then
+        _with_type(source: string, shown: string, built: string?) -> string is
+            if !_commands.shows_types then
                 return shown
             fi
 
-            let type = built ?? _type_of_tail(session, source)
+            let type = built ?? _type_of_tail(source)
 
-            if type? /\ !type.contains("!!!") then
+            if type? then
                 let painted = if let palette = _colours /\ !Std.is_output_redirected then palette.paint(type, GHUL_LEXER.spans(type)) else type fi
 
                 if Ghul.Repl.CELL_DISPLAY.shows_type_alone(type, shown) then
@@ -661,144 +522,11 @@ namespace Ghul.Cli.Repl is
             return shown
         si
 
-        _type_of_tail(session: CellSession, source: string) -> string? =>
-            if let tail = CELL_TAIL.of(source),
-                hovered = session.hover(TYPE_QUERY.probe(tail), 1, TYPE_QUERY.column)
-            then
-                TYPE_QUERY.type_from_hover(hovered)
-            else
-                null
-            fi
+        _type_of_tail(source: string) -> string? =>
+            if let tail = CELL_TAIL.of(source) then _commands.type_of(tail).result else null fi
 
-        // `:types on` and `:types off`: whether values are shown with their
-        // types. `:types` alone says which.
-        _types(argument: string) is
-            if argument =~ "on" then
-                _show_types = true
-            elif argument =~ "off" then
-                _show_types = false
-            elif argument.length > 0 then
-                Std.write_line("usage: :types on, or :types off")
-
-                return
-            fi
-
-            Std.write_line(if _show_types then "types on" else "types off" fi)
-        si
-
-        // The type of an expression, which is compiled but not run.
-        _type(session: CellSession, expression: string) is
-            if expression.trim().length == 0 then
-                Std.write_line("usage: :type EXPRESSION")
-
-                return
-            fi
-
-            if let shown = session.hover(TYPE_QUERY.probe(expression), 1, TYPE_QUERY.column) then
-                if let type = TYPE_QUERY.type_from_hover(shown) then
-                    Std.write_line(type)
-
-                    return
-                fi
-            fi
-
-            if session.is_analysis_available then
-                Std.write_line("no type")
-            else
-                Std.write_line("types unavailable")
-            fi
-        si
-
-        // Every cell as it now stands, written to a file `:load` reads.
-        _save(session: CellSession, path: string) is
-            if path.length == 0 then
-                Std.write_line("usage: :save FILE")
-
-                return
-            fi
-
-            let text = SCRIPT_FILE.text(session.cells)
-
-            try
-                IO.File.write_all_text(path, text)
-            catch e: Ghul.Exception
-                Std.write_line("{path}: {e.message}")
-
-                return
-            yrt
-
-            Std.write_line("saved to {path}")
-        si
-
-        // A file's cells submitted in order, each shown as if typed,
-        // stopping at the first that does not run to the end.
-        _load(session: CellSession, path: string) is
-            if path.length == 0 then
-                Std.write_line("usage: :load FILE")
-
-                return
-            fi
-
-            let text mut = ""
-
-            try
-                text = IO.File.read_all_text(path)
-            catch e: Ghul.Exception
-                Std.write_line("{path}: {e.message}")
-
-                return
-            yrt
-
-            for cell in SCRIPT_FILE.cells(text) do
-                let number = session.next_cell_number
-
-                _show_replayed(number, cell)
-
-                let result = session.submit("{cell}\n", _presenter(session))
-
-                _report(session, result, true, number, cell)
-
-                if _exit_status? then
-                    return
-                fi
-
-                if !result.is_accepted \/ result.was_interrupted \/ result.run_error? then
-                    Std.write_line("ghul: {path}: load stopped at cell {number}")
-
-                    return
-                fi
-            od
-        si
-
-        // The declaration the last character of some text belongs to.
-        _hover(session: CellSession, text: string) is
-            if let shown = session.hover(text, 1, text.length) then
-                Std.write_line(shown)
-            elif session.is_analysis_available then
-                Std.write_line("nothing to show")
-            else
-                Std.write_line("hover unavailable")
-            fi
-        si
-
-        _write_help() is
-            Std.write_line(":help            this list")
-            Std.write_line(":reset           new session")
-            Std.write_line(":cells           list cells")
-            Std.write_line(":cells N         show cell N")
-            Std.write_line(":run N           run cell N again, as it now stands")
-            Std.write_line(":run N..         run cell N and the later cells that completed; stop on failure")
-            Std.write_line(":replay N        go back to before cell N, then run it and the later cells that completed (native)")
-            Std.write_line(":edit N          replace cell N's text, then run it")
-            Std.write_line(":complete TEXT   completions after TEXT")
-            Std.write_line(":hover TEXT      hover at end of TEXT")
-            Std.write_line(":type EXPR       type of EXPR, not run")
-            Std.write_line(":types on|off    show value types (default on)")
-            Std.write_line(":ref FILE        reference an assembly")
-            Std.write_line(":nuget PKG [V]   reference a NuGet package")
-            Std.write_line(":save FILE       write every cell to FILE")
-            Std.write_line(":load FILE       submit cells from FILE")
-            Std.write_line(":quit            exit")
+        // What `:help` shows after the commands.
+        _write_key_help() is
             Std.write_line("")
             Std.write_line("Enter            submit a complete cell; a multi-line statement needs a blank line")
             Std.write_line(". alone          submit, showing the value")

@@ -1,4 +1,4 @@
-namespace Ghul.Cli.Repl is
+namespace Ghul.Repl is
     // `:type EXPRESSION` asks hover about a local variable initialized
     // with the expression, so the expression is never run.
     class TYPE_QUERY is
@@ -9,15 +9,19 @@ namespace Ghul.Cli.Repl is
         // Where the name is in the probe, from 1.
         column: int static => 5
 
-        // The type, out of what hover says about the name.
+        // The type, out of what hover says about the name, or null if it
+        // doesn't have one.
         type_from_hover(shown: string) -> string? static is
             let marker = "it: "
 
-            if !shown.starts_with(marker, Text.StringComparison.ORDINAL) then
+            if !COMPLETION_QUERY.extends(shown, marker) then
                 return null
             fi
 
-            return shown.substring(marker.length)
+            let type = shown.substring(marker.length)
+
+            // What the compiler writes for a type it can't work out.
+            return if type.contains("!!!") then null else type fi
         si
     si
 si

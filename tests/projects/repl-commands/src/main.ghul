@@ -1,0 +1,96 @@
+// A front end whose cells do nothing: a cell with "bad" in it doesn't compile, and one with "exit" ends the session.
+use default
+use Concurrency.Future
+use Ghul.Repl
+use Ghul.Repl.Host.CELL_RECORD
+use Ghul.Repl.Host.CellStatus
+use Ghul.Repl.Host.NOTEBOOK
+use Ghul.Result
+
+class HOST: CommandHost is
+    _notebook: NOTEBOOK
+    _files: MAP[string, string]
+
+    cells: List[CELL_RECORD] => _notebook.cells
+    missing: Iterable[string] => [":ref", ":nuget"]
+    is_analysis_available: bool => true
+
+    init() is
+        _notebook = NOTEBOOK()
+        _files = MAP[string, string]()
+    si
+
+    write(line: string) is write_line(line) si
+
+    submit(source: string) -> Future[CellOutcome] => Future.from_result(_run(_notebook.next_number, source))
+    rerun(cell: CELL_RECORD) -> Future[CellOutcome] => Future.from_result(_run(cell.number, cell.source))
+
+    _run(number: int, source: string) -> CellOutcome is
+        let is_good = !source.contains("bad")
+
+        write_line("(ran cell {number})")
+        _notebook.record(number, source, if is_good then CellStatus.OK else CellStatus.FAILED fi)
+
+        if source.contains("exit") then CellOutcome.ENDED elif is_good then CellOutcome.COMPLETED else CellOutcome.STOPPED fi
+    si
+
+    begin_edit(cell: CELL_RECORD) is write_line("(editing cell {cell.number})") si
+
+    reset() -> Future is
+        await Concurrency.sleep(1)
+        _notebook = NOTEBOOK()
+    si
+
+    why_no_restore(number: int) -> string? => null
+    restore_before(number: int) -> Future[int?] is return if number > 2 then number - 2 else null fi si
+
+    complete(text: string, line: int, column: int) -> Future[List[ANALYSIS_COMPLETION]?] is
+        let reply = "{{\"kind\": \"completion\", \"items\": [{{\"name\": \"points\"}}, {{\"name\": \"POINT\"}}, {{\"name\": \"port\"}}, {{\"name\": \"cell1\"}}]}}"
+
+        return ANALYSIS_REQUESTS.completions(reply, text, line, column)
+    si
+
+    hover(text: string, line: int, column: int) -> Future[string?] is
+        write_line("(asked about '{text}' at {column})")
+
+        return if text.contains("nothing") then null else "it: int" fi
+    si
+
+    read_file(path: string) -> Future[Result[string, string]] is
+        return if _files.contains_key(path) then Result.OK(_files[path]) else Result.ERROR("not there") fi
+    si
+
+    write_file(path: string, text: string) -> Future[string?] is
+        _files[path] = text
+
+        return null
+    si
+si
+
+let commands = CELL_COMMANDS(HOST())
+
+let typed = [
+    ":help", ":cells", ":load none", ":cells 1", ":nuget x", ":what", ":complete let a = po", ":complete let a = pox", ":type 1 + 2", ":type nothing",
+    ":hover abc", ":types", ":types off", ":types maybe", ":run", ":run 1"
+]
+
+for line in typed do
+    write_line("> {line}")
+    await commands.run(line)
+od
+
+await commands.host.submit("let a = 1\n")
+await commands.host.submit("for i in 1::2 do\n    write_line(i)\nod\n")
+await commands.host.submit("let c = 3\n")
+
+for line in [":cells", ":cells 2", ":run 2", ":run 1..", ":replay 3", ":replay 2", ":edit 2", ":edit 7", ":save s", ":reset", ":cells", ":load s", ":cells"] do
+    write_line("> {line}")
+    write_line("{await commands.run(line)}")
+od
+
+await commands.host.submit("bad\n")
+await commands.host.submit("exit\n")
+write_line("{await commands.run(":run 4..")}")
+write_line("{await commands.run(":run 5")}")
+write_line("{COMPLETION_QUERY.columns(["abc", "de", "f"], 10, 1)}")
+write_line(ANALYSIS_REQUESTS.edit([(path = "a.ghul", source = "let \"x\"\n")]))

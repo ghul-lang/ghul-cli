@@ -1,8 +1,8 @@
 namespace Ghul.Cli.Tests is
     use Collections.LIST
 
-    use Ghul.Cli.Repl.CELL_LISTING
-    use Ghul.Cli.Repl.REPLAY
+    use Ghul.Repl.CELL_LISTING
+    use Ghul.Repl.REPLAY
     use Ghul.Repl.Host.CELL_RECORD
     use Ghul.Repl.Host.CellStatus
 

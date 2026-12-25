@@ -1,4 +1,4 @@
-namespace Ghul.Cli.Repl is
+namespace Ghul.Repl is
     use Collections.LIST
 
     // Asking for completions of a name partly typed. The analyser answers
@@ -12,7 +12,7 @@ namespace Ghul.Cli.Repl is
 
         // The part of a name that ends at `column` (from 0) of `line`.
         prefix(line: string, column: int) -> string static is
-            let end = System.Math.clamp(column, 0, line.length)
+            let end = Ghul.Math.clamp(column, 0, line.length)
             let start mut = end
 
             while start > 0 /\ (line[start - 1].is_letter_or_digit \/ line[start - 1] == '_') do
@@ -28,14 +28,50 @@ namespace Ghul.Cli.Repl is
             let seen = Collections.SET[string]()
 
             for name in names do
-                if name.starts_with(typed, Text.StringComparison.ORDINAL) /\ seen.add(name) then
+                if extends(name, typed) /\ seen.add(name) then
                     result.add(name)
                 fi
             od
 
-            result.sort(System.StringComparer.ordinal)
+            return result |> Ghul.Pipes.sort((a: string, b: string) => _compare(a, b)) |> LIST()
+        si
 
-            return result
+        // Whether a name starts with what is typed.
+        extends(name: string, typed: string) -> bool static =>
+            name.length >= typed.length /\ name.substring(0, typed.length) =~ typed
+
+        // By character number, which no locale changes.
+        _compare(a: string, b: string) -> int static is
+            for i in 0..Ghul.Math.min(a.length, b.length) do
+                if a[i] != b[i] then
+                    return int(a[i]) - int(b[i])
+                fi
+            od
+
+            return a.length - b.length
+        si
+
+        // What completing a name that starts `typed` adds, given the names
+        // on offer: as much as every one of them agrees on beyond what is
+        // typed, which is the whole of the rest when there is only one.
+        extension(typed: string, names: Collections.List[string]) -> string static is
+            if names.count == 0 then
+                return ""
+            fi
+
+            let common mut = names[0]
+
+            for name in names do
+                let length mut = 0
+
+                while length < common.length /\ length < name.length /\ common[length] == name[length] do
+                    length = length + 1
+                od
+
+                common = common.substring(0, length)
+            od
+
+            return if common.length > typed.length then common.substring(typed.length) else "" fi
         si
 
         // `names` laid out in columns across `width`, at most `rows` rows,
@@ -47,10 +83,10 @@ namespace Ghul.Cli.Repl is
                 return lines
             fi
 
-            let widest = names |> Ghul.Pipes.map(n => n.length) |> Ghul.Pipes.reduce(0, (a, b) => System.Math.max(a, b))
+            let widest = names |> Ghul.Pipes.map(n => n.length) |> Ghul.Pipes.reduce(0, (a, b) => Ghul.Math.max(a, b))
             let cell = widest + 2
-            let per_row = System.Math.max(1, width / cell)
-            let shown = System.Math.min(names.count, per_row * rows)
+            let per_row = Ghul.Math.max(1, width / cell)
+            let shown = Ghul.Math.min(names.count, per_row * rows)
 
             let row = Text.StringBuilder()
 

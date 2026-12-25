@@ -1,4 +1,5 @@
 namespace Ghul.Cli.Tests is
+    use Ghul.Repl.COMPLETION_QUERY
     use Collections.LIST
 
     use Ghul.Cli.Repl.CELL_BUFFER
@@ -108,14 +109,14 @@ namespace Ghul.Cli.Tests is
 
         @Test()
         extension__is_the_rest_of_the_only_name() is
-            assert CELL_BUFFER.extension("ans", LIST[string](["answer"])) =~ "wer";
+            assert COMPLETION_QUERY.extension("ans", LIST[string](["answer"])) =~ "wer";
         si
 
         @Test()
         extension__is_as_far_as_the_names_agree() is
-            assert CELL_BUFFER.extension("va", LIST[string](["value1", "value2", "values"])) =~ "lue";
-            assert CELL_BUFFER.extension("x", LIST[string](["xa", "xb"])) =~ "";
-            assert CELL_BUFFER.extension("x", LIST[string]()) =~ "";
+            assert COMPLETION_QUERY.extension("va", LIST[string](["value1", "value2", "values"])) =~ "lue";
+            assert COMPLETION_QUERY.extension("x", LIST[string](["xa", "xb"])) =~ "";
+            assert COMPLETION_QUERY.extension("x", LIST[string]()) =~ "";
         si
     si
 

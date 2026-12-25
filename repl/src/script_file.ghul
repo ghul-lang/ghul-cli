@@ -1,6 +1,5 @@
-namespace Ghul.Cli.Repl is
+namespace Ghul.Repl is
     use Collections.LIST
-    use Text.Regex
 
     use Ghul.Repl.Host.CELL_RECORD
     use Ghul.Repl.Host.CellStatus
@@ -36,7 +35,7 @@ namespace Ghul.Cli.Repl is
             let current = Text.StringBuilder()
 
             for line in text.replace("\r\n", "\n").split(['\n']) do
-                if Regex.is_match(line, "^// cell [0-9]+\\s*$") then
+                if _is_marker(line) then
                     _add(current, result)
                 else
                     current.append(line)
@@ -47,6 +46,19 @@ namespace Ghul.Cli.Repl is
             _add(current, result)
 
             return result
+        si
+
+        // `// cell` and a number.
+        _is_marker(line: string) -> bool static is
+            let marker = "// cell "
+
+            if !COMPLETION_QUERY.extends(line, marker) then
+                return false
+            fi
+
+            let digits = line.substring(marker.length).trim_end()
+
+            return digits.length > 0 /\ digits |> Ghul.Pipes.all(c => c >= '0' /\ c <= '9')
         si
 
         _add(current: Text.StringBuilder, result: LIST[string]) static is

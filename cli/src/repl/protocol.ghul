@@ -1,4 +1,5 @@
 namespace Ghul.Cli.Repl is
+    use Ghul.Repl.TYPE_QUERY
     use Collections.LIST
     use IO.Std
     use Ghul.Jupyter.JSON
