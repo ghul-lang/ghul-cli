@@ -48,14 +48,24 @@ namespace Ghul.Cli.Repl is
         // The first line drawn, when the cell is taller than the terminal.
         _top: int
 
-        // The names Tab offers, while they are shown to choose from.
+        // The names Tab offers, while they are shown to choose from, and
+        // where in the line the chosen one is.
         _menu: COMPLETION_MENU?
+        _menu_start: int
+
+        /// Finds where in a line the text that Tab completes starts. It is
+        /// given the line and the cursor's column, and both columns count
+        /// from 0. The names that are offered replace the text from there to
+        /// the cursor. Unless this is changed, that text is the part of a
+        /// ghūl name before the cursor.
+        completion_start: (string, int) -> int public
 
         init(..) is
             _prompt = "> "
             _continuation = "| "
             _history = if let kept = _kept then LINE_HISTORY(kept) else LINE_HISTORY() fi
             _buffer = CELL_BUFFER()
+            completion_start = (line, column) => column - COMPLETION_QUERY.prefix(line, column).length
 
             // Pasted text arrives between markers, so it can be told apart
             // from typing.
@@ -307,7 +317,8 @@ namespace Ghul.Cli.Repl is
                 return
             fi
 
-            let typed = _buffer.name_before_cursor
+            let start = Ghul.Math.clamp(completion_start(_buffer.line, _buffer.column), 0, _buffer.column)
+            let typed = _buffer.line.substring(start, _buffer.column - start)
             let extension = COMPLETION_QUERY.extension(typed, offered)
 
             if extension.length > 0 then
@@ -322,7 +333,8 @@ namespace Ghul.Cli.Repl is
                 let menu = COMPLETION_MENU(offered, typed, _width, 6)
 
                 _menu = menu
-                _buffer.replace_name_before_cursor(menu.chosen)
+                _menu_start = start
+                _buffer.replace_before_cursor(start, menu.chosen)
             fi
         si
 
@@ -356,7 +368,7 @@ namespace Ghul.Cli.Repl is
             when KeyCode.ESCAPE then
                 _menu = null
 
-                _buffer.replace_name_before_cursor(menu.typed)
+                _buffer.replace_before_cursor(_menu_start, menu.typed)
                 _draw()
 
                 return true
@@ -366,7 +378,7 @@ namespace Ghul.Cli.Repl is
                 return false
             esac
 
-            _buffer.replace_name_before_cursor(menu.chosen)
+            _buffer.replace_before_cursor(_menu_start, menu.chosen)
             _draw()
 
             return true

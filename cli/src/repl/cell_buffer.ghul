@@ -373,25 +373,11 @@ namespace Ghul.Cli.Repl is
 
         is_in_indent: bool => INDENTATION.leading_spaces(line) >= column
 
-        // The part of a name the cursor follows, which completion extends.
-        // The name the cursor is at the end of, replaced with `text`.
-        replace_name_before_cursor(text: string) is
-            let typed = name_before_cursor
-            let start = column - typed.length
-
-            _set_line(line.remove(start, typed.length).insert(start, text))
+        // What the cursor's line has between `start` and the cursor, replaced
+        // with `text`.
+        replace_before_cursor(start: int, text: string) is
+            _set_line(line.remove(start, column - start).insert(start, text))
             column = start + text.length
-        si
-
-        name_before_cursor: string is
-            let start mut = column
-            let text = line
-
-            while start > 0 /\ (text[start - 1].is_letter_or_digit \/ text[start - 1] == '_') do
-                start = start - 1
-            od
-
-            return text.substring(start, column - start)
         si
 
         _set_line(value: string) is

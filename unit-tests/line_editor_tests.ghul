@@ -101,13 +101,6 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        name_before_cursor__is_the_part_of_a_name_being_typed() is
-            assert _typed("let y = ans").name_before_cursor =~ "ans";
-            assert _typed("x.").name_before_cursor =~ "";
-            assert _typed("f(a_b1").name_before_cursor =~ "a_b1";
-        si
-
-        @Test()
         extension__is_the_rest_of_the_only_name() is
             assert COMPLETION_QUERY.extension("ans", LIST[string](["answer"])) =~ "wer";
         si

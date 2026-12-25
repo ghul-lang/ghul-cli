@@ -66,7 +66,10 @@ namespace Ghul.Cli.Tests is
         si
 
         // The cells read from what is typed, until it ends.
-        _cells(typed: ARRAY[Collections.List[EditorInput]], offered: ARRAY[string]) -> LIST[CELL_READ] is
+        _cells(typed: ARRAY[Collections.List[EditorInput]], offered: ARRAY[string]) -> LIST[CELL_READ] => _cells(typed, offered, null)
+
+        // The same, with what the editor is told of where completed text starts.
+        _cells(typed: ARRAY[Collections.List[EditorInput]], offered: ARRAY[string], start: ((string, int) -> int)?) -> LIST[CELL_READ] is
             let all = LIST[EditorInput]()
 
             for some in typed do
@@ -85,6 +88,10 @@ namespace Ghul.Cli.Tests is
                 CELL_END(check),
                 terminal,
                 null)
+
+            if start? then
+                editor.completion_start = start
+            fi
 
             let result = LIST[CELL_READ]()
 
@@ -122,6 +129,47 @@ namespace Ghul.Cli.Tests is
 
             assert cells.count == 1;
             assert cells[0].source =~ "if x then\n";
+        si
+
+        // Completed text is what follows the last quote or slash.
+        _after_slash(line: string, column: int) -> int =>
+            line.substring(0, column).last_index_of_any(['"', '/']) + 1
+
+        @Test()
+        tab__completes_the_part_of_a_name() is
+            let cells = _cells([_text("a-b.co"), _one(_key(KeyCode.TAB)), _one(_key(KeyCode.ENTER))], ["count"])
+
+            assert cells[0].source =~ "a-b.count\n";
+        si
+
+        @Test()
+        tab__completes_text_from_where_it_is_said_to_start() is
+            let cells = _cells(
+                [_text("run(\"tasks/100-d"), _one(_key(KeyCode.TAB)), _text("\")"), _one(_key(KeyCode.ENTER))],
+                ["100-doors/"],
+                (line, column) => _after_slash(line, column))
+
+            assert cells[0].source =~ "run(\"tasks/100-doors/\")\n";
+        si
+
+        @Test()
+        tab__chooses_from_a_menu_from_where_text_is_said_to_start() is
+            let cells = _cells(
+                [_text("run(\"a-"), _one(_key(KeyCode.TAB)), _one(_key(KeyCode.TAB)), _text("\")"), _one(_key(KeyCode.ENTER))],
+                ["a-b.ghul", "a-c.ghul"],
+                (line, column) => _after_slash(line, column))
+
+            assert cells[0].source =~ "run(\"a-c.ghul\")\n";
+        si
+
+        @Test()
+        escape__puts_back_all_that_was_typed_of_the_text() is
+            let cells = _cells(
+                [_text("run(\"a-"), _one(_key(KeyCode.TAB)), _one(_key(KeyCode.ESCAPE)), _text("\")"), _one(_key(KeyCode.ENTER))],
+                ["a-b.ghul", "a-c.ghul"],
+                (line, column) => _after_slash(line, column))
+
+            assert cells[0].source =~ "run(\"a-\")\n";
         si
 
         @Test()

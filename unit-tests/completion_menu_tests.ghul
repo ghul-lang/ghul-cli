@@ -97,7 +97,7 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
-        replace_name_before_cursor__replaces_only_the_name() is
+        replace_before_cursor__keeps_what_is_around_it() is
             let buffer = CELL_BUFFER()
 
             buffer.replace("words.co + 1")
@@ -106,7 +106,7 @@ namespace Ghul.Cli.Tests is
                 buffer.left()
             od
 
-            buffer.replace_name_before_cursor("count")
+            buffer.replace_before_cursor(6, "count")
 
             assert buffer.line =~ "words.count + 1";
             assert buffer.column == 11;
