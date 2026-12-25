@@ -16,6 +16,6 @@
         "src/use_directives.ghul"
     ],
     "dependencies": {
-        "ghul-runtime": { "version": ">=64.0.0" }
+        "ghul-runtime": { "version": ">=63.18.1" }
     }
 }
