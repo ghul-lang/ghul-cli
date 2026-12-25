@@ -406,7 +406,7 @@ namespace Ghul.Repl is
         // and with its generated prelude subtracted, so what they point
         // at is what the user wrote.
         accept(request: CELL_REQUEST, reply: CELL_REPLY) -> SUBMIT_OUTCOME is
-            _next_index = System.Math.max(_next_index, request.index + 1)
+            _next_index = Ghul.Math.max(_next_index, request.index + 1)
 
             let diagnostics = LIST[CELL_DIAGNOSTIC]()
 

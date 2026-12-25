@@ -1,0 +1,21 @@
+{
+    // The part of the library that doesn't read .NET assemblies, for a native program that hosts a session.
+    // repl.ghulproj builds all of it for .NET.
+    "name": "ghul-repl",
+    "kind": "library",
+    "targets": ["native"],
+    "sources": [
+        "src/cell_diagnostic.ghul",
+        "src/cell_tail.ghul",
+        "src/compiler_refusal.ghul",
+        "src/declaration_spans.ghul",
+        "src/diagnostic_lines.ghul",
+        "src/diagnostic_view.ghul",
+        "src/loaded_cell.ghul",
+        "src/session.ghul",
+        "src/use_directives.ghul"
+    ],
+    "dependencies": {
+        "ghul-runtime": { "version": ">=64.0.0" }
+    }
+}

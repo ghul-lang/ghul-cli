@@ -6,16 +6,6 @@ namespace Ghul.Repl is
     // What running a cell produced.
     class RUN_RESULT(value: object?, error: string?);
 
-    // A cell's assembly, read: the names later cells can import from it,
-    // those of them that name functions, and the entry to run. What
-    // namespace they sit in is not read back, since the request already
-    // named it.
-    class LOADED_CELL(
-        exports: Collections.List[string],
-        functions: Collections.List[string],
-        globals: Ghul.Type?
-    );
-
     // What a cell declared, read off an assembly the host loaded. The
     // host owns the loading: a terminal reads a file it just wrote, a
     // browser page loads bytes it was sent into a context it shares with

@@ -84,6 +84,20 @@ the same text a program gets from calling `inspect` itself. With an older
 runtime, or none, it renders a collection one level deep, up to a limit on
 the number of elements.
 
+## in a native program
+
+A native program can host a session too. It uses the library as a source
+library, so add this to `dependencies` in its `ghul-project.json`:
+
+```json
+"ghul-repl": { "git": "https://github.com/ghul-lang/ghul-cli", "version": ">=13.6.0", "directory": "repl" }
+```
+
+The source library has the session, `CELL_TAIL` and `DIAGNOSTIC_VIEW`. It
+doesn't have `CELL_EXPORTS` or `CELL_DISPLAY`, which read .NET assemblies. To
+make a `LOADED_CELL`, take the names from the `.cells.json` file that the
+compiler writes with `--cell-link`, and pass `null` for `globals`.
+
 ## requirements
 
 The compiler needs to support `--submission`, `--reference` and `use default`:

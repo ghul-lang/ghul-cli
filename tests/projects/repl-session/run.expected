@@ -1,0 +1,28 @@
+-- cell1, after []
+use default
+struct POINT(x: int public)
+-- cell2, after [cell1]
+use default
+use cell1.`POINT
+double(n: int) -> int => n * 2
+-- cell3, after [cell1, cell2]
+use default
+use cell1.`POINT
+use cell2.`double
+double(s: string) => s
+cell-4: 1,9..1,16: error: [symbol-not-found] symbol not found: 'nothing'
+ 1 | let a = nothing
+   |         ^^^^^^^
+-- cell5, after [cell1, cell2, cell3]
+use default
+use cell1.`POINT
+use cell2.`double
+use cell3.`double
+struct POINT(x: int public)
+partial POINT is y: int => x; si
+-- cell6, after [cell1, cell2, cell3, cell5]
+use default
+use cell2.`double
+use cell3.`double
+use cell5.`POINT
+double(4)
