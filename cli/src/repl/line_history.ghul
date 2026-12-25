@@ -1,0 +1,69 @@
+namespace Ghul.Cli.Repl is
+    use Collections.LIST
+
+    /// Where cells are kept from one session to the next.
+    trait KeptHistory open is
+        /// The cells that were kept, newest last.
+        load() -> Collections.List[string]
+
+        /// Keeps a cell as the newest.
+        append(cell: string)
+    si
+
+    // Earlier cells, recalled with the arrow keys, newest last. With a
+    // store, the cells of earlier sessions are recalled too, and each cell
+    // entered is kept for later ones.
+    class LINE_HISTORY is
+        _lines: LIST[string]
+        _position: int
+        _store: KeptHistory?
+
+        init() is
+            _lines = LIST[string]()
+        si
+
+        init(store: KeptHistory) is
+            _lines = LIST[string](store.load())
+            _position = _lines.count
+            _store = store
+        si
+
+        // A cell entered, remembered unless blank or the same as the one
+        // before it.
+        add(line: string) is
+            if line.trim().length > 0 /\ (_lines.count == 0 \/ _lines[_lines.count - 1] !~ line) then
+                _lines.add(line)
+                _store?.append(line)
+            fi
+
+            _position = _lines.count
+        si
+
+        // The cell before the one recalled, or null at the oldest.
+        previous() -> string? is
+            if _position == 0 then
+                return null
+            fi
+
+            _position = _position - 1
+
+            return _lines[_position]
+        si
+
+        // The cell after the one recalled, or null past the newest, where
+        // the cell being typed before history was entered belongs.
+        next() -> string? is
+            if _position >= _lines.count then
+                return null
+            fi
+
+            _position = _position + 1
+
+            return if _position < _lines.count then _lines[_position] else null fi
+        si
+
+        // Whether nothing is recalled: the cell being typed is the user's
+        // own, not a copy of an earlier one.
+        is_at_newest: bool => _position >= _lines.count
+    si
+si

@@ -28,12 +28,6 @@ namespace Ghul.Repl.Host is
         check_ending(text: string) -> CHECK_ANSWER? => null
     si
 
-    // Whether typed text is complete, and for complete text what the last
-    // thing at its root is: "expression", "loop", "let", "assignment",
-    // "function", "definition" or "statement", or null where that is not
-    // known.
-    class CHECK_ANSWER(completeness: Completeness, last_statement: string?);
-
     // Where a session keeps its cells. Every backend writes a cell to the
     // same place, so that one backend can take over from another part way
     // through a session and still find the cells before it.

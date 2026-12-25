@@ -170,7 +170,9 @@ namespace Ghul.Cli.Repl is
                     (text, line, column) => _commands.names(text, line, column).result,
                     (text, line, column) => _current?.hover(text, line, column),
                     _colours,
-                    CELL_END(check_ending))
+                    CELL_END(check_ending),
+                    CONSOLE_TERMINAL(),
+                    HISTORY_STORE(HISTORY_STORE.default_path(), 1000))
             fi
         si
 

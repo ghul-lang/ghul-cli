@@ -142,7 +142,11 @@ looks for them.
 - `cli/src/repl/` — the terminal front end. At a terminal `CELL_EDITOR`
   edits the whole cell in place (`CELL_BUFFER` its lines and cursor,
   `CELL_LAYOUT` where they fall on the screen) and `CELL_END` decides what
-  Enter on its last line does, judged from the whole cell. For input that
+  Enter on its last line does, judged from the whole cell. `CELL_EDITOR`
+  reads keys from an `EditorTerminal` and writes to it: `CONSOLE_TERMINAL`
+  is this process's own, and a native program supplies another. The files
+  that `cli/src/repl/ghul-project.json` and `host/ghul-project.json` list
+  have to compile for native too, so they can't use `System`. For input that
   is not a terminal `CELL_INPUT` decides what each line does to the cell
   being entered: finished text submits unless, at a
   terminal, it ends on a statement written over several lines, which

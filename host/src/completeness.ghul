@@ -1,0 +1,18 @@
+namespace Ghul.Repl.Host is
+    // Whether text typed so far is a submission. Finished text can be
+    // compiled as it stands; unfinished text - an open block, an open
+    // bracket, an operator with nothing after it - needs more before it
+    // can be; and invalid text cannot become valid however much is added,
+    // so it is best submitted for its errors straight away.
+    enum Completeness is
+        COMPLETE,
+        INCOMPLETE,
+        INVALID
+    si
+
+    // Whether typed text is complete, and for complete text what the last
+    // thing at its root is: "expression", "loop", "let", "assignment",
+    // "function", "definition" or "statement", or null where that is not
+    // known.
+    class CHECK_ANSWER(completeness: Completeness, last_statement: string?);
+si

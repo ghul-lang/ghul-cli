@@ -1,0 +1,188 @@
+namespace Ghul.Cli.Tests is
+    use Ghul.Cli.Repl.CELL_EDITOR
+    use Ghul.Cli.Repl.CELL_READ
+    use Ghul.Cli.Repl.CONSOLE_TERMINAL
+    use Ghul.Cli.Repl.EditorInput
+    use Ghul.Cli.Repl.EditorTerminal
+    use Ghul.Repl.Host.CELL_END
+    use Ghul.Repl.Host.CHECK_ANSWER
+    use Ghul.Repl.Host.CellStep
+    use Ghul.Repl.Host.Completeness
+    use Collections.LIST
+    use IO.Key
+    use IO.KeyCode
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    // A terminal at which everything has been typed already.
+    class TYPED_TERMINAL(_typed: Collections.List[EditorInput]): EditorTerminal is
+        _next: int
+
+        written: Text.StringBuilder
+
+        // How many cells were begun and not ended.
+        open: int
+
+        init(..) is
+            written = Text.StringBuilder()
+        si
+
+        begin() is open = open + 1 si
+        end() is open = open - 1 si
+
+        read() -> EditorInput? is
+            if _next >= _typed.count then
+                return null
+            fi
+
+            _next = _next + 1
+
+            return _typed[_next - 1]
+        si
+
+        write(text: string) is written.append(text) si
+
+        width: int => 80
+        height: int => 24
+    si
+
+    @TestClass()
+    class CELL_EDITOR_TYPING_TESTS is
+        init() is si
+
+        _key(code: KeyCode) -> EditorInput => EditorInput.KEY(Key(code, '\u0000', false, false, false))
+        _control(letter: char) -> EditorInput => EditorInput.KEY(Key(KeyCode.CHARACTER, letter, false, true, false))
+        _alt(code: KeyCode, letter: char) -> EditorInput => EditorInput.KEY(Key(code, letter, false, false, true))
+
+        _text(text: string) -> LIST[EditorInput] is
+            let result = LIST[EditorInput]()
+
+            for c in text do
+                result.add(EditorInput.KEY(Key(KeyCode.CHARACTER, c, false, false, false)))
+            od
+
+            return result
+        si
+
+        // The cells read from what is typed, until it ends.
+        _cells(typed: ARRAY[Collections.List[EditorInput]], offered: ARRAY[string]) -> LIST[CELL_READ] is
+            let all = LIST[EditorInput]()
+
+            for some in typed do
+                all.add_range(some)
+            od
+
+            let terminal = TYPED_TERMINAL(all)
+
+            let check = (text: string) -> CHECK_ANSWER =>
+                CHECK_ANSWER(if text.trim().ends_with("then") then Completeness.INCOMPLETE else Completeness.COMPLETE fi, null)
+
+            let editor = CELL_EDITOR(
+                (text: string, line: int, column: int) -> Collections.List[string]? => LIST[string](offered),
+                (text: string, line: int, column: int) -> string? => null,
+                null,
+                CELL_END(check),
+                terminal,
+                null)
+
+            let result = LIST[CELL_READ]()
+
+            while let read = editor.read_cell(result.count + 1) do
+                result.add(read)
+            od
+
+            assert terminal.open == 0;
+
+            return result
+        si
+
+        _one(input: EditorInput) -> LIST[EditorInput] => LIST[EditorInput]([input])
+
+        @Test()
+        enter__submits_a_finished_cell() is
+            let cells = _cells([_text("1 + 2"), _one(_key(KeyCode.ENTER))], [])
+
+            assert cells.count == 1;
+            assert cells[0].source =~ "1 + 2\n";
+            assert cells[0].step == CellStep.SUBMIT;
+        si
+
+        @Test()
+        up__recalls_the_cell_before_to_change() is
+            let cells = _cells([_text("12"), _one(_key(KeyCode.ENTER)), _one(_key(KeyCode.UP)), _text("3"), _one(_key(KeyCode.ENTER))], [])
+
+            assert cells.count == 2;
+            assert cells[1].source =~ "123\n";
+        si
+
+        @Test()
+        alt_enter__submits_an_unfinished_cell() is
+            let cells = _cells([_text("if x then"), _one(_alt(KeyCode.ENTER, '\u0000'))], [])
+
+            assert cells.count == 1;
+            assert cells[0].source =~ "if x then\n";
+        si
+
+        @Test()
+        alt_b__moves_back_a_word() is
+            let cells = _cells([_text("one two"), _one(_alt(KeyCode.CHARACTER, 'b')), _text("x"), _one(_key(KeyCode.ENTER))], [])
+
+            assert cells[0].source =~ "one xtwo\n";
+        si
+
+        @Test()
+        paste__goes_in_with_its_own_indentation() is
+            let cells = _cells([_one(EditorInput.PASTE("a\n  b")), _one(_alt(KeyCode.ENTER, '\u0000'))], [])
+
+            assert cells[0].source =~ "a\n  b\n";
+        si
+
+        @Test()
+        tab__twice_chooses_from_the_names_and_escape_puts_back_what_was_typed() is
+            let tab = _one(_key(KeyCode.TAB))
+            let enter = _one(_key(KeyCode.ENTER))
+            let names = ["alpha", "alphabet"]
+
+            let chosen = _cells([_text("al"), tab, tab, tab, enter, enter], names)
+            let put_back = _cells([_text("al"), tab, tab, tab, _one(_key(KeyCode.ESCAPE)), enter], names)
+
+            assert chosen[0].source =~ "alphabet\n";
+            assert put_back[0].source =~ "alpha\n";
+        si
+
+        @Test()
+        control_c__drops_the_cell_and_keeps_it_in_history() is
+            let cells = _cells([_text("lost"), _one(_control('c')), _text("2"), _one(_key(KeyCode.ENTER)), _one(_key(KeyCode.UP)), _one(_key(KeyCode.UP)), _one(_key(KeyCode.ENTER))], [])
+
+            assert cells.count == 2;
+            assert cells[0].source =~ "2\n";
+            assert cells[1].source =~ "lost\n";
+        si
+
+        @Test()
+        key_of__names_a_letter_that_control_is_held_with() is
+            let key = CONSOLE_TERMINAL.key_of(System.ConsoleKeyInfo(cast char(23), System.ConsoleKey.W, false, false, true))
+
+            assert key.code == KeyCode.CHARACTER;
+            assert key.character == 'w';
+            assert key.control /\ !key.alt /\ !key.shift;
+        si
+
+        @Test()
+        key_of__keeps_shift_with_tab() is
+            let key = CONSOLE_TERMINAL.key_of(System.ConsoleKeyInfo('\t', System.ConsoleKey.TAB, true, false, false))
+
+            assert key.code == KeyCode.TAB;
+            assert key.shift;
+        si
+
+        @Test()
+        key_of__gives_a_typed_character_as_it_is() is
+            let key = CONSOLE_TERMINAL.key_of(System.ConsoleKeyInfo('É', System.ConsoleKey.E, true, false, false))
+
+            assert key.code == KeyCode.CHARACTER;
+            assert key.character == 'É';
+        si
+    si
+si

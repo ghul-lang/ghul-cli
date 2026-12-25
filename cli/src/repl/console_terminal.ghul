@@ -1,0 +1,152 @@
+namespace Ghul.Cli.Repl is
+    use IO.KeyCode
+    use IO.Std
+
+    // The process's own terminal.
+    class CONSOLE_TERMINAL: EditorTerminal is
+        _was_control_c_input: bool
+
+        init() is si
+
+        _escape: char static => cast char(27)
+
+        // Ctrl-C is read as a key while a cell is edited, rather than
+        // ending the process.
+        begin() is
+            _was_control_c_input = Std.treat_control_c_as_input
+            Std.treat_control_c_as_input = true
+        si
+
+        end() is
+            Std.treat_control_c_as_input = _was_control_c_input
+        si
+
+        write(text: string) is Std.write(text) si
+
+        width: int is
+            try
+                let width = Std.window_width
+
+                return if width > 0 then width else 80 fi
+            catch e: Ghul.Exception
+                return 80
+            yrt
+        si
+
+        height: int is
+            try
+                let height = Std.window_height
+
+                return if height > 1 then height else 24 fi
+            catch e: Ghul.Exception
+                return 24
+            yrt
+        si
+
+        // A terminal sends Alt-Enter as Escape then Enter, and a paste
+        // between Escape-led markers.
+        read() -> EditorInput? is
+            let key = Std.read_key(true)
+
+            if key.key != System.ConsoleKey.ESCAPE \/ !_key_arrives_soon() then
+                return EditorInput.KEY(key_of(key))
+            fi
+
+            let next = Std.read_key(true)
+
+            if next.key == System.ConsoleKey.ENTER then
+                return EditorInput.KEY(IO.Key(KeyCode.ENTER, '\u0000', false, false, true))
+            elif next.key_char == 'b' \/ next.key_char == 'f' then
+                return EditorInput.KEY(IO.Key(KeyCode.CHARACTER, next.key_char, false, false, true))
+            elif next.key_char == '[' /\ _follows("200~") then
+                return EditorInput.PASTE(_read_paste())
+            fi
+
+            return EditorInput.OTHER
+        si
+
+        // A key as .NET reads it. Where Control is held .NET gives a
+        // control character, or none, so a letter comes from the key.
+        key_of(key: System.ConsoleKeyInfo) -> IO.Key static is
+            let shift = (key.modifiers & System.ConsoleModifiers.SHIFT) == System.ConsoleModifiers.SHIFT
+            let control = (key.modifiers & System.ConsoleModifiers.CONTROL) == System.ConsoleModifiers.CONTROL
+            let alt = (key.modifiers & System.ConsoleModifiers.ALT) == System.ConsoleModifiers.ALT
+
+            let code =
+                case key.key
+                when System.ConsoleKey.ENTER then KeyCode.ENTER
+                when System.ConsoleKey.ESCAPE then KeyCode.ESCAPE
+                when System.ConsoleKey.BACKSPACE then KeyCode.BACKSPACE
+                when System.ConsoleKey.TAB then KeyCode.TAB
+                when System.ConsoleKey.DELETE then KeyCode.DELETE
+                when System.ConsoleKey.UP_ARROW then KeyCode.UP
+                when System.ConsoleKey.DOWN_ARROW then KeyCode.DOWN
+                when System.ConsoleKey.LEFT_ARROW then KeyCode.LEFT
+                when System.ConsoleKey.RIGHT_ARROW then KeyCode.RIGHT
+                when System.ConsoleKey.HOME then KeyCode.HOME
+                when System.ConsoleKey.END then KeyCode.END
+                else KeyCode.CHARACTER
+                esac
+
+            let letter = cast int(key.key) - cast int(System.ConsoleKey.A)
+
+            let character =
+                if code != KeyCode.CHARACTER then
+                    '\u0000'
+                elif control /\ letter >= 0 /\ letter < 26 then
+                    cast char(cast int('a') + letter)
+                else
+                    key.key_char
+                fi
+
+            return IO.Key(code, character, shift, control, alt)
+        si
+
+        // Whether the keys waiting to be read are `expected`, which they
+        // are only when a terminal sent them together; anything else
+        // waiting is consumed with them.
+        _follows(expected: string) -> bool is
+            for c in expected do
+                if !_key_arrives_soon() then
+                    return false
+                fi
+
+                if Std.read_key(true).key_char != c then
+                    return false
+                fi
+            od
+
+            return true
+        si
+
+        _key_arrives_soon() -> bool is
+            for i in 0..20 do
+                if Std.key_available then
+                    return true
+                fi
+
+                System.Threading.Thread.sleep(1)
+            od
+
+            return false
+        si
+
+        // The text of a paste, up to the marker that ends it, with every
+        // line break as a newline.
+        _read_paste() -> string is
+            let text = Text.StringBuilder()
+            let end_marker = "{_escape}[201~"
+
+            do
+                let key = Std.read_key(true)
+                let c = if key.key == System.ConsoleKey.ENTER then '\n' else key.key_char fi
+
+                text.append(c)
+
+                if text.length >= end_marker.length /\ text.to_string().ends_with(end_marker, Text.StringComparison.ORDINAL) then
+                    return text.to_string(0, text.length - end_marker.length).replace("\r\n", "\n").replace('\r', '\n')
+                fi
+            od
+        si
+    si
+si

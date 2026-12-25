@@ -125,6 +125,25 @@ the commands that it doesn't support in `missing`, and `:help` leaves them out.
 `--analyse --submission`, and reads its replies. `NOTEBOOK` keeps the cells. The
 commands use it to list them, edit them and run them again.
 
+## editing cells at a terminal
+
+A native program can also use the editor that `ghul repl` reads cells with. Add
+these beside `ghul-repl`:
+
+```json
+"ghul-repl-host": { "git": "https://github.com/ghul-lang/ghul-cli", "version": ">=13.8.0", "directory": "host" },
+"ghul-repl-editor": { "git": "https://github.com/ghul-lang/ghul-cli", "version": ">=13.8.0", "directory": "cli/src/repl" }
+```
+
+Write a class that implements `Ghul.Cli.Repl.EditorTerminal`, which reads keys,
+writes text and gives the size of the terminal. Then make a `CELL_EDITOR` with
+it, and call `read_cell` for each cell. `read_cell` returns `null` when the
+input ends.
+
+`CELL_END` decides whether Enter submits the cell. Give it a function that says
+whether some text is complete. To keep history from one session to the next,
+pass `CELL_EDITOR` a class that implements `KeptHistory`.
+
 ## requirements
 
 The compiler needs to support `--submission`, `--reference` and `use default`:
