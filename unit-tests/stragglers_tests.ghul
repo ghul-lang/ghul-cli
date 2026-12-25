@@ -1,0 +1,17 @@
+namespace Ghul.Cli.Tests is
+    use Ghul.Repl.STRAGGLERS
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    @TestClass()
+    class STRAGGLERS_TESTS is
+        init() is si
+
+        @Test()
+        line_leaves_out_the_name_of_a_cells_value() is
+            assert STRAGGLERS.line("POINT", ["cell_value", "origin"]) =~ "ghul: still using previous POINT: origin";
+            assert !STRAGGLERS.line("POINT", ["cell_value"])?;
+        si
+    si
+si

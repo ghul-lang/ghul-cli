@@ -90,13 +90,40 @@ A native program can host a session too. It uses the library as a source
 library, so add this to `dependencies` in its `ghul-project.json`:
 
 ```json
-"ghul-repl": { "git": "https://github.com/ghul-lang/ghul-cli", "version": ">=13.6.0", "directory": "repl" }
+"ghul-repl": { "git": "https://github.com/ghul-lang/ghul-cli", "version": ">=13.7.0", "directory": "repl" }
 ```
 
-The source library has the session, `CELL_TAIL` and `DIAGNOSTIC_VIEW`. It
-doesn't have `CELL_EXPORTS` or `CELL_DISPLAY`, which read .NET assemblies. To
-make a `LOADED_CELL`, take the names from the `.cells.json` file that the
-compiler writes with `--cell-link`, and pass `null` for `globals`.
+The source library has the session, `CELL_TAIL`, `DIAGNOSTIC_VIEW` and the
+classes below. It doesn't have `CELL_EXPORTS` or `CELL_DISPLAY`, which read
+.NET assemblies. To make a `LOADED_CELL`, take the names from the `.cells.json`
+file that the compiler writes with `--cell-link`, and pass `null` for
+`globals`.
+
+## commands and completion
+
+`CELL_COMMANDS` runs the commands of `ghul repl`, such as `:cells`, `:edit` and
+`:type`. Write a class for your front end that implements `CommandHost`. The
+class runs cells, reads and writes files, and asks the analyser:
+
+```ghul
+let commands = CELL_COMMANDS(host)
+
+if CELL_COMMANDS.is_command(line) then
+    await commands.run(line)
+fi
+
+let names = await commands.names(text, line_number, column)
+```
+
+`names` gives the names that can complete what is before a position, or `null`
+if there isn't an analyser. Lines and columns count from 1. `COMPLETION_QUERY.extension`
+gives what the names share after what is typed, and `COMPLETION_QUERY.columns`
+lays them out. Your front end handles `:quit`, `:ref` and `:nuget` itself. List
+the commands that it doesn't support in `missing`, and `:help` leaves them out.
+
+`ANALYSIS_REQUESTS` makes the requests for a compiler that runs with
+`--analyse --submission`, and reads its replies. `NOTEBOOK` keeps the cells. The
+commands use it to list them, edit them and run them again.
 
 ## requirements
 

@@ -1,4 +1,6 @@
 namespace Ghul.Cli.Repl is
+    use Ghul.Repl.COMPLETION_MENU
+    use Ghul.Repl.COMPLETION_QUERY
     use Ghul.Repl.Host.CELL_END
     use Ghul.Repl.Host.CellStep
     use Ghul.Repl.Host.LINE_SPANS
@@ -310,7 +312,7 @@ namespace Ghul.Cli.Repl is
             fi
 
             let typed = _buffer.name_before_cursor
-            let extension = CELL_BUFFER.extension(typed, offered)
+            let extension = COMPLETION_QUERY.extension(typed, offered)
 
             if extension.length > 0 then
                 _buffer.insert(extension)

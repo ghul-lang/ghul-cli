@@ -11,64 +11,6 @@ namespace Ghul.Repl.Host is
     use Ghul.Repl.STRAGGLERS
     use Ghul.Reflection.Assembly
 
-    // What a submission did, for a front end to report.
-    // `was_interrupted` means the cell was accepted and started, then
-    // interrupted before it finished: its definitions are in the session,
-    // and it may still be running.
-    class SUBMIT_RESULT(
-        is_accepted: bool,
-        records: Collections.List[CELL_DIAGNOSTIC],
-        value: object?,
-        value_type: string?,
-        run_error: string?,
-        was_interrupted: bool
-    ) is
-        // What a front end tells the user about an interrupted cell, so
-        // the terminal and a notebook say the same thing.
-        INTERRUPTED_NOTE: string static =>
-            "interrupted; definitions kept; cell may still be running"
-
-        /// Each diagnostic as one line of text, as the terminal shows it.
-        diagnostics: Collections.List[string] => Collections.LIST[string](records |> Ghul.Pipes.map(r => r.render()))
-
-        /// Whether running the cell lost the definitions of every cell so
-        /// far, its own included.
-        are_definitions_lost: bool public
-
-        /// Where running the cell took down the process that runs the cells,
-        /// what a front end tells the user about it and where the session is
-        /// now; null otherwise.
-        lost: string? public
-
-        /// Where the cell called exit and so ended the process that runs the
-        /// cells, the status it gave; null otherwise. A terminal ends with
-        /// it, and a notebook only reports `lost`.
-        exit_status: int? public
-
-        /// Something a front end tells the user after the cell ran to the
-        /// end, such as a limit the session has from now on; null otherwise.
-        note: string? public
-    si
-
-    // How a submission ended.
-    enum CellStatus is
-        // It compiled and ran to the end.
-        OK,
-
-        // It did not compile, so it never ran and declares nothing.
-        FAILED,
-
-        // It compiled and threw while it ran.
-        THREW,
-
-        // It compiled and was interrupted while it ran.
-        INTERRUPTED
-    si
-
-    /// One cell as it now stands: its number, its current text, how it last
-    /// ended, and whether its text has changed since it first ran.
-    class CELL_RECORD(number: int, source: string, status: CellStatus, is_edited: bool);
-
     // The cells' own load context. The tool is itself a ghūl program, so
     // its process already holds a ghūl runtime - the one it was built
     // against, which is not the one the installed compiler builds cells

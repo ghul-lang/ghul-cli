@@ -1,6 +1,8 @@
 namespace Ghul.Repl.Host is
     use Collections.LIST
     use Ghul.Repl.CELL_DIAGNOSTIC
+    use Ghul.Repl.ANALYSIS_COMPLETION
+    use Ghul.Repl.ANALYSIS_REQUESTS
     use Ghul.Repl.CELL_REQUEST
     use Ghul.Repl.SESSION
     use System.Text.Json.JsonDocument
@@ -81,8 +83,8 @@ namespace Ghul.Repl.Host is
             let deadline = System.Environment.tick_count64 + cast long(timeout_ms)
 
             while let line = _read(deadline) do
-                if ANALYSER_FRAMES.kind_of(line) =~ "listen" then
-                    return ANALYSER_FRAMES.texts_of(line, "capabilities")
+                if ANALYSIS_REQUESTS.kind_of(line) =~ "listen" then
+                    return ANALYSIS_REQUESTS.texts_of(line, "capabilities")
                 fi
             od
 
@@ -101,7 +103,7 @@ namespace Ghul.Repl.Host is
             let deadline = System.Environment.tick_count64 + cast long(timeout_ms)
 
             while let reply = _read(deadline) do
-                if ANALYSER_FRAMES.kind_of(reply) =~ kind then
+                if ANALYSIS_REQUESTS.kind_of(reply) =~ kind then
                     return reply
                 fi
             od
@@ -143,9 +145,6 @@ namespace Ghul.Repl.Host is
             _process.dispose()
         si
     si
-
-    // What completion offers at a position.
-    class ANALYSIS_COMPLETION(name: string, kind_label: string?, description: string);
 
     // Completion, hover and diagnostics for text being typed into a
     // session, in terms of that text: the text is analysed after the
@@ -203,7 +202,7 @@ namespace Ghul.Repl.Host is
 
             let result = LIST[CELL_DIAGNOSTIC]()
 
-            for diagnostic in ANALYSER_FRAMES.diagnostics(frame, INPUT_PATH) do
+            for diagnostic in ANALYSER_DIAGNOSTICS.read(frame, INPUT_PATH) do
                 if let shown = _session.for_request(request, INPUT_PATH, diagnostic) then
                     result.add(shown)
                 fi
@@ -222,43 +221,18 @@ namespace Ghul.Repl.Host is
                 return null
             fi
 
-            let reply = _ask(_position_request("complete", request, line, column, true), "completion")
+            let reply = _ask(ANALYSIS_REQUESTS.complete(INPUT_PATH, request, line, column), "completion")
 
             if !reply? then
                 return null
             fi
 
-            let prefix = name_before(text, line, column)
-            let result = LIST[ANALYSIS_COMPLETION]()
-
-            for item in ANALYSER_FRAMES.items(reply) do
-                if !is_machinery(item.name) /\ item.name.starts_with(prefix, Text.StringComparison.ORDINAL) then
-                    result.add(item)
-                fi
-            od
-
-            return result
+            return ANALYSIS_REQUESTS.completions(reply, text, line, column)
         si
 
         // The part of a name that ends at a line and column of some text,
         // both from 1: what completion is completing.
-        name_before(text: string, line: int, column: int) -> string static is
-            let lines = text.split(['\n'])
-
-            if line < 1 \/ line > lines.count then
-                return ""
-            fi
-
-            let row = lines[line - 1]
-            let end = System.Math.min(System.Math.max(column - 1, 0), row.length)
-            let start mut = end
-
-            while start > 0 /\ (row[start - 1].is_letter_or_digit \/ row[start - 1] == '_') do
-                start = start - 1
-            od
-
-            return row.substring(start, end - start)
-        si
+        name_before(text: string, line: int, column: int) -> string static => ANALYSIS_REQUESTS.name_before(text, line, column)
 
         // What is at a line and column of the text, from 1, or null where
         // there is nothing.
@@ -269,15 +243,13 @@ namespace Ghul.Repl.Host is
                 return null
             fi
 
-            let reply = _ask(_position_request("hover", request, line, column, false), "hover")
+            let reply = _ask(ANALYSIS_REQUESTS.hover(INPUT_PATH, request, line, column), "hover")
 
             if !reply? then
                 return null
             fi
 
-            let signature = ANALYSER_FRAMES.text_of(reply, "signature")
-
-            return if signature? /\ signature.length > 0 then signature else null fi
+            return ANALYSIS_REQUESTS.signature(reply)
         si
 
         close() is
@@ -285,26 +257,12 @@ namespace Ghul.Repl.Host is
             _connection = null
         si
 
-        // Names the session's own arrangement puts in scope rather than
-        // anything the user wrote: each cell's namespace, the namespace the
-        // text is analysed in, and the entry its statements are wrapped in.
-        is_machinery(name: string) -> bool static is
-            if name =~ INPUT_NAME \/ name =~ "entry" \/ name =~ "_entry" then
-                return true
-            fi
-
-            let stem = Ghul.Repl.CELL_NAME_STEM
-            let index: int mut
-
-            return name.starts_with(stem) /\ int.try_parse(name.substring(stem.length), index ref)
-        si
-
         _edit(request: CELL_REQUEST) -> string? is
             if !_ready()? then
                 return null
             fi
 
-            return _ask(_edit_request(request.source), "diagnostics")
+            return _ask(ANALYSIS_REQUESTS.edit(_files(request.source)), "diagnostics")
         si
 
         _ask(line: string, kind: string) -> string? is
@@ -355,7 +313,7 @@ namespace Ghul.Repl.Host is
             fi
 
             if _pending.count > 0 then
-                let reply = _ask(_add_references_request(_pending), "add_references")
+                let reply = _ask(ANALYSIS_REQUESTS.add_references(_pending), "add_references")
 
                 if !reply? then
                     return null
@@ -363,7 +321,7 @@ namespace Ghul.Repl.Host is
 
                 _pending.clear()
 
-                if let message = ANALYSER_FRAMES.text_of(reply, "message") then
+                if let message = ANALYSIS_REQUESTS.text_of(reply, "message") then
                     _give_up("analyser rejected earlier cell: {message}")
 
                     return null
@@ -383,110 +341,24 @@ namespace Ghul.Repl.Host is
             close()
         si
 
-        // Each request names its kind twice: an analyser before 66.0.0 reads
-        // `command`, and needs it first in the object, and a later one reads
-        // `kind`.
-        _edit_request(source: string) -> string =>
-            ANALYSER_FRAMES.write(json is
-                json.write_string("command", "edit")
-                json.write_string("kind", "edit")
-                json.write_start_array("files")
+        // The text being analysed, after the files of the cells it can name.
+        _files(source: string) -> Collections.List[(path: string, source: string)] is
+            let files = LIST[(path: string, source: string)]()
 
-                if let provide = companions then
-                    for file in provide() do
-                        json.write_start_object()
-                        json.write_string("path", file.path)
-                        json.write_string("source", file.source)
-                        json.write_end_object()
-                    od
-                fi
+            if let provide = companions then
+                files.add_range(provide())
+            fi
 
-                json.write_start_object()
-                json.write_string("path", INPUT_PATH)
-                json.write_string("source", source)
-                json.write_end_object()
-                json.write_end_array()
-            si)
+            files.add((path = INPUT_PATH, source = source))
 
-        _position_request(command: string, request: CELL_REQUEST, line: int, column: int, is_complete: bool) -> string =>
-            ANALYSER_FRAMES.write(json is
-                json.write_string("command", command)
-                json.write_string("kind", command)
-                json.write_string("path", INPUT_PATH)
-                json.write_number("line", line + request.prelude_line_count)
-                json.write_number("column", column)
-
-                if is_complete then
-                    json.write_boolean("is_member_trigger", false)
-                fi
-            si)
-
-        _add_references_request(paths: Collections.List[string]) -> string =>
-            ANALYSER_FRAMES.write(json is
-                json.write_string("command", "add_references")
-                json.write_string("kind", "add_references")
-                json.write_start_array("paths")
-
-                for path in paths do
-                    json.write_string_value(path)
-                od
-
-                json.write_end_array()
-            si)
+            return files
+        si
     si
 
-    // Reading and writing the analyser's frames.
-    class ANALYSER_FRAMES is
-        write(body: (System.Text.Json.Utf8JsonWriter) -> void) -> string static is
-            let buffer = IO.MemoryStream()
-            let json = System.Text.Json.Utf8JsonWriter(buffer, _)
-
-            json.write_start_object()
-            body(json)
-            json.write_end_object()
-            json.flush()
-            json.dispose()
-
-            Text.Encoding.utf8.get_string(buffer.to_array())
-        si
-
-        kind_of(line: string) -> string? static => text_of(line, "kind")
-
-        text_of(line: string, name: string) -> string? static is
-            try
-                let root = JsonDocument.parse(line, _).root_element
-                let value: JsonElement mut
-
-                if root.try_get_property(name, value ref) /\ value.value_kind == JsonValueKind.STRING then
-                    return value.get_string()
-                fi
-            catch e: System.Text.Json.JsonException
-            yrt
-
-            return null
-        si
-
-        texts_of(line: string, name: string) -> Collections.List[string]? static is
-            try
-                let root = JsonDocument.parse(line, _).root_element
-                let value: JsonElement mut
-
-                if root.try_get_property(name, value ref) /\ value.value_kind == JsonValueKind.ARRAY then
-                    let result = LIST[string]()
-
-                    for element in value.enumerate_array() do
-                        result.add(element.get_string() ?? "")
-                    od
-
-                    return result
-                fi
-            catch e: System.Text.Json.JsonException
-            yrt
-
-            return null
-        si
-
-        diagnostics(line: string, file: string) -> Collections.List[CELL_DIAGNOSTIC] static is
+    // Reading the diagnostics in the analyser's frames, which have the form
+    // a compile server gives them in.
+    class ANALYSER_DIAGNOSTICS is
+        read(line: string, file: string) -> Collections.List[CELL_DIAGNOSTIC] static is
             let result = LIST[CELL_DIAGNOSTIC]()
 
             try
@@ -496,36 +368,6 @@ namespace Ghul.Repl.Host is
                 if root.try_get_property("diagnostics", value ref) /\ value.value_kind == JsonValueKind.ARRAY then
                     for element in value.enumerate_array() do
                         result.add(COMPILE_SERVER_REPLY.diagnostic_from(element, file))
-                    od
-                fi
-            catch e: Ghul.Exception
-            yrt
-
-            return result
-        si
-
-        items(line: string) -> Collections.List[ANALYSIS_COMPLETION] static is
-            let result = LIST[ANALYSIS_COMPLETION]()
-
-            try
-                let root = JsonDocument.parse(line, _).root_element
-                let value: JsonElement mut
-
-                if root.try_get_property("items", value ref) /\ value.value_kind == JsonValueKind.ARRAY then
-                    for element in value.enumerate_array() do
-                        let label: JsonElement mut
-
-                        let kind_label =
-                            if element.try_get_property("kind_label", label ref) /\ label.value_kind == JsonValueKind.STRING
-                            then label.get_string()
-                            else null
-                            fi
-
-                        result.add(
-                            ANALYSIS_COMPLETION(
-                                element.get_property("name").get_string() ?? "",
-                                kind_label,
-                                element.get_property("description").get_string() ?? ""))
                     od
                 fi
             catch e: Ghul.Exception

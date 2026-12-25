@@ -1,0 +1,184 @@
+namespace Ghul.Repl is
+    use Collections.LIST
+    use Json.Value
+
+    /// A name that completion offers.
+    ///
+    /// - name: the name
+    /// - kind_label: what kind of thing it names, if the compiler says
+    /// - description: its declaration
+    class ANALYSIS_COMPLETION(name: string, kind_label: string?, description: string);
+
+    /// What a front end sends to `ghul-compiler --analyse`, and what it reads
+    /// in the replies. Each is one line of JSON.
+    ///
+    /// A request is about text that isn't submitted yet. It is analyzed after
+    /// the prelude that `SESSION.prepare` gives it, so positions are moved past
+    /// the prelude here.
+    class ANALYSIS_REQUESTS is
+        init() is si
+
+        /// Gives the analyzer the files to answer about, all of them each time.
+        ///
+        /// - files: the earlier cells, if the analyzer doesn't have them as
+        ///   references, and the text that was typed, with its prelude
+        edit(files: Collections.List[(path: string, source: string)]) -> string static is
+            let items = LIST[Value]()
+
+            for file in files do
+                let item = Json.object()
+
+                Json.set(item, "path", Json.of(file.path))
+                Json.set(item, "source", Json.of(file.source))
+                items.add(item)
+            od
+
+            let request = _request("edit")
+
+            Json.set(request, "files", Json.array(items))
+
+            return Json.write(request)
+        si
+
+        /// Asks what can be written at a position, after an `edit`.
+        ///
+        /// - path: the path that the typed text has in the `edit`
+        /// - request: what the session prepared for the text
+        /// - line: the line in the text, from 1
+        /// - column: the column in that line, from 1
+        complete(path: string, request: CELL_REQUEST, line: int, column: int) -> string static is
+            let result = _position("complete", path, request, line, column)
+
+            Json.set(result, "is_member_trigger", Json.of(false))
+
+            return Json.write(result)
+        si
+
+        /// Asks what is at a position, after an `edit`. The arguments are those
+        /// of `complete`.
+        hover(path: string, request: CELL_REQUEST, line: int, column: int) -> string static =>
+            Json.write(_position("hover", path, request, line, column))
+
+        /// Gives the analyzer the assemblies of accepted cells.
+        ///
+        /// - paths: the assemblies
+        add_references(paths: Collections.List[string]) -> string static is
+            let result = _request("add_references")
+
+            Json.set(result, "paths", Json.array(paths |> Ghul.Pipes.map(p => Json.of(p))))
+
+            return Json.write(result)
+        si
+
+        /// The names in the reply to `complete` that start with what is typed
+        /// before the position, without those the session itself declares.
+        ///
+        /// - reply: the reply
+        /// - text: the text that was asked about, without its prelude
+        /// - line: the line in the text, from 1
+        /// - column: the column in that line, from 1
+        completions(reply: string, text: string, line: int, column: int) -> LIST[ANALYSIS_COMPLETION] static is
+            let typed = name_before(text, line, column)
+            let result = LIST[ANALYSIS_COMPLETION]()
+
+            for item in _items(_parse(reply), "items") do
+                let name = _text(item, "name") ?? ""
+
+                if !_is_machinery(name) /\ COMPLETION_QUERY.extends(name, typed) then
+                    result.add(ANALYSIS_COMPLETION(name, _text(item, "kind_label"), _text(item, "description") ?? ""))
+                fi
+            od
+
+            return result
+        si
+
+        /// The declaration in the reply to `hover`, or null if there is nothing
+        /// at the position.
+        ///
+        /// - reply: the reply
+        signature(reply: string) -> string? static =>
+            if let signature = text_of(reply, "signature") /\ signature.length > 0 then signature else null fi
+
+        /// The part of a name that ends at a position in some text, which is
+        /// what completion completes.
+        ///
+        /// - text: the text
+        /// - line: the line, from 1
+        /// - column: the column in that line, from 1
+        name_before(text: string, line: int, column: int) -> string static is
+            let lines = text.split(['\n'])
+
+            return if line < 1 \/ line > lines.count then "" else COMPLETION_QUERY.prefix(lines[line - 1], column - 1) fi
+        si
+
+        /// What kind of reply a line is, or null if it isn't one.
+        ///
+        /// - line: what the analyzer wrote
+        kind_of(line: string) -> string? static => text_of(line, "kind")
+
+        /// A string that a reply has, or null if it doesn't have it.
+        ///
+        /// - line: the reply
+        /// - name: the name of the string
+        text_of(line: string, name: string) -> string? static => if let value = _parse(line) then _text(value, name) else null fi
+
+        /// A list of strings that a reply has, or null if it doesn't have it.
+        ///
+        /// - line: the reply
+        /// - name: the name of the list
+        texts_of(line: string, name: string) -> Collections.List[string]? static =>
+            if let value = _parse(line), items = _member(value, name), all = Json.as_array(items) then
+                all |> Ghul.Pipes.map(i => Json.as_string(i) ?? "") |> LIST()
+            else
+                null
+            fi
+
+        // Names that the session declares and the user didn't: each cell's
+        // namespace, that of the text, and the entry its statements are in.
+        _is_machinery(name: string) -> bool static is
+            if name =~ "input" \/ name =~ "entry" \/ name =~ "_entry" then
+                return true
+            fi
+
+            let index: int mut = 0
+
+            return name.starts_with(CELL_NAME_STEM) /\ int.try_parse(name.substring(CELL_NAME_STEM.length), index ref)
+        si
+
+        // The kind is there twice. A compiler before 66.0.0 reads `command`,
+        // which has to be first, and a later one reads `kind`.
+        _request(kind: string) -> Value static is
+            let result = Json.object()
+
+            Json.set(result, "command", Json.of(kind))
+            Json.set(result, "kind", Json.of(kind))
+
+            return result
+        si
+
+        _position(kind: string, path: string, request: CELL_REQUEST, line: int, column: int) -> Value static is
+            let result = _request(kind)
+
+            Json.set(result, "path", Json.of(path))
+            Json.set(result, "line", Json.of(line + request.prelude_line_count))
+            Json.set(result, "column", Json.of(column))
+
+            return result
+        si
+
+        _parse(line: string) -> Value? static is
+            try
+                return Json.parse(line)
+            catch e: Ghul.Exception
+                return null
+            yrt
+        si
+
+        _member(value: Value, name: string) -> Value? static => if isa Value.OBJECT(value) then Json.get(value, name) else null fi
+
+        _text(value: Value, name: string) -> string? static => if let member = _member(value, name) then Json.as_string(member) else null fi
+
+        _items(value: Value?, name: string) -> Collections.List[Value] static =>
+            if let object = value, items = _member(object, name), all = Json.as_array(items) then all else LIST[Value]() fi
+    si
+si

@@ -1,4 +1,4 @@
-namespace Ghul.Cli.Repl is
+namespace Ghul.Repl is
     use Collections.LIST
 
     // The names on offer for the word being typed, laid out in columns
@@ -22,11 +22,11 @@ namespace Ghul.Cli.Repl is
             self.names = names
             self.typed = typed
 
-            let widest = names |> Ghul.Pipes.map(n => n.length) |> Ghul.Pipes.reduce(0, (a, b) => System.Math.max(a, b))
+            let widest = names |> Ghul.Pipes.map(n => n.length) |> Ghul.Pipes.reduce(0, (a, b) => Ghul.Math.max(a, b))
 
             _cell = widest + 2
-            _per_row = System.Math.max(1, width / _cell)
-            _rows = System.Math.max(1, rows)
+            _per_row = Ghul.Math.max(1, width / _cell)
+            _rows = Ghul.Math.max(1, rows)
         si
 
         chosen: string => names[selected]
@@ -68,12 +68,12 @@ namespace Ghul.Cli.Repl is
         lines(mark: (string) -> string) -> LIST[string] is
             let result = LIST[string]()
             let row_count = (names.count + _per_row - 1) / _per_row
-            let last_row = System.Math.min(row_count, _first_row + _rows)
+            let last_row = Ghul.Math.min(row_count, _first_row + _rows)
 
             for row in _first_row..last_row do
                 let line = Text.StringBuilder()
 
-                for i in row * _per_row..System.Math.min(names.count, (row + 1) * _per_row) do
+                for i in row * _per_row..Ghul.Math.min(names.count, (row + 1) * _per_row) do
                     let padded = names[i].pad_right(_cell)
 
                     if i == selected then

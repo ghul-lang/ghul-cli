@@ -41,12 +41,15 @@ namespace Ghul.Repl is
         /// - name: the type a cell declared again
         /// - users: the names that still use the earlier declaration
         line(name: string, users: Collections.List[string]) -> string? static is
-            if users.count == 0 then
+            // The name a cell's value is kept under isn't one the user wrote.
+            let named = users |> Ghul.Pipes.filter(user => !(user =~ CELL_VALUE_NAME)) |> LIST()
+
+            if named.count == 0 then
                 return null
             fi
 
-            let shown = users |> Ghul.Pipes.take(_LIMIT) |> Ghul.Pipes.join(", ")
-            let more = if users.count > _LIMIT then " and {users.count - _LIMIT} more" else "" fi
+            let shown = named |> Ghul.Pipes.take(_LIMIT) |> Ghul.Pipes.join(", ")
+            let more = if named.count > _LIMIT then " and {named.count - _LIMIT} more" else "" fi
             return "ghul: still using previous {name}: {shown}{more}"
         si
 

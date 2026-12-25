@@ -1,0 +1,138 @@
+> :help
+:help            this list
+:reset           new session
+:cells           list cells
+:cells N         show cell N
+:run N           run cell N again, as it now stands
+:run N..         run cell N and the later cells that completed; stop on failure
+:replay N        go back to before cell N, then run it and the later cells that completed (native)
+:edit N          replace cell N's text, then run it
+:complete TEXT   completions after TEXT
+:hover TEXT      hover at end of TEXT
+:type EXPR       type of EXPR, not run
+:types on|off    show value types (default on)
+:save FILE       write every cell to FILE
+:load FILE       submit cells from FILE
+:quit            exit
+> :cells
+no cells
+> :load none
+none: not there
+> :cells 1
+no cell 1
+> :nuget x
+unknown command: :nuget x
+> :what
+unknown command: :what
+> :complete let a = po
+points
+port
+> :complete let a = pox
+> :type 1 + 2
+(asked about 'let it = 1 + 2' at 5)
+int
+> :type nothing
+(asked about 'let it = nothing' at 5)
+no type
+> :hover abc
+(asked about 'abc' at 3)
+it: int
+> :types
+types on
+> :types off
+types off
+> :types maybe
+usage: :types on, or :types off
+> :run
+usage: :run N[..]
+> :run 1
+no cell 1
+(ran cell 1)
+(ran cell 2)
+(ran cell 3)
+> :cells
+1  ok          let a = 1
+2  ok          for i in 1::2 do  (3 lines)
+3  ok          let c = 3
+COMPLETED
+> :cells 2
+cell 2: ok
+for i in 1::2 do
+    write_line(i)
+od
+COMPLETED
+> :run 2
+2> for i in 1::2 do
+ |     write_line(i)
+ | od
+(ran cell 2)
+COMPLETED
+> :run 1..
+1> let a = 1
+(ran cell 1)
+2> for i in 1::2 do
+ |     write_line(i)
+ | od
+(ran cell 2)
+3> let c = 3
+(ran cell 3)
+COMPLETED
+> :replay 3
+ghul: the state from before cell 3 wasn't kept; the session is back to how it was after cell 1, and cell 2 runs again first
+2> for i in 1::2 do
+ |     write_line(i)
+ | od
+(ran cell 2)
+3> let c = 3
+(ran cell 3)
+COMPLETED
+> :replay 2
+ghul: the state from before cell 2 wasn't kept, so the cells run on top of this session
+2> for i in 1::2 do
+ |     write_line(i)
+ | od
+(ran cell 2)
+3> let c = 3
+(ran cell 3)
+COMPLETED
+> :edit 2
+(editing cell 2)
+COMPLETED
+> :edit 7
+no cell 7
+COMPLETED
+> :save s
+saved to s
+COMPLETED
+> :reset
+session reset
+COMPLETED
+> :cells
+no cells
+COMPLETED
+> :load s
+1> let a = 1
+(ran cell 1)
+2> for i in 1::2 do
+ |     write_line(i)
+ | od
+(ran cell 2)
+3> let c = 3
+(ran cell 3)
+COMPLETED
+> :cells
+1  ok          let a = 1
+2  ok          for i in 1::2 do  (3 lines)
+3  ok          let c = 3
+COMPLETED
+(ran cell 4)
+(ran cell 5)
+4> bad
+(ran cell 4)
+ghul: run stopped at cell 4
+STOPPED
+5> exit
+(ran cell 5)
+ENDED
+[abc  de, and 1 more]
+{"command":"edit","kind":"edit","files":[{"path":"a.ghul","source":"let \"x\"\n"}]}

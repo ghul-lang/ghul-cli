@@ -1,4 +1,4 @@
-namespace Ghul.Cli.Repl is
+namespace Ghul.Repl is
     use Collections.LIST
     use Ghul.Repl.Host.CELL_RECORD
     use Ghul.Repl.Host.CellStatus
@@ -19,7 +19,7 @@ namespace Ghul.Cli.Repl is
                 return lines
             fi
 
-            let first = System.Math.max(0, cells.count - limit)
+            let first = Ghul.Math.max(0, cells.count - limit)
 
             if first > 0 then
                 lines.add("{first} earlier cells omitted")

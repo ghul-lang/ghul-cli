@@ -2,7 +2,7 @@ namespace Ghul.Cli.Tests is
     use Collections.LIST
 
     use Ghul.Cli.Repl.CELL_BUFFER
-    use Ghul.Cli.Repl.COMPLETION_MENU
+    use Ghul.Repl.COMPLETION_MENU
 
     use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
     use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;

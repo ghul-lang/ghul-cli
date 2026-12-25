@@ -5,14 +5,22 @@
     "kind": "library",
     "targets": ["native"],
     "sources": [
+        "src/analysis_requests.ghul",
+        "src/cell_commands.ghul",
         "src/cell_diagnostic.ghul",
+        "src/cell_listing.ghul",
         "src/cell_tail.ghul",
         "src/compiler_refusal.ghul",
+        "src/completion.ghul",
+        "src/completion_menu.ghul",
         "src/declaration_spans.ghul",
         "src/diagnostic_lines.ghul",
         "src/diagnostic_view.ghul",
         "src/loaded_cell.ghul",
+        "src/notebook.ghul",
+        "src/script_file.ghul",
         "src/session.ghul",
+        "src/type_query.ghul",
         "src/use_directives.ghul"
     ],
     "dependencies": {
