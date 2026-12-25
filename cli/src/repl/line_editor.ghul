@@ -14,69 +14,12 @@ namespace Ghul.Cli.Repl is
         si
     si
 
-    // Earlier cells, recalled with the arrow keys, newest last. With a
-    // store, the cells of earlier sessions are recalled too, and each cell
-    // entered is kept for later ones.
-    class LINE_HISTORY is
-        _lines: LIST[string]
-        _position: int
-        _store: HISTORY_STORE?
-
-        init() is
-            _lines = LIST[string]()
-        si
-
-        init(store: HISTORY_STORE) is
-            _lines = LIST[string](store.load())
-            _position = _lines.count
-            _store = store
-        si
-
-        // A cell entered, remembered unless blank or the same as the one
-        // before it.
-        add(line: string) is
-            if line.trim().length > 0 /\ (_lines.count == 0 \/ _lines[_lines.count - 1] !~ line) then
-                _lines.add(line)
-                _store?.append(line)
-            fi
-
-            _position = _lines.count
-        si
-
-        // The cell before the one recalled, or null at the oldest.
-        previous() -> string? is
-            if _position == 0 then
-                return null
-            fi
-
-            _position = _position - 1
-
-            return _lines[_position]
-        si
-
-        // The cell after the one recalled, or null past the newest, where
-        // the cell being typed before history was entered belongs.
-        next() -> string? is
-            if _position >= _lines.count then
-                return null
-            fi
-
-            _position = _position + 1
-
-            return if _position < _lines.count then _lines[_position] else null fi
-        si
-
-        // Whether nothing is recalled: the cell being typed is the user's
-        // own, not a copy of an earlier one.
-        is_at_newest: bool => _position >= _lines.count
-    si
-
     // Cells kept from one session to the next, in a file of one cell to a
     // line, a cell's own line breaks and backslashes escaped. The newest
     // `limit` cells are kept; the file is cut back to them as it is read,
     // once it has grown to twice that. Nothing here is allowed to stop the
     // session: a file that cannot be read or written is left alone.
-    class HISTORY_STORE(_path: string, _limit: int) is
+    class HISTORY_STORE(_path: string, _limit: int): KeptHistory is
         // Where the history lives: under XDG_STATE_HOME, or ~/.local/state.
         default_path() -> string static is
             let state = System.Environment.get_environment_variable("XDG_STATE_HOME")

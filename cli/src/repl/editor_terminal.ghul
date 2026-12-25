@@ -1,0 +1,30 @@
+namespace Ghul.Cli.Repl is
+    /// What is typed at a cell's prompt.
+    union EditorInput is
+        KEY(key: IO.Key)
+
+        /// Text that was pasted, with every line break as a newline.
+        PASTE(text: string)
+
+        /// A key that the editor has no use for.
+        OTHER
+    si
+
+    /// The terminal that `CELL_EDITOR` edits cells at.
+    trait EditorTerminal open is
+        /// Called before a cell is edited. Ctrl-C is a key from here on.
+        begin()
+
+        /// Called once the cell is submitted.
+        end()
+
+        /// Waits for something to be typed. Null at the end of the input.
+        read() -> EditorInput?
+
+        write(text: string)
+
+        /// The size in characters.
+        width: int
+        height: int
+    si
+si

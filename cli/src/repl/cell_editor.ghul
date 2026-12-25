@@ -5,7 +5,7 @@ namespace Ghul.Cli.Repl is
     use Ghul.Repl.Host.CellStep
     use Ghul.Repl.Host.LINE_SPANS
     use Collections.LIST
-    use IO.Std
+    use IO.KeyCode
 
     // A cell read at the prompt: its source and what submitting it does. A
     // command is a cell of one line starting with `:`, handed back as it
@@ -30,7 +30,9 @@ namespace Ghul.Cli.Repl is
         _complete: (string, int, int) -> Collections.List[string]?,
         _hover: (string, int, int) -> string?,
         _palette: PALETTE?,
-        _end: CELL_END
+        _end: CELL_END,
+        _terminal: EditorTerminal,
+        _kept: KeptHistory?
     ) is
         _history: LINE_HISTORY
         _buffer: CELL_BUFFER
@@ -52,19 +54,19 @@ namespace Ghul.Cli.Repl is
         init(..) is
             _prompt = "> "
             _continuation = "| "
-            _history = LINE_HISTORY(HISTORY_STORE(HISTORY_STORE.default_path(), 1000))
+            _history = if let kept = _kept then LINE_HISTORY(kept) else LINE_HISTORY() fi
             _buffer = CELL_BUFFER()
 
             // Pasted text arrives between markers, so it can be told apart
             // from typing.
-            Std.write("{_escape}[?2004h")
+            _terminal.write("{_escape}[?2004h")
         si
 
         _escape: char static => cast char(27)
 
         // Leaves the terminal as it was found.
         close() is
-            Std.write("{_escape}[?2004l")
+            _terminal.write("{_escape}[?2004l")
         si
 
         // The next cell, or null when the input has ended.
@@ -90,16 +92,12 @@ namespace Ghul.Cli.Repl is
         _initial: string?
 
         read_cell() -> CELL_READ? is
-            // Ctrl-C is read as a key while a cell is edited, rather than
-            // ending the process.
-            let was_control_c_input = Std.treat_control_c_as_input
-
-            Std.treat_control_c_as_input = true
+            _terminal.begin()
 
             try
                 return _read_cell()
             finally
-                Std.treat_control_c_as_input = was_control_c_input
+                _terminal.end()
             yrt
         si
 
@@ -121,12 +119,32 @@ namespace Ghul.Cli.Repl is
             _draw()
 
             do
-                let key = Std.read_key(true)
-                let modifiers = key.modifiers
-                let is_control = (modifiers & System.ConsoleModifiers.CONTROL) == System.ConsoleModifiers.CONTROL
-                let is_alt = (modifiers & System.ConsoleModifiers.ALT) == System.ConsoleModifiers.ALT
+                let read = _terminal.read()
 
-                if is_control /\ key.key == System.ConsoleKey.C then
+                if !read? then
+                    _finish("")
+
+                    return null
+                fi
+
+                if !isa EditorInput.KEY(read) then
+                    // What was chosen from the menu stays.
+                    _menu = null
+
+                    if let paste: EditorInput.PASTE = read then
+                        _buffer.insert_verbatim(paste.text)
+                    fi
+
+                    _draw()
+
+                    continue
+                fi
+
+                let key = (cast EditorInput.KEY(read)).key
+                let is_control = key.control
+                let is_alt = key.alt
+
+                if is_control /\ key.character == 'c' then
                     _abandon()
 
                     continue
@@ -138,30 +156,8 @@ namespace Ghul.Cli.Repl is
                     fi
                 fi
 
-                // A terminal sends Alt-Enter as Escape then Enter, and a
-                // paste between Escape-led markers.
-                if key.key == System.ConsoleKey.ESCAPE /\ _key_arrives_soon() then
-                    let next = Std.read_key(true)
-
-                    if next.key == System.ConsoleKey.ENTER then
-                        if let read = _submit_now() then
-                            return read
-                        fi
-                    elif next.key_char == 'b' then
-                        _buffer.word_left()
-                    elif next.key_char == 'f' then
-                        _buffer.word_right()
-                    elif next.key_char == '[' /\ _follows("200~") then
-                        _buffer.insert_verbatim(_read_paste())
-                    fi
-
-                    _draw()
-
-                    continue
-                fi
-
-                case key.key
-                when System.ConsoleKey.ENTER then
+                case key.code
+                when KeyCode.ENTER then
                     if is_alt then
                         if let read = _submit_now() then
                             return read
@@ -201,19 +197,19 @@ namespace Ghul.Cli.Repl is
                             fi
                         fi
                     fi
-                when System.ConsoleKey.BACKSPACE then
+                when KeyCode.BACKSPACE then
                     _buffer.backspace()
-                when System.ConsoleKey.DELETE then
+                when KeyCode.DELETE then
                     _buffer.delete()
-                when System.ConsoleKey.LEFT_ARROW then
+                when KeyCode.LEFT then
                     if is_control then _buffer.word_left() else _buffer.left() fi
-                when System.ConsoleKey.RIGHT_ARROW then
+                when KeyCode.RIGHT then
                     if is_control then _buffer.word_right() else _buffer.right() fi
-                when System.ConsoleKey.HOME then
+                when KeyCode.HOME then
                     _buffer.home()
-                when System.ConsoleKey.END then
+                when KeyCode.END then
                     _buffer.end()
-                when System.ConsoleKey.UP_ARROW then
+                when KeyCode.UP then
                     if !_buffer.up() then
                         let draft = if _history.is_at_newest then _buffer.snapshot() else null fi
 
@@ -225,7 +221,7 @@ namespace Ghul.Cli.Repl is
                             _buffer.replace(recalled)
                         fi
                     fi
-                when System.ConsoleKey.DOWN_ARROW then
+                when KeyCode.DOWN then
                     if !_buffer.down() /\ !_history.is_at_newest then
                         if let recalled = _history.next() then
                             _buffer.replace(recalled)
@@ -236,36 +232,36 @@ namespace Ghul.Cli.Repl is
                             _buffer.clear()
                         fi
                     fi
-                when System.ConsoleKey.TAB then
-                    if (modifiers & System.ConsoleModifiers.SHIFT) == System.ConsoleModifiers.SHIFT then
+                when KeyCode.TAB then
+                    if key.shift then
                         _hover_at()
                     else
                         _complete_at()
                     fi
                 else
-                    if is_control /\ key.key == System.ConsoleKey.A then
+                    if is_control /\ key.character == 'a' then
                         _buffer.home()
-                    elif is_control /\ key.key == System.ConsoleKey.E then
+                    elif is_control /\ key.character == 'e' then
                         _buffer.end()
-                    elif is_alt /\ key.key == System.ConsoleKey.B then
+                    elif is_alt /\ (key.character == 'b' \/ key.character == 'B') then
                         _buffer.word_left()
-                    elif is_alt /\ key.key == System.ConsoleKey.F then
+                    elif is_alt /\ (key.character == 'f' \/ key.character == 'F') then
                         _buffer.word_right()
-                    elif is_control /\ key.key == System.ConsoleKey.U then
+                    elif is_control /\ key.character == 'u' then
                         _buffer.kill_to_start()
-                    elif is_control /\ key.key == System.ConsoleKey.K then
+                    elif is_control /\ key.character == 'k' then
                         _buffer.kill_to_end()
-                    elif is_control /\ key.key == System.ConsoleKey.W then
+                    elif is_control /\ key.character == 'w' then
                         _buffer.delete_word_before()
-                    elif is_control /\ key.key == System.ConsoleKey.B then
+                    elif is_control /\ key.character == 'b' then
                         _buffer.left()
-                    elif is_control /\ key.key == System.ConsoleKey.F then
+                    elif is_control /\ key.character == 'f' then
                         _buffer.right()
-                    elif is_control /\ key.key == System.ConsoleKey.L then
+                    elif is_control /\ key.character == 'l' then
                         // Clears the screen, leaving the cell at the top.
-                        Std.write("{_escape}[H{_escape}[2J")
+                        _terminal.write("{_escape}[H{_escape}[2J")
                         _cursor_screen_row = 0
-                    elif is_control /\ key.key == System.ConsoleKey.D then
+                    elif is_control /\ key.character == 'd' then
                         if _buffer.is_blank /\ _buffer.lines.count == 1 then
                             _finish("")
 
@@ -273,8 +269,8 @@ namespace Ghul.Cli.Repl is
                         fi
 
                         _buffer.delete()
-                    elif !is_control /\ key.key_char >= ' ' then
-                        _buffer.insert(key.key_char.to_string())
+                    elif !is_control /\ key.character >= ' ' then
+                        _buffer.insert(key.character.to_string())
                     fi
                 esac
 
@@ -335,21 +331,19 @@ namespace Ghul.Cli.Repl is
         // keeps the name written in and Escape puts back what was typed.
         // Any other key keeps the name and is then taken as usual, which
         // is what false says.
-        _menu_key(menu: COMPLETION_MENU, key: System.ConsoleKeyInfo, is_alt: bool) -> bool is
-            let is_shift = (key.modifiers & System.ConsoleModifiers.SHIFT) == System.ConsoleModifiers.SHIFT
-
-            case key.key
-            when System.ConsoleKey.TAB then
-                if is_shift then menu.previous() else menu.next() fi
-            when System.ConsoleKey.RIGHT_ARROW then
+        _menu_key(menu: COMPLETION_MENU, key: IO.Key, is_alt: bool) -> bool is
+            case key.code
+            when KeyCode.TAB then
+                if key.shift then menu.previous() else menu.next() fi
+            when KeyCode.RIGHT then
                 menu.next()
-            when System.ConsoleKey.LEFT_ARROW then
+            when KeyCode.LEFT then
                 menu.previous()
-            when System.ConsoleKey.DOWN_ARROW then
+            when KeyCode.DOWN then
                 menu.down()
-            when System.ConsoleKey.UP_ARROW then
+            when KeyCode.UP then
                 menu.up()
-            when System.ConsoleKey.ENTER then
+            when KeyCode.ENTER then
                 _menu = null
 
                 if is_alt then
@@ -359,12 +353,8 @@ namespace Ghul.Cli.Repl is
                 _draw()
 
                 return true
-            when System.ConsoleKey.ESCAPE then
+            when KeyCode.ESCAPE then
                 _menu = null
-
-                if _key_arrives_soon() then
-                    return false
-                fi
 
                 _buffer.replace_name_before_cursor(menu.typed)
                 _draw()
@@ -403,10 +393,10 @@ namespace Ghul.Cli.Repl is
 
             _buffer.to_end()
             _draw()
-            Std.write("\r\n")
+            _terminal.write("\r\n")
 
             for line in lines do
-                Std.write_line(line)
+                _terminal.write("{line}\r\n")
             od
 
             _buffer.move_to(row, column)
@@ -467,7 +457,7 @@ namespace Ghul.Cli.Repl is
 
             output.append("{suffix}\r\n")
 
-            Std.write(output.to_string())
+            _terminal.write(output.to_string())
 
             _cursor_screen_row = 0
         si
@@ -478,30 +468,13 @@ namespace Ghul.Cli.Repl is
             _buffer.to_end()
             _draw()
 
-            Std.write("{suffix}\r\n")
+            _terminal.write("{suffix}\r\n")
 
             _cursor_screen_row = 0
         si
 
-        _width: int is
-            try
-                let width = Std.window_width
-
-                return if width > 0 then width else 80 fi
-            catch e: Ghul.Exception
-                return 80
-            yrt
-        si
-
-        _height: int is
-            try
-                let height = Std.window_height
-
-                return if height > 1 then height else 24 fi
-            catch e: Ghul.Exception
-                return 24
-            yrt
-        si
+        _width: int => _terminal.width
+        _height: int => _terminal.height
 
         // The whole cell written again from its first row, or as much of
         // it around the cursor as fits the terminal, with the cursor put
@@ -512,7 +485,7 @@ namespace Ghul.Cli.Repl is
             let layout = CELL_LAYOUT(width, _prompt.length)
 
             let below = _menu?.lines(name => "{_escape}[7m{name}{_escape}[27m")
-            let room = System.Math.max(1, _height - 1 - (below?.count ?? 0))
+            let room = Ghul.Math.max(1, _height - 1 - (below?.count ?? 0))
 
             _top = layout.top(lines, _buffer.row, _top, room)
 
@@ -568,7 +541,7 @@ namespace Ghul.Cli.Repl is
                 output.append("{_escape}[{target.column}C")
             fi
 
-            Std.write(output.to_string())
+            _terminal.write(output.to_string())
 
             _cursor_screen_row = target.row
         si
@@ -580,53 +553,6 @@ namespace Ghul.Cli.Repl is
 
             return text
         si
-
-        // Whether the keys waiting to be read are `expected`, which they
-        // are only when a terminal sent them together; anything else
-        // waiting is consumed with them.
-        _follows(expected: string) -> bool is
-            for c in expected do
-                if !_key_arrives_soon() then
-                    return false
-                fi
-
-                if Std.read_key(true).key_char != c then
-                    return false
-                fi
-            od
-
-            return true
-        si
-
-        _key_arrives_soon() -> bool is
-            for i in 0..20 do
-                if Std.key_available then
-                    return true
-                fi
-
-                System.Threading.Thread.sleep(1)
-            od
-
-            return false
-        si
-
-        // The text of a paste, up to the marker that ends it, with every
-        // line break as a newline.
-        _read_paste() -> string is
-            let text = Text.StringBuilder()
-            let end_marker = "{_escape}[201~"
-
-            do
-                let key = Std.read_key(true)
-                let c = if key.key == System.ConsoleKey.ENTER then '\n' else key.key_char fi
-
-                text.append(c)
-
-                if text.length >= end_marker.length /\ text.to_string().ends_with(end_marker, Text.StringComparison.ORDINAL) then
-                    return text.to_string(0, text.length - end_marker.length).replace("\r\n", "\n").replace('\r', '\n')
-                fi
-            od
-        si
     si
 
     // Where the lines of a cell fall on a terminal `width` columns wide,
@@ -634,12 +560,12 @@ namespace Ghul.Cli.Repl is
     // takes, which lines fit, and where the cursor goes.
     class CELL_LAYOUT(_width: int, _prompt_width: int) is
         rows(line: string) -> int =>
-            System.Math.max(1, (_prompt_width + line.length + _width - 1) / _width)
+            Ghul.Math.max(1, (_prompt_width + line.length + _width - 1) / _width)
 
         // The first line to draw: the one before unless the cursor's line
         // is above it, or would fall below what fits.
         top(lines: Collections.List[string], cursor_row: int, previous_top: int, height: int) -> int is
-            let top mut = System.Math.min(previous_top, cursor_row)
+            let top mut = Ghul.Math.min(previous_top, cursor_row)
 
             while top < cursor_row /\ _rows_between(lines, top, cursor_row + 1) > height do
                 top = top + 1

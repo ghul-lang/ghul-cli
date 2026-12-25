@@ -243,7 +243,7 @@ namespace Ghul.Cli.Repl is
             fi
 
             row = row - 1
-            column = System.Math.min(column, line.length)
+            column = Ghul.Math.min(column, line.length)
 
             return true
         si
@@ -254,7 +254,7 @@ namespace Ghul.Cli.Repl is
             fi
 
             row = row + 1
-            column = System.Math.min(column, line.length)
+            column = Ghul.Math.min(column, line.length)
 
             return true
         si
@@ -348,8 +348,8 @@ namespace Ghul.Cli.Repl is
 
         // Puts the cursor back where it was, within the cell as it is now.
         move_to(to_row: int, to_column: int) is
-            row = System.Math.clamp(to_row, 0, _lines.count - 1)
-            column = System.Math.clamp(to_column, 0, line.length)
+            row = Ghul.Math.clamp(to_row, 0, _lines.count - 1)
+            column = Ghul.Math.clamp(to_column, 0, line.length)
         si
 
         // The cursor's line replaced, the cursor at its end.
@@ -413,7 +413,7 @@ namespace Ghul.Cli.Repl is
             fi
 
             _set_line(adjusted)
-            column = System.Math.clamp(column + adjusted.length - text.length, 0, adjusted.length)
+            column = Ghul.Math.clamp(column + adjusted.length - text.length, 0, adjusted.length)
         si
     si
 

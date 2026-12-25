@@ -1,0 +1,20 @@
+{
+    // The REPL's cell editor, for a native program that reads cells from a terminal of its own.
+    // ghul-cli.ghulproj builds everything here for .NET.
+    "name": "ghul-repl-editor",
+    "kind": "library",
+    "targets": ["native"],
+    "sources": [
+        "cell_buffer.ghul",
+        "cell_editor.ghul",
+        "colour.ghul",
+        "continuation.ghul",
+        "editor_terminal.ghul",
+        "line_history.ghul"
+    ],
+    "dependencies": {
+        "ghul-runtime": { "version": ">=64.0.0" },
+        "ghul-repl": { "path": "../../../repl" },
+        "ghul-repl-host": { "path": "../../../host" }
+    }
+}

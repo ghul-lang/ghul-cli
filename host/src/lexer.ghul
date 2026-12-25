@@ -157,7 +157,7 @@ namespace Ghul.Repl.Host is
             fi
 
             if c == '/' /\ _is_at(text, i + 1, '*') then
-                let close = text.index_of("*/", i + 2, Text.StringComparison.ORDINAL)
+                let close = _find(text, "*/", i + 2)
                 let end = if close < 0 then length else close + 2 fi
 
                 result.add(TOKEN_SPAN(i, end - i, TokenKind.COMMENT))
@@ -357,8 +357,25 @@ namespace Ghul.Repl.Host is
         _is_at(text: string, i: int, c: char) -> bool static =>
             i >= 0 /\ i < text.length /\ text[i] == c
 
+        // Where `value` is first at `from` or after, or -1.
+        _find(text: string, value: string, from: int) -> int static is
+            for i in from..text.length - value.length + 1 do
+                let matched mut = 0
+
+                while matched < value.length /\ text[i + matched] == value[matched] do
+                    matched = matched + 1
+                od
+
+                if matched == value.length then
+                    return i
+                fi
+            od
+
+            return -1
+        si
+
         _index_or_end(text: string, value: string, from: int) -> int static is
-            let found = text.index_of(value, from, Text.StringComparison.ORDINAL)
+            let found = _find(text, value, from)
 
             return if found < 0 then text.length else found fi
         si

@@ -1,15 +1,4 @@
 namespace Ghul.Repl.Host is
-    // Whether text typed so far is a submission. Finished text can be
-    // compiled as it stands; unfinished text - an open block, an open
-    // bracket, an operator with nothing after it - needs more before it
-    // can be; and invalid text cannot become valid however much is added,
-    // so it is best submitted for its errors straight away.
-    enum Completeness is
-        COMPLETE,
-        INCOMPLETE,
-        INVALID
-    si
-
     // `ghul-compiler --check-complete`, run on a file of the text. An
     // answer it cannot give - the compiler not starting, a reply it does
     // not recognise - counts as complete, so the text goes to the compiler
