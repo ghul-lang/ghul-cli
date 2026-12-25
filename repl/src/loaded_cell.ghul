@@ -1,0 +1,15 @@
+namespace Ghul.Repl is
+    /// What a cell that compiled gives the cells after it. What namespace
+    /// the names sit in is not part of it, since the request already named
+    /// it.
+    ///
+    /// - exports: the names later cells can import from it
+    /// - functions: those of them that name functions
+    /// - globals: the type that has the entry to run, or null for a host that
+    ///   doesn't run the cell from an assembly
+    class LOADED_CELL(
+        exports: Collections.List[string],
+        functions: Collections.List[string],
+        globals: Ghul.Type?
+    );
+si

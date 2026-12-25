@@ -1,0 +1,33 @@
+// A host for a REPL session in a native program. It compiles nothing: it says
+// what a compiler would have found, and writes what each cell would be.
+use default
+use Ghul.Repl
+
+let session = SESSION()
+
+session.records_steps = true
+
+submit(source: string, exports: string[], functions: string[]) is
+    let request = session.prepare(source)
+
+    write_line("-- {request.name}, after {request.references}")
+    write_line(request.source)
+    session.accept(request, CELL_REPLY(LIST[CELL_DIAGNOSTIC](), LOADED_CELL(exports, functions, null)))
+si
+
+fail(source: string, message: string, column: int, length: int) is
+    let request = session.prepare(source)
+    let line = request.prelude_line_count + 1
+    let location = CELL_LOCATION("{request.name}.ghul", line, column, line, column + length)
+    let diagnostic = CELL_DIAGNOSTIC(location, "error", "symbol-not-found", message, LIST[CELL_RELATED]())
+    let outcome = session.accept(request, CELL_REPLY(LIST[CELL_DIAGNOSTIC]([diagnostic]), null))
+
+    DIAGNOSTIC_VIEW.lines(outcome.records, cell_label_for(request.index), source, null) |> each(line => write_line(line))
+si
+
+submit("struct POINT(x: int public)", ["POINT"], [])
+submit("double(n: int) -> int => n * 2", ["double"], ["double"])
+submit("double(s: string) => s", ["double"], ["double"])
+fail("let a = nothing", "symbol not found: 'nothing'", 9, 7)
+submit("partial POINT is y: int => x; si", ["POINT"], [])
+submit("double(4)", [], [])

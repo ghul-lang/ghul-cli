@@ -88,9 +88,10 @@ namespace Ghul.Repl is
             fi
 
             let marker = ": {severity}: "
-            let at = text.index_of(marker, Text.StringComparison.ORDINAL)
+            // Not index_of, which goes by the culture on .NET.
+            let at = 0::(text.length - marker.length) |> Ghul.Pipes.find(i => text.substring(i, marker.length) =~ marker)
 
-            if at < 0 then
+            if !at? then
                 return text
             fi
 
@@ -105,8 +106,8 @@ namespace Ghul.Repl is
             let carets = Text.StringBuilder()
 
             for span in group.spans do
-                let start = System.Math.clamp(span.start_column - 1, 0, line.length)
-                let end = System.Math.clamp(span.end_column - 1, start + 1, System.Math.max(line.length, start + 1))
+                let start = Ghul.Math.clamp(span.start_column - 1, 0, line.length)
+                let end = Ghul.Math.clamp(span.end_column - 1, start + 1, Ghul.Math.max(line.length, start + 1))
 
                 if carets.length < start then
                     carets.append(' ', start - carets.length)
