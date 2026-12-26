@@ -445,6 +445,22 @@ for target in dotnet native; do
     fi
 done
 
+echo "smoke: 'ghul repl' refuses a namespace and keeps the names before it, on both hosts..." >&2
+for target in dotnet native; do
+    printf 'let kept = 41\n\nnamespace Other is f() -> int => 5; si\n\nkept + 1\n' > "$scratch/repl-namespace.txt"
+    dotnet "$cli" repl --target "$target" < "$scratch/repl-namespace.txt" > "$scratch/repl-namespace.out" 2>&1 || {
+        echo "smoke: ghul repl --target $target exited non-zero:" >&2
+        cat "$scratch/repl-namespace.out" >&2
+        exit 1
+    }
+    if ! grep -q "cell-2: 1,1..1,16: error: namespaces aren't supported in the REPL" "$scratch/repl-namespace.out" \
+        || ! grep -q "int: 42" "$scratch/repl-namespace.out" || grep -q "session prelude" "$scratch/repl-namespace.out"; then
+        echo "smoke: ghul repl --target $target didn't refuse a namespace and keep the earlier names:" >&2
+        cat "$scratch/repl-namespace.out" >&2
+        exit 1
+    fi
+done
+
 echo "smoke: 'ghul repl' shows the value a submission ends on..." >&2
 repl_values_in="$scratch/repl-values-in.txt"
 cat > "$repl_values_in" <<'REPL'

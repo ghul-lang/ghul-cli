@@ -1,0 +1,59 @@
+namespace Ghul.Repl is
+    /// Finds a namespace declaration in the text of a cell. Every cell is
+    /// compiled after imports of the session's own, and a namespace can't
+    /// follow those, so a session refuses the cell before compiling it.
+    class NAMESPACE_LINE is
+        MESSAGE: string static => "namespaces aren't supported in the REPL: write the definitions without one"
+
+        /// Where the first namespace declaration in `source` is, from the
+        /// keyword to the end of the name, or null if there isn't one.
+        ///
+        /// - source: the text of the cell
+        /// - path: the name of the file the location is in
+        /// - lines_before: how many lines come before the text in that file
+        find(source: string, path: string, lines_before: int) -> CELL_LOCATION? static is
+            let tokens = SOURCE_TOKENS.of(source)
+            let is_statement_start mut = true
+
+            for i in 0..tokens.count do
+                let token = tokens[i]
+
+                if token.text =~ "\n" \/ token.text =~ ";" then
+                    is_statement_start = true
+                elif is_statement_start /\ token.text =~ "namespace" /\ !token.is_escaped then
+                    let line mut = 1
+                    let line_start mut = 0
+
+                    for j in 0..token.start do
+                        if source[j] == '\n' then
+                            line = line + 1
+                            line_start = j + 1
+                        fi
+                    od
+
+                    let at = lines_before + line
+
+                    return CELL_LOCATION(path, at, token.start - line_start + 1, at, _name_end(tokens, i) - line_start + 1)
+                else
+                    is_statement_start = false
+                fi
+            od
+
+            return null
+        si
+
+        // The end of the dotted name after the keyword at `keyword`, or of
+        // the keyword where no name follows it on the line.
+        _name_end(tokens: Collections.List[SOURCE_TOKEN], keyword: int) -> int static is
+            let end mut = tokens[keyword].end
+            let i mut = keyword + 1
+
+            while i < tokens.count /\ ((tokens[i].is_word /\ !(tokens[i].text =~ "is" /\ !tokens[i].is_escaped)) \/ tokens[i].text =~ ".") do
+                end = tokens[i].end
+                i = i + 1
+            od
+
+            return end
+        si
+    si
+si

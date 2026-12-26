@@ -399,6 +399,19 @@ namespace Ghul.Repl is
             return result
         si
 
+        /// What is wrong with a request whose cell can't be compiled in a
+        /// session at all, or null if nothing is. A host passes it to `accept`
+        /// in place of the compiler's diagnostics, and doesn't compile the cell:
+        /// the compiler would report it against the session's own imports.
+        ///
+        /// - request: the request, as `prepare` returned it
+        refusal_of(request: CELL_REQUEST) -> CELL_DIAGNOSTIC? =>
+            if let location = NAMESPACE_LINE.find(_user_text(request), "{request.name}.ghul", request.prelude_line_count) then
+                CELL_DIAGNOSTIC(location, "error", null, NAMESPACE_LINE.MESSAGE, LIST[CELL_RELATED]())
+            else
+                null
+            fi
+
         // Take the answer to a request. A cell that compiled joins the
         // session, and its names and its own imports are visible to
         // every later one; one that did not leaves the session exactly as

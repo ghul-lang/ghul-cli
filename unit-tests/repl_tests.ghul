@@ -39,6 +39,37 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        refusal_of__points_at_a_namespace_where_the_user_wrote_it() is
+            let session = SESSION();
+
+            _accept(session, "let x = 1\n", LIST[string](["x"]));
+
+            let request = session.prepare("let text = \"a\nb\"\n  namespace Other.Name is f() -> int => 5; si\n");
+            let refusal = session.refusal_of(request)!;
+            let outcome = session.accept(request, CELL_REPLY([refusal], null));
+
+            assert !outcome.is_accepted;
+            assert outcome.diagnostics |> Ghul.Pipes.join("|") =~ "cell-2: 3,3..3,23: error: namespaces aren't supported in the REPL: write the definitions without one" else outcome.diagnostics |> Ghul.Pipes.join("|");
+            assert session.prelude().contains("use cell1.`x");
+        si
+
+        @Test()
+        refusal_of__finds_a_namespace_for_the_whole_cell() is
+            let session = SESSION();
+
+            assert session.refusal_of(session.prepare("namespace Example\n\nlet x = 1\n"))?;
+            assert session.refusal_of(session.prepare("let x = 1; namespace Example is si"))?;
+        si
+
+        @Test()
+        refusal_of__accepts_the_word_anywhere_else() is
+            let session = SESSION();
+
+            assert !session.refusal_of(session.prepare("let x = \"namespace A is\"\n// namespace B is\n/*\nnamespace C is\n*/\n"))?;
+            assert !session.refusal_of(session.prepare("let `namespace = 1\n`namespace + 1\n"))?;
+        si
+
+        @Test()
         prepare__names_each_cell_after_its_position_in_the_session() is
             let session = SESSION(false)
 
