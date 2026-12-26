@@ -17,6 +17,7 @@
         "src/diagnostic_lines.ghul",
         "src/diagnostic_view.ghul",
         "src/loaded_cell.ghul",
+        "src/namespace_line.ghul",
         "src/notebook.ghul",
         "src/script_file.ghul",
         "src/session.ghul",

@@ -202,6 +202,10 @@ definition does:
 a/b
 ```
 
+A cell can't declare a namespace. If you type one, the session reports an
+error, and everything that you defined earlier is still there. Write the
+definitions without the namespace.
+
 ## redefining a name
 
 A new definition of a name replaces the old one for the cells that follow.

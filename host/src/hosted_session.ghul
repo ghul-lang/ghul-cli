@@ -322,6 +322,12 @@ namespace Ghul.Repl.Host is
         si
 
         _submit(source: string, first: Ghul.Repl.CELL_REQUEST, present: ((object?) -> object?)?) -> SUBMIT_RESULT is
+            if let refusal = _session.refusal_of(first) then
+                let refused = _session.accept(first, CELL_REPLY([refusal], null))
+
+                return SUBMIT_RESULT(false, refused.records, null, null, null, false)
+            fi
+
             let request mut = first
             let compiled mut = _backend.compile(request)
 
