@@ -222,7 +222,7 @@ namespace Ghul.Cli is
     // whose chosen host is node fetches one where the machine doesn't have
     // one, and a named wasmtime host fetches itself where it is missing.
     wasm_run_host_problem(manifest_host_wasm: string?, global_host_wasm: string?) -> string? is
-        if Ghul.Project.WASM_HOST_SELECTION.chosen_for_wasm(manifest_host_wasm, global_host_wasm) then
+        if Ghul.Project.WASM_HOST_SELECTION.chosen_for_runtime(manifest_host_wasm, global_host_wasm) !~ "node" then
             return null
         fi
 
@@ -237,8 +237,9 @@ namespace Ghul.Cli is
     // fetched into the cache where it has none. The wasm-built compiler and
     // wasm programs run under it.
     ensure_node(show: bool) -> Result[unit, string] is
-        if Ghul.Project.WASM_HOST_SELECTION.resolve("node")? then
-            return OK(unit())
+        if let executable: string = Ghul.Project.WASM_HOST_SELECTION.resolve("node") then
+            // the one on PATH has already answered `node --version`
+            return if executable =~ "node" then OK(unit()) else node_can_start(executable) fi
         fi
 
         let store = Ghul.Project.NODE_STORE.for_this_user()
@@ -252,6 +253,15 @@ namespace Ghul.Cli is
         fi
 
         work?.finish("Node.js {LOG.version(store.highest_usable() ?? "")} installed")
+
+        return if let executable: string = store.installed() then node_can_start(executable) else OK(unit()) fi
+    si
+
+    // The failure to report where the Node.js at `executable` cannot start.
+    node_can_start(executable: string) -> Result[unit, string] is
+        if let problem: string = Ghul.Project.NODE_RUNTIME.start_problem(executable) then
+            return ERROR(problem)
+        fi
 
         return OK(unit())
     si

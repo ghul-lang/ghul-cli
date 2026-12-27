@@ -66,6 +66,47 @@ namespace Ghul.Project is
             return "node {text}: unsupported version; need {MINIMUM}"
         si
 
+        /// Why the Node.js at `executable` cannot start here, or null where it
+        /// can. It is started to find out, as `node --version`.
+        ///
+        /// - executable: the path of the node executable
+        start_problem(executable: string) -> string? static is
+            let start_info = System.Diagnostics.ProcessStartInfo()
+
+            start_info.file_name = executable
+            start_info.use_shell_execute = false
+            start_info.redirect_standard_output = true
+            start_info.redirect_standard_error = true
+            start_info.argument_list.add("--version")
+
+            try
+                if let process: System.Diagnostics.Process = System.Diagnostics.Process.start(start_info) then
+                    process.standard_output.read_to_end()
+
+                    let errors = process.standard_error.read_to_end()
+
+                    process.wait_for_exit()
+
+                    return if process.exit_code == 0 then null else start_problem_with(errors) fi
+                fi
+            catch e: System.ComponentModel.Win32Exception
+                return "node cannot start: {e.message}"
+            yrt
+
+            return "node cannot start"
+        si
+
+        /// What to report for a Node.js that failed to start, naming the
+        /// package to install where the system lacks the library node needs.
+        ///
+        /// - errors: what it wrote to standard error
+        start_problem_with(errors: string) -> string static =>
+            if errors.contains("libatomic.so.1") then
+                "node cannot start: libatomic.so.1 not found; install libatomic1 (Debian, Ubuntu) or libatomic (Fedora)"
+            else
+                "node cannot start: {errors.trim()}"
+            fi
+
         /// Whether Node.js `major`.`minor` runs a wasm build.
         ///
         /// - major: the major version
