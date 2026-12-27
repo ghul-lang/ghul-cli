@@ -23,7 +23,7 @@ looks for them.
   analysis mode, for the REPL and for ghul-edit. It depends only on
   ghul-runtime, and its manifest covers its folder alone, so it can move to a
   repository of its own. For .NET its files are compiled into `ghul.repl.host`,
-  `ghul.cli` and `ghul.repl`, which name them in their `.ghulproj`.
+  `ghul.cli` and `ghul.repl`: each `.ghulproj` names the ones it takes.
 
 - `cli/src/main.ghul` — the whole tool, packed as `ghul.cli` by
   `cli/ghul-cli.ghulproj`. Strips a leading `--no-cache`, then
