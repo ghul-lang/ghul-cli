@@ -1,0 +1,227 @@
+namespace Ghul.Cli.Tests is
+    use Collections.LIST
+    use Ghul.Cli.Repl.CALL_HINT
+    use Ghul.Cli.Repl.CELL_EDITOR
+    use Ghul.Cli.Repl.EditorInput
+    use Ghul.Cli.Repl.PATH_NAMES
+    use Ghul.Repl.ANALYSIS_CALL
+    use Ghul.Repl.COMPLETION_QUERY
+    use Ghul.Repl.COMPLETIONS
+    use Ghul.Repl.Host.CELL_END
+    use Ghul.Repl.Host.CHECK_ANSWER
+    use Ghul.Repl.Host.Completeness
+    use Ghul.Repl.Host.LINE_CLOSING
+    use IO.Key
+    use IO.KeyCode
+    use IO.Path
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    // What Tab and Enter do in the middle of a call. In these, `take(n: int)`
+    // and `cd(path: string)` are functions, and so are `run` and `runes`.
+    @TestClass()
+    class CALL_TYPING_TESTS is
+        init() is si
+
+        // Types the text, with `\t` for Tab and `\r` for Enter, and gives
+        // what the first cell then is and what was written on the screen.
+        _typed(text: string) -> (cell: string, screen: string) is
+            let keys = LIST[EditorInput]()
+
+            for c in "{text}\r" do
+                let code =
+                    if c == '\t' then
+                        KeyCode.TAB
+                    elif c == '\r' then
+                        KeyCode.ENTER
+                    else
+                        KeyCode.CHARACTER
+                    fi
+
+                keys.add(EditorInput.KEY(Key(code, if code == KeyCode.CHARACTER then c else '\u0000' fi, false, false, false)))
+            od
+
+            let terminal = TYPED_TERMINAL(keys)
+
+            let editor = CELL_EDITOR(
+                (text: string, line: int, column: int) -> COMPLETIONS? =>
+                    COMPLETIONS(
+                        COMPLETION_QUERY.narrow(["cd", "count", "run", "runes", "take"], COMPLETION_QUERY.prefix(text, column - 1)),
+                        Collections.SET[string](["cd", "run", "runes", "take"])),
+                (text: string, line: int, column: int) -> string? => null,
+                null,
+                CELL_END(check),
+                terminal,
+                null)
+
+            editor.call_at = call_at
+
+            let read = editor.read_cell(1)
+
+            return (cell = read?.source ?? "", screen = terminal.written.to_string())
+        si
+
+        // Text is complete if its brackets are closed.
+        check(text: string) -> CHECK_ANSWER static =>
+            CHECK_ANSWER(
+                if text |> Ghul.Pipes.count(c => c == '(') == (text |> Ghul.Pipes.count(c => c == ')')) then
+                    Completeness.COMPLETE
+                else
+                    Completeness.INCOMPLETE
+                fi,
+                if text.starts_with("let") then "let" else "expression" fi)
+
+        call_at(text: string, line: int, column: int) -> ANALYSIS_CALL? static is
+            let before = text.substring(0, column - 1)
+
+            if before.contains("cd(") then
+                return ANALYSIS_CALL(["cd(path: string) -> void"], ["path: string"], 0, 0, true)
+            elif before.contains("take(") then
+                let at = before |> Ghul.Pipes.count(c => c == ',')
+
+                return ANALYSIS_CALL(["take(n: int, m: int) -> int"], ["n: int", "m: int"], 0, at, false)
+            elif before.contains("run(") \/ before.contains("runes(") then
+                return ANALYSIS_CALL(["run(path: string)", "run(id: int)"], ["path: string"], 0, 0, false)
+            fi
+
+            return null
+        si
+
+        _marked(call: ANALYSIS_CALL) -> string => CALL_HINT.lines(call, text => "<{text}>") |> Ghul.Pipes.join("; ") ?? ""
+
+        @Test()
+        tab__on_a_functions_name__opens_its_bracket() is
+            assert _typed("ta\t1, 2)").cell =~ "take(1, 2)\n"
+            assert _typed("take\t1, 2)").cell =~ "take(1, 2)\n"
+        si
+
+        @Test()
+        tab__on_a_function_that_takes_a_string__opens_its_quote() is
+            assert _typed("cd\tsaved\")").cell =~ "cd(\"saved\")\n"
+        si
+
+        @Test()
+        tab__on_a_name_that_is_not_a_function__only_completes_it() is
+            assert _typed("cou\t").cell =~ "count\n"
+        si
+
+        @Test()
+        tab__on_a_name_that_starts_others__lists_them_and_then_opens() is
+            let typed = _typed("ru\t\t3)")
+
+            assert typed.cell =~ "run(3)\n"
+            assert typed.screen.contains("run    runes") else typed.screen
+
+            assert _typed("run\t\t3)").cell =~ "run(3)\n"
+        si
+
+        @Test()
+        tab__in_a_command__does_not_open_a_bracket() is
+            assert _typed(":type take\t").cell =~ ":type take"
+        si
+
+        @Test()
+        tab__where_an_argument_starts__shows_what_the_call_takes() is
+            let first = _typed("take(\t1, 2)")
+
+            assert first.cell =~ "take(1, 2)\n"
+            assert first.screen.contains("take(\u001b[7mn: int\u001b[27m, m: int) -> int") else first.screen
+            assert _typed("take(1, \t2)").screen.contains("take(n: int, \u001b[7mm: int\u001b[27m) -> int")
+        si
+
+        @Test()
+        tab__where_an_argument_starts__the_second_time_offers_names() is
+            assert _typed("take(\t\t\r)").cell.starts_with("take(cd")
+        si
+
+        @Test()
+        enter__closes_a_line_that_only_needs_closing() is
+            assert _typed("cd(\"saved").cell =~ "cd(\"saved\")\n"
+            assert _typed("take(1, take(2, 3").cell =~ "take(1, take(2, 3))\n"
+        si
+
+        @Test()
+        enter__where_more_is_expected__starts_a_line() is
+            assert _typed("take(\r1)").cell =~ "take(\n    1)\n"
+            assert _typed("take(1,\r2)").cell =~ "take(1,\n2)\n"
+            assert _typed("take(1 +\r2)").cell =~ "take(1 +\n2)\n"
+        si
+
+        @Test()
+        enter__in_a_let__starts_a_line() is
+            assert _typed("let a = take(1\r2)\r").cell =~ "let a = take(1\n2)\n"
+        si
+
+        @Test()
+        close__closes_what_is_open_in_turn() is
+            assert LINE_CLOSING.close("f([1, (2") =~ "f([1, (2)])"
+            assert LINE_CLOSING.close("f(\"a b ") =~ "f(\"a b \")"
+            assert LINE_CLOSING.close("f(\"a {{b") =~ "f(\"a {{b}}\")"
+            assert LINE_CLOSING.close("f(\"a, ") =~ "f(\"a, \")"
+            assert LINE_CLOSING.close("f(\")\"") =~ "f(\")\")"
+        si
+
+        @Test()
+        close__of_a_line_that_expects_more__is_null() is
+            for line in ["f(1)", "f(", "f(\"", "f(1, ", "f(1 +", "f [", "f(1]", ""] do
+                assert !LINE_CLOSING.close(line)? else line
+            od
+        si
+
+        @Test()
+        lines__mark_the_parameter_and_put_the_best_first() is
+            assert _marked(ANALYSIS_CALL(["f()", "f(int, int)"], ["int", "int"], 1, 1, false)) =~ "f(int, <int>); f()"
+            assert _marked(ANALYSIS_CALL(["f()"], LIST[string](), 0, 0, false)) =~ "f()"
+        si
+
+        @Test()
+        lines__of_many_overloads__say_how_many_more_there_are() is
+            let shown = CALL_HINT.lines(ANALYSIS_CALL(["f()"] |> Ghul.Pipes.cat(Ghul.Pipes.repeat("f(int)", 8)) |> LIST(), LIST[string](), 0, 0, false), text => text)
+
+            assert shown.count == 7 /\ shown[6] =~ "and 3 more"
+        si
+
+        @Test()
+        start__of_a_path__is_after_its_last_slash() is
+            assert PATH_NAMES.start("cd(\"sa", 6)! == 4
+            assert PATH_NAMES.start("cd(\"saved/wo", 12)! == 10
+            assert PATH_NAMES.start("f(\"a\", \"b/c", 11)! == 10
+            assert !PATH_NAMES.start("cd(sa", 5)?
+            assert !PATH_NAMES.start("cd(\"sa\")", 8)?
+            assert !PATH_NAMES.start("cd(\"{{a}}/b", 9)?
+        si
+
+        @Test()
+        names__are_of_files_and_directories() is
+            let root = Path.join([Path.get_temp_path(), "ghul-paths-{System.Guid.new_guid()}"])
+
+            IO.Directory.create_directory(Path.join([root, "saved"]))
+
+            for name in ["sail.txt", "sum {{1}}", ".secret"] do
+                IO.File.write_all_text(Path.join([root, name]), "")
+            od
+
+            let names = (typed: string) -> string is
+                let line = "f(\"{root}/{typed}"
+
+                return PATH_NAMES.names(line, line.length)! |> Ghul.Pipes.join("|") ?? ""
+            si
+
+            assert names("") =~ "sail.txt|saved/|sum {{{{1}}}}"
+            assert names("sa") =~ "sail.txt|saved/"
+            assert names(".") =~ ".secret"
+            assert names("saved/") =~ ""
+            assert names("absent/x") =~ ""
+
+            IO.Directory.delete(root, true)
+        si
+
+        @Test()
+        unescaped__reads_what_escaped_writes() is
+            for name in ["a", "a \"b\"", "a\\b", "{{a}}", "}}\\{{"] do
+                assert PATH_NAMES.unescaped(PATH_NAMES.escaped(name)) =~ name
+            od
+        si
+    si
+si

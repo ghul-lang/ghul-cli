@@ -1,0 +1,58 @@
+namespace Ghul.Cli.Repl is
+    use Collections.LIST
+    use Ghul.Repl.ANALYSIS_CALL
+
+    /// What a call takes, as lines to show under it.
+    class CALL_HINT is
+        // How many overloads to show.
+        ROWS: int static => 6
+
+        init() is si
+
+        /// Returns a line for each overload. The one that fits the arguments best
+        /// is first, with the parameter that the cursor is at marked.
+        ///
+        /// - call: the call
+        /// - mark: marks some text
+        lines(call: ANALYSIS_CALL, mark: (string) -> string) -> LIST[string] static is
+            let result = LIST[string]([_marked(call, mark)])
+
+            for i in 0..call.signatures.count do
+                if i != call.best /\ result.count < ROWS then
+                    result.add(call.signatures[i])
+                fi
+            od
+
+            if call.signatures.count > ROWS then
+                result.add("and {call.signatures.count - ROWS} more")
+            fi
+
+            return result
+        si
+
+        _marked(call: ANALYSIS_CALL, mark: (string) -> string) -> string static is
+            let text = call.signatures[call.best]
+
+            if call.current < 0 \/ call.current >= call.parameters.count then
+                return text
+            fi
+
+            // The parameters are in the text in order, so each one is looked for
+            // after the one before.
+            let from mut = text.index_of('(') + 1
+            let at mut = -1
+
+            for i in 0..call.current + 1 do
+                at = text.index_of(call.parameters[i], from)
+
+                if at < 0 then
+                    return text
+                fi
+
+                from = at + call.parameters[i].length
+            od
+
+            return "{text.substring(0, at)}{mark(text.substring(at, from - at))}{text.substring(from)}"
+        si
+    si
+si

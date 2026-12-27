@@ -63,11 +63,25 @@ namespace Ghul.Repl.Host is
         spans(text: string) -> LIST[TOKEN_SPAN] static is
             let result = LIST[TOKEN_SPAN]()
 
-            // What the text is inside of, innermost last: true for a
-            // string literal, false for the code in one of its
-            // interpolations.
+            _split(text, LIST[bool](), result)
+
+            return result
+        si
+
+        // Whether the end of some text is inside a string literal that it
+        // leaves open. The code in an interpolation isn't.
+        ends_in_string(text: string) -> bool static is
             let open = LIST[bool]()
 
+            _split(text, open, LIST[TOKEN_SPAN]())
+
+            return open.count > 0 /\ open[open.count - 1]
+        si
+
+        // Adds the runs to `result`, and leaves in `open` what the end of
+        // the text is inside of, innermost last: true for a string literal,
+        // false for the code in one of its interpolations.
+        _split(text: string, open: LIST[bool], result: LIST[TOKEN_SPAN]) static is
             let length = text.length
             let i mut = 0
 
@@ -86,8 +100,6 @@ namespace Ghul.Repl.Host is
                     i = start + 1
                 fi
             od
-
-            return result
         si
 
         // One run inside a string literal, returning where it ends.

@@ -7,7 +7,8 @@ namespace Ghul.Repl is
     /// - name: the name
     /// - kind_label: what kind of thing it names, if the compiler says
     /// - description: its declaration
-    class ANALYSIS_COMPLETION(name: string, kind_label: string?, description: string);
+    /// - is_function: whether it names a function or a method
+    class ANALYSIS_COMPLETION(name: string, kind_label: string?, description: string, is_function: bool);
 
     /// Something the compiler reports about a file.
     ///
@@ -41,7 +42,14 @@ namespace Ghul.Repl is
     /// - parameters: the parameters of the one that fits best
     /// - best: the index of that one
     /// - current: the index of the parameter that the position is in
-    class ANALYSIS_CALL(signatures: Collections.List[string], parameters: Collections.List[string], best: int, current: int);
+    /// - wants_string: whether that parameter is a string in every one of them. It is false for a compiler that doesn't say
+    class ANALYSIS_CALL(
+        signatures: Collections.List[string],
+        parameters: Collections.List[string],
+        best: int,
+        current: int,
+        wants_string: bool
+    );
 
     /// The requests that `ghul-compiler --analyse` reads, and the replies that it writes. Each is one line of JSON. Lines
     /// and columns are from 1.
@@ -159,12 +167,21 @@ namespace Ghul.Repl is
             fi
 
             let best = Ghul.Math.clamp(number(reply, "best_signature_index"), 0, all.count - 1)
+            let current = number(reply, "current_parameter_index")
 
             return ANALYSIS_CALL(
                 all |> Ghul.Pipes.map(s => text(s, "label") ?? "") |> LIST(),
                 texts(all[best], "parameters"),
                 best,
-                number(reply, "current_parameter_index"))
+                current,
+                all |> Ghul.Pipes.all(s => _is_string(s, current)))
+        si
+
+        // Whether a parameter of a signature is a string.
+        _is_string(signature: Value, index: int) -> bool static is
+            let flags = items(signature, "string_parameters")
+
+            return index >= 0 /\ index < flags.count /\ (Json.as_bool(flags[index]) ?? false)
         si
 
         /// Reads the reply to `complete`: every name that the position can have. The overloads of a function each have the
@@ -173,7 +190,14 @@ namespace Ghul.Repl is
             let result = LIST[ANALYSIS_COMPLETION]()
 
             for item in items(parse(line), "items") do
-                result.add(ANALYSIS_COMPLETION(text(item, "name") ?? "", text(item, "kind_label"), text(item, "description") ?? ""))
+                // The kinds are those of the Language Server Protocol: 2 is a method, and 3 a function.
+                let kind = number(item, "kind")
+
+                result.add(ANALYSIS_COMPLETION(
+                    text(item, "name") ?? "",
+                    text(item, "kind_label"),
+                    text(item, "description") ?? "",
+                    kind == 2 \/ kind == 3))
             od
 
             return result

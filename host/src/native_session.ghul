@@ -387,6 +387,8 @@ namespace Ghul.Repl.Host is
             return result
         si
 
+        call(text: string, line: int, column: int) -> ANALYSIS_CALL? => _analysis.call(text, line, column)
+
         diagnostics(text: string) -> Collections.List[CELL_DIAGNOSTIC]? => _analysis.diagnostics(text)
 
         check(text: string) -> Completeness is

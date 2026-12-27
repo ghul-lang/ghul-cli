@@ -1,7 +1,9 @@
 namespace Ghul.Repl.Host is
     use Collections.LIST
     use Ghul.Repl.CELL_DIAGNOSTIC
+    use Ghul.Repl.ANALYSIS_CALL
     use Ghul.Repl.ANALYSIS_COMPLETION
+    use Ghul.Repl.ANALYSIS_MESSAGES
     use Ghul.Repl.ANALYSIS_REQUESTS
     use Ghul.Repl.CELL_REQUEST
     use Ghul.Repl.SESSION
@@ -250,6 +252,20 @@ namespace Ghul.Repl.Host is
             fi
 
             return ANALYSIS_REQUESTS.signature(reply)
+        si
+
+        // The call that a line and column of the text, from 1, is in the
+        // arguments of, or null where there isn't one.
+        call(text: string, line: int, column: int) -> ANALYSIS_CALL? is
+            let request = _session.prepare(text)
+
+            if !_edit(request)? then
+                return null
+            fi
+
+            let reply = _ask(ANALYSIS_REQUESTS.call(INPUT_PATH, request, line, column), "signature")
+
+            return if reply? then ANALYSIS_MESSAGES.called(reply) else null fi
         si
 
         close() is

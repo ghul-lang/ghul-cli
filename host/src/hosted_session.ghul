@@ -427,6 +427,10 @@ namespace Ghul.Repl.Host is
         hover(text: string, line: int, column: int) -> string? =>
             _analysis?.hover(text, line, column)
 
+        // The call that a line and column of text not yet submitted is in.
+        call(text: string, line: int, column: int) -> ANALYSIS_CALL? =>
+            _analysis?.call(text, line, column)
+
         // What compiling text not yet submitted would report.
         diagnostics(text: string) -> Collections.List[CELL_DIAGNOSTIC]? =>
             _analysis?.diagnostics(text)

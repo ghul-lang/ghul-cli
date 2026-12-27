@@ -1,8 +1,11 @@
 namespace Ghul.Cli.Repl is
+    use Ghul.Repl.ANALYSIS_CALL
     use Ghul.Repl.COMPLETION_MENU
+    use Ghul.Repl.COMPLETIONS
     use Ghul.Repl.COMPLETION_QUERY
     use Ghul.Repl.Host.CELL_END
     use Ghul.Repl.Host.CellStep
+    use Ghul.Repl.Host.GHUL_LEXER
     use Ghul.Repl.Host.LINE_SPANS
     use Collections.LIST
     use IO.KeyCode
@@ -22,12 +25,13 @@ namespace Ghul.Cli.Repl is
     // end of a line, Ctrl-Left and Ctrl-Right (or Alt-B and Alt-F) move by
     // a word, Ctrl-U and Ctrl-K delete to either end of the line, Ctrl-W
     // deletes the word before the cursor, Ctrl-L clears the screen, Tab
-    // completes and then offers a menu, Shift-Tab shows what the name at
+    // completes and then offers a menu, or in a call without anything typed
+    // shows what the call takes, Shift-Tab shows what the name at
     // the cursor is, a paste is taken as it is, and Ctrl-D in an empty
     // cell ends the input.
     // Ctrl-C abandons the cell to history and starts it again.
     class CELL_EDITOR(
-        _complete: (string, int, int) -> Collections.List[string]?,
+        _complete: (string, int, int) -> COMPLETIONS?,
         _hover: (string, int, int) -> string?,
         _palette: PALETTE?,
         _end: CELL_END,
@@ -59,6 +63,17 @@ namespace Ghul.Cli.Repl is
         /// the cursor. Unless this is changed, that text is the part of a
         /// ghūl name before the cursor.
         completion_start: (string, int) -> int public
+
+        /// Finds the call that a position is in the arguments of, or returns
+        /// null if it isn't in one. It is given the text, and the line and
+        /// column from 1. Tab uses it to open the brackets after a function's
+        /// name, and to show what a call takes. It is null at first, and Tab
+        /// then doesn't do either.
+        call_at: ((string, int, int) -> ANALYSIS_CALL?)? public
+
+        // Whether the last key was a Tab that only listed something below
+        // the cell, so that another one goes on from there.
+        _is_listed: bool
 
         /// Text to show in front of the cell's number in the prompt, such
         /// as the current directory and a space. It is empty at first.
@@ -127,6 +142,7 @@ namespace Ghul.Cli.Repl is
             _end.clear()
             _draft = null
             _menu = null
+            _is_listed = false
 
             _cursor_screen_row = 0
             _top = 0
@@ -154,6 +170,10 @@ namespace Ghul.Cli.Repl is
 
                     continue
                 fi
+
+                let was_listed = _is_listed
+
+                _is_listed = false
 
                 let key = (cast EditorInput.KEY(read)).key
                 let is_control = key.control
@@ -192,6 +212,10 @@ namespace Ghul.Cli.Repl is
                         if !_buffer.is_on_last_line then
                             _buffer.new_line()
                         else
+                            if let closed = _end.closed(_buffer.lines) then
+                                _buffer.replace_line(closed)
+                            fi
+
                             let lines = _buffer.lines
                             let step = _end.step_for(lines)
 
@@ -251,7 +275,7 @@ namespace Ghul.Cli.Repl is
                     if key.shift then
                         _hover_at()
                     else
-                        _complete_at()
+                        _complete_at(was_listed)
                     fi
                 else
                     if is_control /\ key.character == 'a' then
@@ -314,24 +338,44 @@ namespace Ghul.Cli.Repl is
         si
 
         // One name on offer is written in. Several are written in as far
-        // as they agree, and listed below the cell.
-        _complete_at() is
-            let offered = _complete(_buffer.text, _buffer.row + 1, _buffer.column + 1)
+        // as they agree, and listed below the cell. A function's name that is
+        // then whole gets its opening bracket. Where an argument starts, what
+        // the call takes is shown first.
+        _complete_at(was_listed: bool) is
+            if !was_listed /\ _is_at_argument /\ _show_call() then
+                _is_listed = true
 
-            if !offered? \/ offered.count == 0 then
                 return
             fi
+
+            let answer = _complete(_buffer.text, _buffer.row + 1, _buffer.column + 1)
+
+            if !answer? \/ answer.names.count == 0 then
+                return
+            fi
+
+            let offered = answer.names
 
             let start = Ghul.Math.clamp(completion_start(_buffer.line, _buffer.column), 0, _buffer.column)
             let typed = _buffer.line.substring(start, _buffer.column - start)
             let extension = COMPLETION_QUERY.extension(typed, offered)
+            let is_function = answer.functions.contains("{typed}{extension}")
 
             if extension.length > 0 then
                 _buffer.insert(extension)
 
                 if offered.count > 1 then
                     _show_below(COMPLETION_QUERY.columns(offered, _width, 6))
+                    _is_listed = true
+                elif is_function then
+                    _open_call()
                 fi
+            elif is_function /\ (offered.count == 1 \/ was_listed) then
+                // The name is whole, and any others have been listed.
+                _open_call()
+            elif is_function then
+                _show_below(COMPLETION_QUERY.columns(offered, _width, 6))
+                _is_listed = true
             elif offered.count > 1 then
                 // Nothing more they share: a Tab now offers them to choose
                 // from, the first written in.
@@ -341,6 +385,66 @@ namespace Ghul.Cli.Repl is
                 _menu_start = start
                 _buffer.replace_before_cursor(start, menu.chosen)
             fi
+        si
+
+        // The text of the cell before the cursor.
+        _before_cursor: string is
+            let result = Text.StringBuilder()
+
+            for i in 0.._buffer.row do
+                result.append(_buffer.lines[i])
+                result.append('\n')
+            od
+
+            result.append(_buffer.line.substring(0, _buffer.column))
+
+            return result.to_string()
+        si
+
+        _is_command: bool => _buffer.lines[0].trim_start().starts_with(":")
+
+        // Whether an argument of a call could start at the cursor.
+        _is_at_argument: bool is
+            let before = _before_cursor
+            let text = before.trim_end()
+
+            return (text.ends_with("(") \/ text.ends_with(",")) /\ !_is_command /\ !GHUL_LEXER.ends_in_string(before)
+        si
+
+        // Shows what the call around the cursor takes, or returns false if
+        // it isn't in one.
+        _show_call() -> bool is
+            if let ask = call_at, call = ask(_buffer.text, _buffer.row + 1, _buffer.column + 1) then
+                _show_below(CALL_HINT.lines(call, text => "{_escape}[7m{text}{_escape}[27m"))
+
+                return true
+            fi
+
+            return false
+        si
+
+        // Writes in what starts a call of the function's name before the
+        // cursor: a bracket, and a quote if the argument has to be a string.
+        // If something that could be a call's follows the name, it doesn't.
+        _open_call() is
+            let line = _buffer.line
+            let column = _buffer.column
+
+            if _is_command \/ !call_at? then
+                return
+            fi
+
+            if column < line.length /\ (line[column] == '(' \/ line[column] == '[' \/ line[column].is_letter_or_digit \/ line[column] == '_') then
+                return
+            fi
+
+            let lines = LIST[string](_buffer.lines)
+
+            lines[_buffer.row] = "{line.substring(0, column)}({line.substring(column)}"
+
+            let call = call_at(lines |> Ghul.Pipes.join("\n"), _buffer.row + 1, column + 2)
+
+            _buffer.insert(if call?.wants_string ?? false then "(\"" else "(" fi)
         si
 
         // A key while the menu is shown. Tab, Right and Down move to the

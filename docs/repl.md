@@ -244,7 +244,7 @@ At a terminal you edit the whole cell in place, however many lines it has.
 | key | what it does |
 | --- | --- |
 | Up, Down | move between the lines of the cell, and into history past its first or last line |
-| Enter on the last line | submit the cell, or start a new line if the cell stays open |
+| Enter on the last line | submit the cell, or start a new line if the cell stays open. On a call that you haven't closed, close it and submit it |
 | Enter on an earlier line | start a new line there |
 | Alt-Enter | submit the cell from any line, and show the value it ends on |
 | Backspace at the start of a line | join the line to the line above |
@@ -253,7 +253,7 @@ At a terminal you edit the whole cell in place, however many lines it has.
 | Ctrl-U, Ctrl-K | delete to the start or the end of the line |
 | Ctrl-W | delete the word before the cursor |
 | Ctrl-L | clear the screen |
-| Tab | complete the name at the cursor |
+| Tab | complete the name or the path at the cursor. At the start of an argument, show what the call takes |
 | Shift-Tab | show what the name at the cursor is, as `:hover` does |
 | Ctrl-D in an empty cell | leave the session |
 
@@ -286,6 +286,31 @@ Tab again opens the list so that you can choose from it. Tab, Right and Down
 move to the next name. Shift-Tab, Left and Up move back. The session writes
 each name into the cell as you move to it. Enter keeps the name. Escape
 restores what you typed. Any other key keeps the name and carries on typing.
+
+If the name is a function's, Tab writes the `(` after it as well, and the
+opening quote if the function's first argument has to be a string. If other
+names start with the whole name, as `take_while` starts with `take`, the first
+Tab lists them and the next writes the `(`.
+
+At the start of an argument, after `(` or `,`, Tab shows the parameters of the
+function below the cell, with the current one marked. If the function has
+overloads, the one that fits best is first:
+
+```plaintext
+4> area(2.0, 
+area(w: double, h: double) -> double
+area(r: double) -> double
+```
+
+Tab again lists the names that you can write there.
+
+In a string, Tab completes the names of files and directories. It writes a `/`
+after a directory's name. To see names that start with a dot, type the dot.
+
+You don't have to close a call that is one line. If the line only needs its
+quotes and brackets closing, Enter closes them and submits the cell, so you can
+type `area(2.0` or `read("notes.txt` and press Enter. To carry on with the call
+on another line, end the line with a comma, an operator or an opening bracket.
 
 ## Ctrl-C
 
