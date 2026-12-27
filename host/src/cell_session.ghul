@@ -92,6 +92,10 @@ namespace Ghul.Repl.Host is
         /// The declaration at a line and column of text not yet submitted.
         hover(text: string, line: int, column: int) -> string?;
 
+        /// The call that a line and column of text not yet submitted is in the
+        /// arguments of, or null if it isn't in one or that cannot be answered.
+        call(text: string, line: int, column: int) -> ANALYSIS_CALL? => null
+
         /// What compiling text not yet submitted would report.
         diagnostics(text: string) -> Collections.List[Ghul.Repl.CELL_DIAGNOSTIC]?;
 

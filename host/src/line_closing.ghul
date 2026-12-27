@@ -1,0 +1,75 @@
+namespace Ghul.Repl.Host is
+    use Collections.LIST
+
+    // What finishes a line that stops in the middle of a call, such as
+    // `run("clock"`: the quotes and brackets that it leaves open, closed in
+    // turn.
+    class LINE_CLOSING is
+        init() is si
+
+        // The line with what it leaves open closed, or null if it doesn't
+        // leave anything open, or if it stops where more is expected: after
+        // an opening bracket or quote, a comma or an operator.
+        close(line: string) -> string? static is
+            let text = line.trim_end()
+            let open = LIST[char]()
+            let last mut = TokenKind.PLAIN
+
+            for span in GHUL_LEXER.spans(text) do
+                let c = text[span.start]
+
+                last = span.kind
+
+                if span.kind == TokenKind.STRING /\ c == '"' then
+                    if _ends_with(open, '"') then open.remove_at(open.count - 1) else open.add('"') fi
+                elif span.kind == TokenKind.PUNCTUATION \/ span.kind == TokenKind.PLAIN then
+                    case c
+                    when '(' then open.add(')')
+                    when '[' then open.add(']')
+                    when '{' then open.add('}')
+                    when ')', ']', '}' then
+                        if !_ends_with(open, c) then
+                            return null
+                        fi
+
+                        open.remove_at(open.count - 1)
+                    else
+                    esac
+                fi
+            od
+
+            if open.count == 0 then
+                return null
+            fi
+
+            let is_in_string = _ends_with(open, '"')
+            let end = text[text.length - 1]
+
+            if is_in_string then
+                // Only the quote that starts the literal is a run of its own
+                // here with the literal still open.
+                if end == '"' /\ last == TokenKind.STRING then
+                    return null
+                fi
+            elif last == TokenKind.OPERATOR \/ end == '(' \/ end == '[' \/ end == '{' \/ end == ',' then
+                return null
+            fi
+
+            // The spaces at the end of an open string are part of it.
+            let result = Text.StringBuilder()
+
+            result.append(if is_in_string then line else text fi)
+
+            let at mut = open.count - 1
+
+            while at >= 0 do
+                result.append(open[at])
+                at = at - 1
+            od
+
+            return result.to_string()
+        si
+
+        _ends_with(open: LIST[char], c: char) -> bool static => open.count > 0 /\ open[open.count - 1] == c
+    si
+si

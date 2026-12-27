@@ -6,6 +6,7 @@
     "targets": ["native"],
     "sources": [
         "src/cell_end.ghul",
+        "src/line_closing.ghul",
         "src/completeness.ghul",
         "src/indentation.ghul"
     ],

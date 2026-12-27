@@ -42,7 +42,9 @@ namespace Ghul.Repl is
         si
 
         /// The names in the reply to `complete` that start with what is typed
-        /// before the position, without those the session itself declares.
+        /// before the position, without those the session itself declares and
+        /// without operators. There aren't any inside a string literal, except
+        /// in the code of an interpolation.
         ///
         /// - reply: the reply
         /// - text: the text that was asked about, without its prelude
@@ -52,8 +54,12 @@ namespace Ghul.Repl is
             let typed = name_before(text, line, column)
             let result = LIST[ANALYSIS_COMPLETION]()
 
+            if _is_in_string(text, line, column) then
+                return result
+            fi
+
             for name in ANALYSIS_MESSAGES.names(reply) do
-                if !_is_machinery(name.name) /\ COMPLETION_QUERY.extends(name.name, typed) then
+                if _is_identifier(name.name) /\ !_is_machinery(name.name) /\ COMPLETION_QUERY.extends(name.name, typed) then
                     result.add(name)
                 fi
             od
@@ -67,6 +73,16 @@ namespace Ghul.Repl is
         /// - reply: the reply
         signature(reply: string) -> string? static =>
             if let signature = text_of(reply, "signature") /\ signature.length > 0 then signature else null fi
+
+        /// Asks about the call that a position is in the arguments of, after
+        /// an `edit`. `ANALYSIS_MESSAGES.called` reads the reply.
+        ///
+        /// - path: the path that the text was given with
+        /// - request: the text, with its prelude
+        /// - line: the line in the text, from 1
+        /// - column: the column in that line, from 1
+        call(path: string, request: CELL_REQUEST, line: int, column: int) -> string static =>
+            ANALYSIS_MESSAGES.call(path, line + request.prelude_line_count, column)
 
         /// The part of a name that ends at a position in some text, which is
         /// what completion completes.
@@ -102,6 +118,26 @@ namespace Ghul.Repl is
             else
                 null
             fi
+
+        // An operator isn't, and nor is a name with `$` in it that the
+        // compiler made up.
+        _is_identifier(name: string) -> bool static =>
+            name.length > 0 /\
+            (name[0].is_letter \/ name[0] == '_') /\
+            (name |> Ghul.Pipes.all(c => c.is_letter_or_digit \/ c == '_'))
+
+        _is_in_string(text: string, line: int, column: int) -> bool static is
+            let lines = text.split(['\n'])
+
+            if line < 1 \/ line > lines.count then
+                return false
+            fi
+
+            let before = lines |> Ghul.Pipes.take(line - 1) |> Ghul.Pipes.map(l => "{l}\n") |> string()
+            let end = Ghul.Math.clamp(column - 1, 0, lines[line - 1].length)
+
+            return Host.GHUL_LEXER.ends_in_string("{before}{lines[line - 1].substring(0, end)}")
+        si
 
         // Names that the session declares and the user didn't: each cell's
         // namespace, that of the text, and the entry its statements are in.

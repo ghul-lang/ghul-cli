@@ -82,7 +82,8 @@ namespace Ghul.Cli.Tests is
                 CHECK_ANSWER(if text.trim().ends_with("then") then Completeness.INCOMPLETE else Completeness.COMPLETE fi, null)
 
             let editor = CELL_EDITOR(
-                (text: string, line: int, column: int) -> Collections.List[string]? => LIST[string](offered),
+                (text: string, line: int, column: int) -> Ghul.Repl.COMPLETIONS? =>
+                    Ghul.Repl.COMPLETIONS(LIST[string](offered), Collections.SET[string]()),
                 (text: string, line: int, column: int) -> string? => null,
                 null,
                 CELL_END(check),
@@ -116,7 +117,7 @@ namespace Ghul.Cli.Tests is
             let terminal = TYPED_TERMINAL(typed)
 
             let editor = CELL_EDITOR(
-                (text: string, line: int, column: int) -> Collections.List[string]? => null,
+                (text: string, line: int, column: int) -> Ghul.Repl.COMPLETIONS? => null,
                 (text: string, line: int, column: int) -> string? => null,
                 null,
                 CELL_END((text: string) -> CHECK_ANSWER => CHECK_ANSWER(Completeness.INCOMPLETE, null)),

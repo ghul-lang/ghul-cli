@@ -1,0 +1,59 @@
+namespace Ghul.Cli.Tests is
+    use Ghul.Repl.ANALYSIS_REQUESTS
+    use Ghul.Repl.Host.GHUL_LEXER
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    // Which of the analyser's names Tab offers.
+    @TestClass()
+    class ANALYSIS_COMPLETIONS_TESTS is
+        init() is si
+
+        // The names offered at the end of some text, when the analyser
+        // gives `names`.
+        _offered(names: Collections.Iterable[string], text: string) -> string is
+            let items = names |> Ghul.Pipes.map(name => "{{\"name\":\"{name}\",\"description\":\"\"}}") |> Ghul.Pipes.join(",")
+            let lines = text.split(['\n'])
+            let reply = "{{\"kind\":\"completion\",\"items\":[{items}]}}"
+            let offered = ANALYSIS_REQUESTS.completions(reply, text, lines.count, lines[lines.count - 1].length + 1)
+
+            return offered |> Ghul.Pipes.map(o => o.name) |> Ghul.Pipes.join(" ") ?? ""
+        si
+
+        @Test()
+        completions__leaves_out_operators_and_made_up_names() is
+            assert _offered(["+", "|>", "write", "_kept", "$globals", "MAYBE$1", "x2"], "") =~ "write _kept x2"
+        si
+
+        @Test()
+        completions__in_a_string__offers_nothing() is
+            assert _offered(["write", "west"], "let a = \"w") =~ ""
+            assert _offered(["write", "west"], "let a = \"") =~ ""
+            assert _offered(["write", "west"], "let a = \"{{b}} w") =~ ""
+        si
+
+        @Test()
+        completions__in_an_interpolation__offers_names() is
+            assert _offered(["write", "west"], "let a = \"{{w") =~ "write west"
+            assert _offered(["write", "west"], "let a = \"{{f(\"b\", w") =~ "write west"
+        si
+
+        @Test()
+        completions__after_a_string__offers_names() is
+            assert _offered(["write", "west"], "f(\"b\", w") =~ "write west"
+            assert _offered(["write", "west"], "let c = '\"'; w") =~ "write west"
+            assert _offered(["write", "west"], "let a = \"b\nw") =~ "write west"
+            assert _offered(["write", "west"], "// say \"b\nw") =~ "write west"
+        si
+
+        @Test()
+        ends_in_string__is_about_the_innermost_literal() is
+            assert !GHUL_LEXER.ends_in_string("")
+            assert GHUL_LEXER.ends_in_string("\"a\\\"")
+            assert !GHUL_LEXER.ends_in_string("\"a\\\\\"")
+            assert GHUL_LEXER.ends_in_string("\"{{f(\"b")
+            assert GHUL_LEXER.ends_in_string("\"{{{{a")
+        si
+    si
+si

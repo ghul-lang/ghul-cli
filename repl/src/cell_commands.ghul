@@ -184,13 +184,23 @@ namespace Ghul.Repl is
         /// - line: the line, from 1
         /// - column: the column in that line, from 1
         names(text: string, line: int, column: int) -> Future[Collections.List[string]?] is
+            let offered = await completions(text, line, column)
+
+            return offered?.names
+        si
+
+        /// The names that `names` gives, and which of them are functions. The
+        /// arguments are the same.
+        completions(text: string, line: int, column: int) -> Future[COMPLETIONS?] is
             let offered = await host.complete(text, line, column)
 
             if !offered? then
                 return null
             fi
 
-            return COMPLETION_QUERY.narrow(offered |> Ghul.Pipes.map(o => o.name), ANALYSIS_REQUESTS.name_before(text, line, column))
+            return COMPLETIONS(
+                COMPLETION_QUERY.narrow(offered |> Ghul.Pipes.map(o => o.name), ANALYSIS_REQUESTS.name_before(text, line, column)),
+                offered |> Ghul.Pipes.filter(o => o.is_function) |> Ghul.Pipes.map(o => o.name) |> Collections.SET())
         si
 
         /// The type of an expression, or null if the compiler can't say. The

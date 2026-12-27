@@ -1,0 +1,139 @@
+namespace Ghul.Cli.Repl is
+    use Collections.LIST
+    use Ghul.Repl.COMPLETION_QUERY
+    use Ghul.Repl.Host.GHUL_LEXER
+    use Ghul.Repl.Host.TokenKind
+    use Text.StringBuilder
+
+    /// Completes the names of files and directories in a string literal.
+    class PATH_NAMES is
+        init() is si
+
+        /// Returns where the text of the string literal that the cursor is in
+        /// starts, or null if the cursor isn't in one, or if an interpolation
+        /// comes before the cursor in it.
+        ///
+        /// - line: the line
+        /// - column: the cursor's column, from 0
+        string_start(line: string, column: int) -> int? static is
+            let before = line.substring(0, Ghul.Math.clamp(column, 0, line.length))
+
+            if !GHUL_LEXER.ends_in_string(before) then
+                return null
+            fi
+
+            let spans = GHUL_LEXER.spans(before)
+            let at mut = spans.count - 1
+
+            while at >= 0 do
+                let span = spans[at]
+
+                if span.kind != TokenKind.STRING /\ span.kind != TokenKind.ESCAPE then
+                    return null
+                elif span.kind == TokenKind.STRING /\ before[span.start] == '"' then
+                    return span.start + 1
+                fi
+
+                at = at - 1
+            od
+
+            return null
+        si
+
+        /// Returns where the part of a path that Tab completes starts, which is
+        /// after its last slash, or null if the cursor isn't in a string literal.
+        ///
+        /// - line: the line
+        /// - column: the cursor's column, from 0
+        start(line: string, column: int) -> int? static =>
+            if let start = string_start(line, column) then
+                start + line.substring(start, column - start).last_index_of('/') + 1
+            else
+                null
+            fi
+
+        /// Returns the names that the part of a path before the cursor can be, as
+        /// they are written in a string literal, or null if the cursor isn't in
+        /// one. A directory's name ends with a slash. A name that starts with a
+        /// dot is there only if the part that is typed starts with one.
+        ///
+        /// - line: the line
+        /// - column: the cursor's column, from 0
+        names(line: string, column: int) -> Collections.List[string]? static is
+            let start = string_start(line, column)
+
+            if !start? then
+                return null
+            fi
+
+            let typed = line.substring(start, column - start)
+            let slash = typed.last_index_of('/')
+            let last = typed.substring(slash + 1)
+            let result = LIST[string]()
+
+            for name in _names_in(unescaped(typed.substring(0, slash + 1))) do
+                if !name.starts_with(".") \/ last.starts_with(".") then
+                    result.add(escaped(name))
+                fi
+            od
+
+            return COMPLETION_QUERY.narrow(result, last)
+        si
+
+        // The names in a directory, or none if it can't be read.
+        _names_in(directory: string) -> LIST[string] static is
+            let result = LIST[string]()
+
+            try
+                for path in IO.Directory.get_file_system_entries(if directory.length == 0 then "." else directory fi) do
+                    result.add("{IO.Path.get_file_name(path)}{if IO.Directory.exists(path) then "/" else "" fi}")
+                od
+            catch e: Ghul.Exception
+                result.clear()
+            yrt
+
+            return result
+        si
+
+        /// Writes a name as it is in a string literal.
+        ///
+        /// - name: the name
+        escaped(name: string) -> string static is
+            let result = StringBuilder()
+
+            for c in name do
+                if c == '"' \/ c == '\\' then
+                    result.append('\\')
+                elif c == '{' \/ c == '}' then
+                    result.append(c)
+                fi
+
+                result.append(c)
+            od
+
+            return result.to_string()
+        si
+
+        /// Reads a name that `escaped` wrote.
+        ///
+        /// - text: what is between the quotes
+        unescaped(text: string) -> string static is
+            let result = StringBuilder()
+            let at mut = 0
+
+            while at < text.length do
+                let c = text[at]
+
+                // The character after any of these is the one that is meant.
+                if (c == '\\' \/ c == '{' \/ c == '}') /\ at + 1 < text.length then
+                    at = at + 1
+                fi
+
+                result.append(text[at])
+                at = at + 1
+            od
+
+            return result.to_string()
+        si
+    si
+si

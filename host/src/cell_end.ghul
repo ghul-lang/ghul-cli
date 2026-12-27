@@ -32,7 +32,10 @@ namespace Ghul.Repl.Host is
     //   something up for what follows, and holds the cell open for more,
     //   as does an if, a case, a loop or a try written over several
     //   lines.
-    // - Unfinished text waits for another line. Text that can never be
+    // - One line that only needs its quotes and brackets closing to be
+    //   submitted, such as `run("clock"`, is closed and submitted: the editor
+    //   asks `closed` for it first.
+    // - Other unfinished text waits for another line. Text that can never be
     //   finished is submitted so its errors are reported, once every block
     //   it opens has been closed.
     //
@@ -89,6 +92,24 @@ namespace Ghul.Repl.Host is
             else
                 return if is_held(lines) then CellStep.WAIT else CellStep.SUBMIT fi
             esac
+        si
+
+        // The text of a cell of one line with the quotes and brackets that it
+        // leaves open closed, if Enter then submits it, or null.
+        closed(lines: Collections.List[string]) -> string? is
+            if lines.count != 1 \/ lines[0].trim().starts_with(":") \/ completeness(lines) == Completeness.COMPLETE then
+                return null
+            fi
+
+            if let text = LINE_CLOSING.close(lines[0]) then
+                let finished = LIST[string]([text])
+
+                if completeness(finished) == Completeness.COMPLETE /\ !is_held(finished) then
+                    return text
+                fi
+            fi
+
+            return null
         si
 
         // The text a step submits: the cell without the blank or `.` line

@@ -1,6 +1,12 @@
 namespace Ghul.Repl is
     use Collections.LIST
 
+    /// What can follow some text.
+    ///
+    /// - names: the names, each once and in order
+    /// - functions: those of them that name functions, so that a call can follow
+    class COMPLETIONS(names: Collections.List[string], functions: Collections.SET[string]);
+
     // Asking for completions of a name partly typed. The analyser answers
     // with every name that fits where the name is, and the answer is
     // narrowed here to the names that start with what has been typed.

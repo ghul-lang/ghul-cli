@@ -34,5 +34,6 @@
     <GhulSources Include="src/**/*.ghul" />
     <GhulSources Include="../editor-support/src/completion.ghul" />
     <GhulSources Include="../editor-support/src/analysis_messages.ghul" />
+    <GhulSources Include="../editor-support/src/lexer.ghul" />
   </ItemGroup>
 </Project>

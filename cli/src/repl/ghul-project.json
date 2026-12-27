@@ -5,12 +5,14 @@
     "kind": "library",
     "targets": ["native"],
     "sources": [
+        "call_hint.ghul",
         "cell_buffer.ghul",
         "cell_editor.ghul",
         "continuation.ghul",
         "diagnostic_colours.ghul",
         "editor_terminal.ghul",
-        "line_history.ghul"
+        "line_history.ghul",
+        "path_names.ghul"
     ],
     "dependencies": {
         "ghul-runtime": { "version": ">=64.0.0" },

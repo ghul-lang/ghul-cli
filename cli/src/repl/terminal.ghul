@@ -167,14 +167,27 @@ namespace Ghul.Cli.Repl is
 
                 _colours = _palette()
                 _editor = CELL_EDITOR(
-                    (text, line, column) => _commands.names(text, line, column).result,
+                    (text, line, column) => _names(text, line, column),
                     (text, line, column) => _current?.hover(text, line, column),
                     _colours,
                     CELL_END(check_ending),
                     CONSOLE_TERMINAL(),
                     HISTORY_STORE(HISTORY_STORE.default_path(), 1000))
+
+                _editor!.completion_start = (line, column) =>
+                    PATH_NAMES.start(line, column) ?? column - Ghul.Repl.COMPLETION_QUERY.prefix(line, column).length
+
+                _editor!.call_at = (text, line, column) => _current?.call(text, line, column)
             fi
         si
+
+        // What Tab offers: names of files in a string, and names in code.
+        _names(text: string, line: int, column: int) -> Ghul.Repl.COMPLETIONS? =>
+            if let paths = PATH_NAMES.names(text.split(['\n'])[line - 1], column - 1) then
+                Ghul.Repl.COMPLETIONS(paths, Collections.SET[string]())
+            else
+                _commands.completions(text, line, column).result
+            fi
 
         // How diagnostics are coloured, if at all: not when they are
         // written somewhere other than the terminal.
@@ -539,7 +552,7 @@ namespace Ghul.Cli.Repl is
             Std.write_line("Ctrl-U, Ctrl-K   delete to start/end of line")
             Std.write_line("Ctrl-W           delete word before cursor")
             Std.write_line("Ctrl-L           clear screen")
-            Std.write_line("Tab              complete; again to choose")
+            Std.write_line("Tab              complete, or show what a call takes; again to choose")
             Std.write_line("Shift-Tab        hover at cursor")
             Std.write_line("Ctrl-C           interrupt a running cell; at the prompt, move input to history")
             Std.write_line("Ctrl-D           exit, on an empty cell")
