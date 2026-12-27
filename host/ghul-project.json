@@ -7,10 +7,10 @@
     "sources": [
         "src/cell_end.ghul",
         "src/completeness.ghul",
-        "src/indentation.ghul",
-        "src/lexer.ghul"
+        "src/indentation.ghul"
     ],
     "dependencies": {
-        "ghul-runtime": { "version": ">=64.0.0" }
+        "ghul-runtime": { "version": ">=64.0.0" },
+        "ghul-editor-support": { "path": "../editor-support" }
     }
 }

@@ -1,0 +1,11 @@
+{
+    // What an editor of ghūl source needs, for a native program: colors for the text, and the requests and replies of
+    // the compiler's analysis mode. repl.ghulproj, host.ghulproj and ghul-cli.ghulproj build these files for .NET.
+    "name": "ghul-editor-support",
+    "kind": "library",
+    "targets": ["native"],
+    "sources": ["src/**/*.ghul"],
+    "dependencies": {
+        "ghul-runtime": { "version": ">=64.0.0" }
+    }
+}

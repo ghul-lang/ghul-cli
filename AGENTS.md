@@ -18,6 +18,13 @@ builds them all, and `ghul-cli.code-workspace` opens each folder in VS Code.
 Every package is packed into the root `nupkg/`, where the release job
 looks for them.
 
+- `editor-support/` — the native source library `ghul-editor-support`: the
+  lexer, the color palettes, and the requests and replies of the compiler's
+  analysis mode, for the REPL and for ghul-edit. It depends only on
+  ghul-runtime, and its manifest covers its folder alone, so it can move to a
+  repository of its own. For .NET its files are compiled into `ghul.repl.host`,
+  `ghul.cli` and `ghul.repl`: each `.ghulproj` names the ones it takes.
+
 - `cli/src/main.ghul` — the whole tool, packed as `ghul.cli` by
   `cli/ghul-cli.ghulproj`. Strips a leading `--no-cache`, then
   dispatches on the next argument: `--` skips straight to the default

@@ -7,13 +7,14 @@
     "sources": [
         "cell_buffer.ghul",
         "cell_editor.ghul",
-        "colour.ghul",
         "continuation.ghul",
+        "diagnostic_colours.ghul",
         "editor_terminal.ghul",
         "line_history.ghul"
     ],
     "dependencies": {
         "ghul-runtime": { "version": ">=64.0.0" },
+        "ghul-editor-support": { "path": "../../../editor-support" },
         "ghul-repl": { "path": "../../../repl" },
         "ghul-repl-host": { "path": "../../../host" }
     }
