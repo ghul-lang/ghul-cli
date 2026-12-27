@@ -12,5 +12,5 @@ A source library for native programs that edit [ghūl](https://ghul.dev) source.
 Add it to `dependencies` in your `ghul-project.json`:
 
 ```json
-"ghul-editor-support": { "git": "https://github.com/ghul-lang/ghul-cli", "version": ">=13.10.0", "directory": "editor-support" }
+"ghul-editor-support": { "git": "https://github.com/ghul-lang/ghul-cli", "version": ">=13.11.0", "directory": "editor-support" }
 ```
