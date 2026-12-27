@@ -28,6 +28,25 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        a_node_that_lacks_libatomic__names_the_package_to_install() is
+            let problem = NODE_RUNTIME.start_problem_with(
+                "/n/bin/node: error while loading shared libraries: libatomic.so.1: cannot open shared object file: No such file or directory\n")
+
+            assert problem.contains("libatomic1 (Debian, Ubuntu)");
+            assert problem.contains("libatomic (Fedora)");
+        si
+
+        @Test()
+        a_node_that_fails_otherwise__gives_its_own_message() is
+            assert NODE_RUNTIME.start_problem_with("Illegal instruction\n") =~ "node cannot start: Illegal instruction";
+        si
+
+        @Test()
+        a_node_that_is_not_there__cannot_start() is
+            assert NODE_RUNTIME.start_problem("/nowhere/bin/node")?;
+        si
+
+        @Test()
         an_answer_that_is_not_a_version__is_refused() is
             let problem = NODE_RUNTIME.problem_with("not a version")
 

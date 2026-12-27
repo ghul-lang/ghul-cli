@@ -98,24 +98,6 @@ namespace Ghul.Project is
             return "wasmtime host not installed"
         si
 
-        /// Whether the wasm run the ladder chooses can go ahead here. A
-        /// chosen wasmtime can, because a run fetches it where it is
-        /// missing; node, chosen or the built-in default, needs the machine
-        /// to hold one that runs the target.
-        ///
-        /// The manifest's own choice is honoured here as `chosen` honours
-        /// it, so availability is decided by the host the run would
-        /// actually use rather than only the machine's default.
-        chosen_for_wasm(manifest_host_wasm: string?, global_host_wasm: string?) -> bool static is
-            let name = chosen_for_runtime(manifest_host_wasm, global_host_wasm)
-
-            if name !~ "node" then
-                return true
-            fi
-
-            return resolve("node")?
-        si
-
         /// The host the ladder chooses for a wasm run, as `resolve` and the
         /// dispatch ask it: the manifest's, the global defaults', or the
         /// built-in one, for a project that names nothing itself.

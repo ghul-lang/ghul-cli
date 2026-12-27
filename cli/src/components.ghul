@@ -228,7 +228,12 @@ namespace Ghul.Cli is
         latest() -> Result[string, string] =>
             Ghul.Project.NODE_DOWNLOAD.of(Ghul.Project.NODE_STORE.for_this_user()).latest_version()
 
-        has(version: string) -> bool => Ghul.Project.NODE_STORE.for_this_user().is_installed(version)
+        // One that can't start isn't held, so that installing it again says why.
+        has(version: string) -> bool is
+            let store = Ghul.Project.NODE_STORE.for_this_user()
+
+            return store.is_installed(version) /\ !Ghul.Project.NODE_RUNTIME.start_problem(store.binary(version))?
+        si
 
         is_current(latest: string) -> bool is
             if has(latest) then
@@ -236,14 +241,28 @@ namespace Ghul.Cli is
             fi
 
             if let held: string = installed() then
-                return Ghul.Project.NODE_RUNTIME.compare_versions(latest, held) <= 0
+                return Ghul.Project.NODE_RUNTIME.compare_versions(latest, held) <= 0 /\ has(held)
             fi
 
             return false
         si
 
-        install(version: string, is_newest: bool, say: (string) -> void) -> Result[unit, string] =>
-            Ghul.Project.NODE_DOWNLOAD.of(Ghul.Project.NODE_STORE.for_this_user()).install(version, say)
+        install(version: string, is_newest: bool, say: (string) -> void) -> Result[unit, string] is
+            let store = Ghul.Project.NODE_STORE.for_this_user()
+            let installed = Ghul.Project.NODE_DOWNLOAD.of(store).install(version, say)
+
+            if !installed? then
+                return installed
+            fi
+
+            let name = if version.starts_with("v") then version[1..<0] else version fi
+
+            if let problem: string = Ghul.Project.NODE_RUNTIME.start_problem(store.binary(name)) then
+                return ERROR(problem)
+            fi
+
+            return installed
+        si
     si
 
     /// The wasmtime host that runs wasm programs where there is no Node.
