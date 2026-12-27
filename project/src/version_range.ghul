@@ -89,6 +89,34 @@ namespace Ghul.Project is
         raised_to(floor: System.Version) -> VERSION_RANGE =>
             if floor > lower /\ admits(floor) then VERSION_RANGE(kind, floor) else self fi
 
+        /// The ranges as written, for a message.
+        ///
+        /// - ranges: the ranges that one version has to be in
+        describe(ranges: VERSION_RANGE[]) -> string static =>
+            string.join(" and ", ranges |> Ghul.Pipes.map(r => r.to_string()))
+
+        /// The first two of `ranges` that no version is in both of, as their
+        /// indexes, or null where a version can be in all of them.
+        ///
+        /// - ranges: the ranges that one version has to be in
+        conflict_in(ranges: VERSION_RANGE[]) -> (first: int, second: int)? static is
+            // A range is every version from its lowest up to some limit, so
+            // two of them share a version only if the higher of their lowest
+            // versions is in both. Where each pair does, they all do.
+            for second in 0..ranges.count do
+                for first in 0..second do
+                    let a = ranges[first]
+                    let b = ranges[second]
+
+                    if !a.admits(b.lower) /\ !b.admits(a.lower) then
+                        return (first, second)
+                    fi
+                od
+            od
+
+            return null
+        si
+
         /// The range as written, without a leading `v`.
         to_string() -> string =>
             case kind

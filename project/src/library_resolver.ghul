@@ -42,19 +42,29 @@ namespace Ghul.Project is
         /// - name: the library, for messages
         /// - url: its repository
         /// - range: the versions the project accepts
-        find(name: string, url: string, range: VERSION_RANGE) -> Result[(tag: string, directory: string, is_new: bool), string] is
-            let held = cache.highest_release(url, range)
+        find(name: string, url: string, range: VERSION_RANGE) -> Result[(tag: string, directory: string, is_new: bool), string] =>
+            find_in_all(name, url, [range])
+
+        /// As `find`, for a library that several manifests declare: the
+        /// release is one that every range admits.
+        ///
+        /// - name: the library, for messages
+        /// - url: its repository
+        /// - ranges: the versions each of them accepts, at least one
+        find_in_all(name: string, url: string, ranges: VERSION_RANGE[]) -> Result[(tag: string, directory: string, is_new: bool), string] is
+            let held = cache.highest_release_in_all(url, ranges)
+            let wanted = VERSION_RANGE.describe(ranges)
             let tag mut = held
 
             if !tag? then
                 if cache.is_held_only then
-                    return ERROR(_none_held(name, url, range, "no release on this machine"))
+                    return ERROR(_none_held(name, url, wanted, "no release on this machine"))
                 fi
 
-                let newest = newest_of(name, url, range, releases(url))
+                let newest = _newest_in_all(name, url, ranges, wanted, releases(url))
 
                 if let (problem): Result.ERROR = newest then
-                    return ERROR(_none_held(name, url, range, problem))
+                    return ERROR(_none_held(name, url, wanted, problem))
                 fi
 
                 tag = newest!
@@ -63,14 +73,14 @@ namespace Ghul.Project is
             let fetched = cache.fetch_tag(url, tag!)
 
             if let (problem): Result.ERROR = fetched then
-                return ERROR(_none_held(name, url, range, problem))
+                return ERROR(_none_held(name, url, wanted, problem))
             fi
 
             return OK((tag = tag!, directory = fetched!.directory, is_new = !held?))
         si
 
-        _none_held(name: string, url: string, range: VERSION_RANGE, problem: string) -> string =>
-            none_held(name, range, problem, cache.releases(url) |> Ghul.Pipes.map(r => r.version))
+        _none_held(name: string, url: string, wanted: string, problem: string) -> string =>
+            _none_held(name, wanted, problem, cache.releases(url) |> Ghul.Pipes.map(r => r.version))
 
         /// The message where no release on this machine is in a range and
         /// none could be fetched.
@@ -79,7 +89,10 @@ namespace Ghul.Project is
         /// - range: the versions accepted
         /// - problem: why none could be fetched
         /// - held: the releases on this machine, newest first
-        none_held(name: string, range: VERSION_RANGE, problem: string, held: System.Version{}) -> string static is
+        none_held(name: string, range: VERSION_RANGE, problem: string, held: System.Version{}) -> string static =>
+            _none_held(name, range.to_string(), problem, held)
+
+        _none_held(name: string, wanted: string, problem: string, held: System.Version{}) -> string static is
             let listed = held |> Ghul.Pipes.map(v => v.to_string()) |> Ghul.Pipes.list()
             let shown = string.join(", ", listed |> Ghul.Pipes.take(5))
 
@@ -88,7 +101,7 @@ namespace Ghul.Project is
                 elif listed.count > 5 then "{shown} and {listed.count - 5} older"
                 else shown fi
 
-            return "{name} {range}: {problem}; on this machine: {on_machine}"
+            return "{name} {wanted}: {problem}; on this machine: {on_machine}"
         si
 
         /// The releases the repository at `url` has published, newest first,
@@ -117,19 +130,28 @@ namespace Ghul.Project is
             source: string,
             range: VERSION_RANGE?,
             listed: Result[Collections.List[(tag: string, version: System.Version)], string]
+        ) -> Result[string, string] static =>
+            _newest_in_all(name, source, if range? then [range!] else [] fi, if range? then range!.to_string() else null fi, listed)
+
+        _newest_in_all(
+            name: string,
+            source: string,
+            ranges: VERSION_RANGE[],
+            wanted: string?,
+            listed: Result[Collections.List[(tag: string, version: System.Version)], string]
         ) -> Result[string, string] static is
             if let (problem): Result.ERROR = listed then
                 return ERROR(problem)
             fi
 
             for candidate in listed! do
-                if !range? \/ range!.admits(candidate.version) then
+                if ranges |> Ghul.Pipes.all(r => r.admits(candidate.version)) then
                     return OK(candidate.tag)
                 fi
             od
 
-            if range? then
-                return ERROR("{name}: {source}: no release matching {range!}")
+            if wanted? then
+                return ERROR("{name}: {source}: no release matching {wanted}")
             fi
 
             return ERROR("{name}: {source}: no releases")
