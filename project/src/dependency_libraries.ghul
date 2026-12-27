@@ -28,6 +28,9 @@ namespace Ghul.Project is
         /// The libraries `manifest` depends on, each after the libraries it
         /// depends on, or the first problem finding them.
         ///
+        /// Where several manifests declare one library with a version, all
+        /// of them use the same release, which has to be in every range.
+        ///
         /// - manifest: the project being built
         /// - manifest_directory: the directory holding the manifest, which a
         ///   path dependency is relative to
@@ -39,25 +42,36 @@ namespace Ghul.Project is
             cache: LIBRARY_CACHE,
             target: BuildTarget
         ) -> Result[Collections.List[SOURCE_LIBRARY], string] static is
-            do
-                let walk = _DEPENDENCY_WALK(cache, target)
+            // The project's own ranges are known from the start, so a
+            // library reached first through another one is already found at a
+            // release the project accepts.
+            let wanted mut = _DECLARED_RANGES()
 
+            wanted.add_all(manifest.dependencies, manifest.name)
+
+            // A walk can meet a range that rules out a release it has already
+            // chosen. The next one starts with every range this one met.
+            for _ in 0..MOST_WALKS do
+                let walk = _DEPENDENCY_WALK(cache, target, wanted)
                 let visited = walk.visit_all(manifest.dependencies, manifest_directory, manifest.name)
 
                 if let (problem): Result.ERROR = visited then
-                    // Two ranges for one library can settle on different
-                    // releases where the second needed a newer one than this
-                    // machine had. That one is here now, so both can take it.
-                    if walk.has_conflict /\ walk.has_fetched then
-                        continue
-                    fi
-
                     return ERROR(problem)
                 fi
 
-                return OK(walk.ordered)
+                if walk.is_settled then
+                    return OK(walk.ordered)
+                fi
+
+                wanted = walk.met
             od
+
+            return ERROR("no release of each library was found that every manifest accepts")
         si
+
+        // Each walk settles at least one more library, except where releases
+        // of two libraries keep ruling each other out.
+        MOST_WALKS: int static => 20
 
         /// The files a build reads from the libraries `manifest` depends on
         /// by path, and from the ones those depend on by path: each
@@ -115,6 +129,49 @@ namespace Ghul.Project is
         si
     si
 
+    // The version ranges that manifests declare for each library.
+    class _DECLARED_RANGES is
+        _by_name: MAP[string, LIST[(url: string, range: VERSION_RANGE, from: string)]]
+
+        init() is
+            _by_name = MAP[string, LIST[(url: string, range: VERSION_RANGE, from: string)]]()
+        si
+
+        // Add those that the manifest of `from` declares.
+        add_all(dependencies: Collections.Map[string, DEPENDENCY], from: string) is
+            for name in dependencies.keys do
+                if let git: DEPENDENCY.GIT = dependencies[name] /\ git.version? then
+                    add(name, git.url, git.version!, from)
+                fi
+            od
+        si
+
+        add(name: string, url: string, range: VERSION_RANGE, from: string) is
+            let declared: LIST[(url: string, range: VERSION_RANGE, from: string)] mut
+
+            if !_by_name.try_get_value(name, declared ref) then
+                declared = LIST[(url: string, range: VERSION_RANGE, from: string)]()
+                _by_name[name] = declared
+            fi
+
+            if !(declared |> Ghul.Pipes.any(d => d.url =~ url /\ d.from =~ from /\ d.range.to_string() =~ range.to_string())) then
+                declared.add((url, range, from))
+            fi
+        si
+
+        // The ranges for `name` where it is the library in the repository at
+        // `url`.
+        of(name: string, url: string) -> (range: VERSION_RANGE, from: string)[] is
+            let declared: LIST[(url: string, range: VERSION_RANGE, from: string)] mut
+
+            if !_by_name.try_get_value(name, declared ref) then
+                return []
+            fi
+
+            return declared |> Ghul.Pipes.filter(d => d.url =~ url) |> Ghul.Pipes.map(d => (range = d.range, from = d.from)) |> ARRAY()
+        si
+    si
+
     // A depth-first walk of the dependency graph, adding each library once
     // its own dependencies have been added.
     class _DEPENDENCY_WALK is
@@ -123,17 +180,27 @@ namespace Ghul.Project is
         _roots: MAP[string, string]
         _visiting: SET[string]
 
+        // The ranges known before this walk.
+        _wanted: _DECLARED_RANGES
+
+        // The release chosen for each library declared with a range.
+        _chosen: MAP[string, (url: string, directory: string?, version: System.Version)]
+
         ordered: LIST[SOURCE_LIBRARY]
 
-        // Whether one library was found in two places.
-        has_conflict: bool
+        // The ranges this walk met.
+        met: _DECLARED_RANGES
 
-        // Whether a release was fetched for a version range.
-        has_fetched: bool
+        // Whether each release chosen is in every range met.
+        is_settled: bool
 
-        init(cache: LIBRARY_CACHE, target: BuildTarget) is
+        init(cache: LIBRARY_CACHE, target: BuildTarget, wanted: _DECLARED_RANGES) is
             _cache = cache
             _target = target
+            _wanted = wanted
+            _chosen = MAP[string, (url: string, directory: string?, version: System.Version)]()
+            met = _DECLARED_RANGES()
+            is_settled = true
             _roots = MAP[string, string]()
             _visiting = SET[string]()
 
@@ -163,7 +230,11 @@ namespace Ghul.Project is
                 return ERROR("{name}: dependency cycle via {from}")
             fi
 
-            let located = _locate(name, declared, directory)
+            if _is_chosen(name, declared, from) then
+                return OK(unit())
+            fi
+
+            let located = _locate(name, declared, directory, from)
 
             if let (problem): Result.ERROR = located then
                 return ERROR(problem)
@@ -175,8 +246,6 @@ namespace Ghul.Project is
 
             if _roots.try_get_value(name, seen ref) then
                 if seen !~ root then
-                    has_conflict = true
-
                     return ERROR("{name}: declared at both {seen} and {root}")
                 fi
 
@@ -238,9 +307,62 @@ namespace Ghul.Project is
             return OK(unit())
         si
 
+        // Whether `declared` is a range for a library this walk has already
+        // chosen a release of. If that isn't in the range, another walk is
+        // needed.
+        _is_chosen(name: string, declared: DEPENDENCY, from: string) -> bool is
+            let chosen: (url: string, directory: string?, version: System.Version) mut
+
+            if let git: DEPENDENCY.GIT = declared /\ git.version? /\ _chosen.try_get_value(name, chosen ref) then
+                if chosen.url !~ git.url \/ (chosen.directory ?? "") !~ (git.directory ?? "") then
+                    return false
+                fi
+
+                met.add(name, git.url, git.version!, from)
+                is_settled = is_settled /\ git.version!.admits(chosen.version)
+
+                return true
+            fi
+
+            return false
+        si
+
+        // The release of `name` that every manifest known to declare it
+        // accepts.
+        _find_release(name: string, git: DEPENDENCY.GIT, range: VERSION_RANGE, from: string) -> Result[(root: string, version: string), string] is
+            met.add(name, git.url, range, from)
+
+            let declared = LIST[(range: VERSION_RANGE, from: string)](_wanted.of(name, git.url))
+
+            if !(declared |> Ghul.Pipes.any(d => d.range.to_string() =~ range.to_string())) then
+                declared.add((range, from))
+            fi
+
+            let ranges = declared |> Ghul.Pipes.map(d => d.range) |> ARRAY()
+
+            if let conflict = VERSION_RANGE.conflict_in(ranges) then
+                let first = declared[conflict.first]
+                let second = declared[conflict.second]
+
+                return ERROR("{name}: {first.from} needs {first.range}, but {second.from} needs {second.range}")
+            fi
+
+            let found = LIBRARY_RESOLVER(_cache).find_in_all(name, git.url, ranges)
+
+            if let (problem): Result.ERROR = found then
+                return ERROR(problem)
+            fi
+
+            let version = _version_of(found!.tag)
+
+            _chosen[name] = (git.url, git.directory, System.Version(version))
+
+            return OK((root = _within(found!.directory, git.directory), version = version))
+        si
+
         // The directory a dependency's library is in, fetching it where it is
         // declared at a git tag, and the version its tag gives it.
-        _locate(name: string, declared: DEPENDENCY, directory: string) -> Result[(root: string, version: string), string] is
+        _locate(name: string, declared: DEPENDENCY, directory: string, from: string) -> Result[(root: string, version: string), string] is
             if let path: DEPENDENCY.PATH = declared then
                 return OK((root = Path.get_full_path(Path.combine(directory, path.path)), version = "0.0.0"))
             fi
@@ -262,15 +384,7 @@ namespace Ghul.Project is
             fi
 
             if let range = git.version then
-                let found = LIBRARY_RESOLVER(_cache).find(name, git.url, range)
-
-                if let (problem): Result.ERROR = found then
-                    return ERROR(problem)
-                fi
-
-                has_fetched = has_fetched \/ found!.is_new
-
-                return OK((root = _within(found!.directory, git.directory), version = _version_of(found!.tag)))
+                return _find_release(name, git, range, from)
             fi
 
             if let tag = git.tag then

@@ -117,8 +117,17 @@ namespace Ghul.Project is
         /// - url: the repository, as `git clone` takes it
         /// - range: the versions accepted, or null for any
         highest_release(url: string, range: VERSION_RANGE?) -> string? =>
+            highest_release_in_all(url, if range? then [range!] else [] fi)
+
+        /// The highest release of the repository at `url` whose files are
+        /// here and which every range admits, as its tag, or null where there
+        /// is none. Nothing is fetched.
+        ///
+        /// - url: the repository, as `git clone` takes it
+        /// - ranges: the versions accepted
+        highest_release_in_all(url: string, ranges: VERSION_RANGE[]) -> string? =>
             for release in _recorded_releases(url) do
-                if (!range? \/ range!.admits(release.version)) /\ held_tag(url, release.tag)? then
+                if ranges |> Ghul.Pipes.all(r => r.admits(release.version)) /\ held_tag(url, release.tag)? then
                     break release.tag
                 fi
             od

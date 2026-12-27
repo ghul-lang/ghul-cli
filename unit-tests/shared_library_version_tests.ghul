@@ -1,0 +1,184 @@
+namespace Ghul.Cli.Tests is
+    use Collections.LIST
+    use IO.Directory
+    use IO.File
+    use IO.Path
+
+    use Ghul.Project.BuildTarget
+    use Ghul.Project.DEPENDENCY_LIBRARIES
+    use Ghul.Project.GIT
+    use Ghul.Project.LIBRARY_CACHE
+    use Ghul.Project.MANIFEST_READER
+    use Ghul.Project.ReadOutcome
+    use Ghul.Project.VERSION_RANGE
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    // Which release a build uses of a library that several manifests declare.
+    // The repository of `lib` has v1.0.0, v1.1.0, v1.2.0 and v2.0.0.
+    @TestClass()
+    class SHARED_LIBRARY_VERSION_TESTS is
+        init() is si
+
+        _git(directory: string, arguments: ARRAY[string]) is
+            let result = GIT.run(LIST[string](arguments), directory)
+
+            assert result.succeeded else "git {string.join(" ", arguments)} failed: {result.error}"
+        si
+
+        _project(directory: string, name: string, dependencies: string) is
+            Directory.create_directory(directory)
+
+            File.write_all_text(
+                Path.combine(directory, "ghul-project.json"),
+                "{{ \"name\": \"{name}\", \"kind\": \"library\", \"targets\": [\"wasm\"], \"sources\": [\"*.ghul\"], \"dependencies\": {{ {dependencies} }} }}")
+        si
+
+        _delete(path: string) is
+            if Directory.exists(path) then
+                for file in Directory.get_files(path, "*", IO.SearchOption.ALL_DIRECTORIES) do
+                    File.set_attributes(file, IO.FileAttributes.NORMAL)
+                od
+
+                Directory.delete(path, true)
+            fi
+        si
+
+        // The release of `lib` that `app` uses, or the problem.
+        //
+        // - held: the releases already on the machine
+        // - own: the version in the manifest of `app`, or empty where it
+        //   doesn't declare `lib`
+        // - others: the versions in the manifests of `a`, `b` and so on,
+        //   which `app` depends on. Those named before `lib` are read first
+        _used(held: string[], own: string, others: string[]) -> string is
+            let scratch = Path.combine(Path.get_temp_path(), "ghul-sv-{System.Guid.new_guid().to_string("N").substring(0, 8)}")
+
+            try
+                let repository = Path.combine(scratch, "repository")
+
+                _project(repository, "lib", "")
+                _git(repository, ["init", "--quiet"])
+                _git(repository, ["config", "user.email", "test@example.com"])
+                _git(repository, ["config", "user.name", "test"])
+
+                for tag in ["v1.0.0", "v1.1.0", "v1.2.0", "v2.0.0"] do
+                    File.write_all_text(Path.combine(repository, "lib.ghul"), "// {tag}")
+                    _git(repository, ["add", "."])
+                    _git(repository, ["commit", "--quiet", "-m", tag])
+                    _git(repository, ["tag", tag])
+                od
+
+                let url = IO.Uri(repository).absolute_uri
+                let cache = LIBRARY_CACHE(Path.combine(scratch, "cache"))
+
+                for tag in held do
+                    assert cache.fetch_tag(url, tag)?
+                od
+
+                let lib = (version: string) => "\"lib\": {{ \"git\": \"{url}\", \"version\": \"{version}\" }}"
+                let names = ["a", "b", "z"]
+                let dependencies = LIST[string]()
+
+                if own.length > 0 then
+                    dependencies.add(lib(own))
+                fi
+
+                for index in 0..others.count do
+                    let name = names[index]
+
+                    _project(Path.combine(scratch, name), name, lib(others[index]))
+                    dependencies.add("\"{name}\": {{ \"path\": \"../{name}\" }}")
+                od
+
+                let app = Path.combine(scratch, "app")
+
+                _project(app, "app", string.join(", ", dependencies))
+
+                let path = Path.combine(app, "ghul-project.json")
+                let manifest = (cast ReadOutcome.OK(MANIFEST_READER.read(File.read_all_text(path), path))).manifest
+                let found = DEPENDENCY_LIBRARIES.find(manifest, app, cache, BuildTarget.WASM)
+
+                if let (problem): Result.ERROR = found then
+                    return problem
+                fi
+
+                let used = found! |> Ghul.Pipes.filter(l => l.name =~ "lib") |> Ghul.Pipes.list()
+
+                assert used.count == 1
+
+                return used[0].version
+            finally
+                _delete(scratch)
+            yrt
+        si
+
+        _is(actual: string, expected: string) is
+            assert actual =~ expected else "{actual} instead of {expected}"
+        si
+
+        @Test()
+        the_projects_exact_version_is_used_where_the_other_range_includes_it() is
+            _is(_used([], "1.1.0", [">=1.0.0"]), "1.1.0")
+        si
+
+        @Test()
+        the_projects_exact_version_is_used_though_a_newer_release_is_on_the_machine() is
+            _is(_used(["v1.2.0", "v2.0.0"], "1.1.0", [">=1.1.0", "^1.0.0"]), "1.1.0")
+        si
+
+        @Test()
+        a_librarys_exact_version_is_used_where_the_projects_range_includes_it() is
+            _is(_used([], ">=1.0.0", ["1.1.0"]), "1.1.0")
+        si
+
+        @Test()
+        an_exact_version_outside_another_range_is_a_problem_that_names_both() is
+            _is(_used([], "1.1.0", [">=1.2.0"]), "lib: app needs 1.1.0, but a needs >=1.2.0")
+        si
+
+        @Test()
+        two_different_exact_versions_are_a_problem_that_names_both() is
+            _is(_used([], "1.1.0", ["1.2.0"]), "lib: app needs 1.1.0, but a needs 1.2.0")
+        si
+
+        @Test()
+        the_same_exact_version_twice_is_used() is
+            _is(_used([], "1.1.0", ["1.1.0"]), "1.1.0")
+        si
+
+        @Test()
+        two_ranges_use_the_newest_release_on_the_machine_that_is_in_both() is
+            _is(_used(["v1.0.0", "v1.1.0", "v2.0.0"], ">=1.0.0", ["^1.0.0"]), "1.1.0")
+        si
+
+        @Test()
+        two_ranges_fetch_the_newest_release_in_both_where_none_is_on_the_machine() is
+            _is(_used([], ">=1.0.0", ["^1.1.0"]), "1.2.0")
+        si
+
+        @Test()
+        two_ranges_without_a_version_in_common_are_a_problem_that_names_both() is
+            _is(_used([], "^1.0.0", [">=2.0.0"]), "lib: app needs ^1.0.0, but a needs >=2.0.0")
+        si
+
+        // The project doesn't declare `lib`, so the first library's range
+        // chooses a release that the second one then rules out.
+        @Test()
+        a_library_only_other_libraries_declare_is_used_at_a_release_in_every_range() is
+            _is(_used([], "", [">=1.0.0", "~1.1.0"]), "1.1.0")
+            _is(_used([], "", [">=1.0.0", "^1.0.0", "1.0.0"]), "1.0.0")
+        si
+
+        @Test()
+        ranges_that_all_include_a_version_have_no_conflict() is
+            let conflict = (texts: string[]) =>
+                VERSION_RANGE.conflict_in(texts |> Ghul.Pipes.map(t => VERSION_RANGE.parse(t)!) |> ARRAY())
+
+            assert !conflict(["1.4.0"])?
+            assert !conflict(["1.4.0", ">=1.4.0", "^1.2.0", "~1.4.0"])?
+            assert conflict([">=1.0.0", "~1.4.0", "^1.5.0"])! =~ (1, 2)
+        si
+    si
+si

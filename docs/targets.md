@@ -149,6 +149,24 @@ If the ghul-runtime on the machine is older than one of the project's
 libraries needs, and the project's own range includes a new enough release,
 the build uses that one instead.
 
+If the project and its libraries declare the same library, or several of the
+libraries do, the build uses one release for all of them. That release has to
+be in every one of the ranges. For example, if your project has
+`ghul-raster` at `1.4.0` and `ghul-gui` accepts `>=1.4.0`, the build uses
+1.4.0, even if a newer release is on the machine. If all of the versions are
+ranges, the build uses the highest release on the machine that is in every
+range, and fetches the newest one if the machine doesn't have any.
+
+If no version is in every range, `ghul` stops, and names two of the manifests
+and the versions they need:
+
+```text
+ghul-raster: my-game needs 1.4.0, but ghul-gui needs >=1.5.0
+```
+
+To fix this, change the version in your project, or use a release of the
+library that accepts it.
+
 ### dependencies of libraries
 
 A library's own dependencies are compiled in too, each one before the
