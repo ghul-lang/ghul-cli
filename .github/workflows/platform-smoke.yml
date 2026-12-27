@@ -20,6 +20,10 @@ jobs:
 
     timeout-minutes: 15
 
+    # GitHub gives up on the job when it has no macOS runner for it within
+    # about 15 minutes. macos_result decides whether the job counts as a failure.
+    continue-on-error: true
+
     steps:
     - uses: actions/checkout@v7
 
@@ -66,6 +70,39 @@ jobs:
           echo "the program printed '${out}'" >&2
           exit 1
         fi
+
+  macos_result:
+    name: Check the macOS result
+    needs: macos
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 5
+
+    permissions:
+      actions: read
+
+    steps:
+    # A job that never had a runner has no steps.
+    - name: Fail if the macOS job ran and didn't pass
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        ATTEMPT: ${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+      run: |
+        set -euo pipefail
+        result=$(gh api "repos/${ATTEMPT}/jobs" --jq '
+          .jobs[] | select(.name == "Install and use the release on macOS")
+          | if (.steps | length) == 0 then "no runner"
+            elif .conclusion == "success" and all(.steps[]; .conclusion == "success" or .conclusion == "skipped") then "passed"
+            else "failed" end')
+        echo "macOS: ${result:-job not found}"
+
+        case "${result}" in
+          passed) ;;
+          "no runner") echo "::warning::GitHub had no macOS runner, so the release wasn't checked on macOS" ;;
+          *) exit 1 ;;
+        esac
 
   windows:
     name: Install and use the release on ${{ matrix.rid }}

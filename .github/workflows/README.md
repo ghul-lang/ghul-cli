@@ -16,4 +16,5 @@
 `platform-smoke.yml` runs daily and on demand: it installs the published
 release on macOS with `install.sh` and on Windows x64 and arm64 with
 `install.ps1`, with neither .NET nor Node.js on the PATH, and makes, runs and
-tests a project with it.
+tests a project with it. If GitHub has no macOS runner for it, the run
+passes with a warning.
