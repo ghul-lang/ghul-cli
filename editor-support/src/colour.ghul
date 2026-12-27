@@ -58,6 +58,14 @@ namespace Ghul.Cli.Repl is
         colour(kind: TokenKind) -> int =>
             _colours[cast int(kind)]
 
+        /// The escape sequence that starts the color for a kind of text. It is empty if the text is in the terminal's own
+        /// color.
+        code(kind: TokenKind) -> string =>
+            if colour(kind) >= 0 then COLOUR_CODES.foreground(colour(kind), _depth) else "" fi
+
+        /// The escape sequence that starts the color for an error or a warning.
+        problem_code(is_error: bool) -> string => COLOUR_CODES.foreground(if is_error then _error else _warning fi, _depth)
+
         // `text` in the colour for a diagnostic of `severity`: VS Code's
         // error and warning colours, and the foreground for anything else.
         severity(severity: string, text: string) -> string is
@@ -301,13 +309,5 @@ namespace Ghul.Cli.Repl is
 
             return if is_light then PALETTE.light(depth) else PALETTE.dark(depth) fi
         si
-    si
-
-    // A terminal's colours for DIAGNOSTIC_VIEW: its theme's error and
-    // warning colours, and the cell's source coloured as it was typed.
-    class PALETTE_DIAGNOSTIC_COLOURS(_palette: PALETTE): Ghul.Repl.DiagnosticColours is
-        severity(severity: string, text: string) -> string => _palette.severity(severity, text)
-
-        code(line: string) -> string => _palette.paint(line, GHUL_LEXER.spans(line))
     si
 si

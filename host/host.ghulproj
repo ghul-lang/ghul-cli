@@ -36,5 +36,6 @@
     <ProjectReference Include="../project/project.ghulproj" />
 
     <GhulSources Include="src/**/*.ghul" />
+    <GhulSources Include="../editor-support/src/lexer.ghul" />
   </ItemGroup>
 </Project>

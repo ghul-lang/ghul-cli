@@ -1,0 +1,208 @@
+namespace Ghul.Repl is
+    use Collections.LIST
+    use Json.Value
+
+    /// A name that completion offers.
+    ///
+    /// - name: the name
+    /// - kind_label: what kind of thing it names, if the compiler says
+    /// - description: its declaration
+    class ANALYSIS_COMPLETION(name: string, kind_label: string?, description: string);
+
+    /// Something the compiler reports about a file.
+    ///
+    /// - path: the file
+    /// - start_line: the line where it starts, from 1
+    /// - start_column: the column, from 1
+    /// - end_line: the line where it ends
+    /// - end_column: the column after its last character
+    /// - severity: 1 for an error, 2 for a warning, and more for what matters less
+    /// - message: what the compiler says
+    class ANALYSIS_PROBLEM(
+        path: string, start_line: int, start_column: int, end_line: int, end_column: int, severity: int, message: string
+    );
+
+    /// The problems in the files that the compiler checked. It says nothing about any other file.
+    ///
+    /// - paths: the files that it checked
+    /// - problems: what it found in them
+    /// - is_complete: whether that is everything. If not, `compile` asks for the rest
+    class ANALYSIS_CHECK(paths: Collections.List[string], problems: Collections.List[ANALYSIS_PROBLEM], is_complete: bool);
+
+    /// What a name is.
+    ///
+    /// - signature: its declaration
+    /// - documentation: its documentation comment, if it has one
+    class ANALYSIS_HOVER(signature: string, documentation: string?);
+
+    /// The functions that a call can be of.
+    ///
+    /// - signatures: the declaration of each one
+    /// - parameters: the parameters of the one that fits best
+    /// - best: the index of that one
+    /// - current: the index of the parameter that the position is in
+    class ANALYSIS_CALL(signatures: Collections.List[string], parameters: Collections.List[string], best: int, current: int);
+
+    /// The requests that `ghul-compiler --analyse` reads, and the replies that it writes. Each is one line of JSON. Lines
+    /// and columns are from 1.
+    class ANALYSIS_MESSAGES is
+        init() is si
+
+        /// Gives the analyzer the whole text of some files. The others stay as they are. The reply is "diagnostics".
+        edit(files: Collections.Iterable[(path: string, source: string)]) -> string static is
+            let items = LIST[Value]()
+
+            for file in files do
+                let item = Json.object()
+
+                Json.set(item, "path", Json.of(file.path))
+                Json.set(item, "source", Json.of(file.source))
+                items.add(item)
+            od
+
+            let result = request("edit")
+
+            Json.set(result, "files", Json.array(items))
+
+            return Json.write(result)
+        si
+
+        /// Asks for what the reply to `edit` left out. The reply is "diagnostics".
+        compile() -> string static => Json.write(request("compile"))
+
+        /// Asks what the name at a position is. The reply is "hover".
+        hover(path: string, line: int, column: int) -> string static => Json.write(position("hover", path, line, column))
+
+        /// Asks about the call that a position is in the arguments of. The reply is "signature".
+        call(path: string, line: int, column: int) -> string static => Json.write(position("signature", path, line, column))
+
+        /// Asks what can be written at a position. The reply is "completion".
+        ///
+        /// - is_member: whether the position is just after a `.`
+        complete(path: string, line: int, column: int, is_member: bool) -> string static is
+            let result = position("complete", path, line, column)
+
+            Json.set(result, "is_member_trigger", Json.of(is_member))
+
+            return Json.write(result)
+        si
+
+        /// A request without anything but its kind.
+        ///
+        /// The kind is there twice. A compiler before 66.0.0 reads `command`, which has to be first, and a later one reads
+        /// `kind`.
+        request(kind: string) -> Value static is
+            let result = Json.object()
+
+            Json.set(result, "command", Json.of(kind))
+            Json.set(result, "kind", Json.of(kind))
+
+            return result
+        si
+
+        /// A request about a position.
+        position(kind: string, path: string, line: int, column: int) -> Value static is
+            let result = request(kind)
+
+            Json.set(result, "path", Json.of(path))
+            Json.set(result, "line", Json.of(line))
+            Json.set(result, "column", Json.of(column))
+
+            return result
+        si
+
+        /// What kind of reply a line is, or null if it isn't one.
+        kind_of(line: string) -> string? static => if let value = parse(line) then text(value, "kind") else null fi
+
+        /// Reads the reply to `edit` or `compile`.
+        check(line: string) -> ANALYSIS_CHECK static is
+            let reply = parse(line)
+            let problems = LIST[ANALYSIS_PROBLEM]()
+
+            for item in items(reply, "diagnostics") do
+                problems.add(ANALYSIS_PROBLEM(
+                    text(item, "path") ?? "",
+                    number(item, "start_line"),
+                    number(item, "start_column"),
+                    number(item, "end_line"),
+                    number(item, "end_column"),
+                    number(item, "severity"),
+                    text(item, "message") ?? ""))
+            od
+
+            let needed = if reply? then member(reply, "compile_needed") else null fi
+            let is_incomplete = if needed? then Json.as_bool(needed) ?? false else false fi
+
+            return ANALYSIS_CHECK(texts(reply, "checked_paths"), problems, !is_incomplete)
+        si
+
+        /// Reads the reply to `hover`. It is null if there isn't a name at the position.
+        described(line: string) -> ANALYSIS_HOVER? static is
+            let reply = parse(line)
+
+            if !reply? then
+                return null
+            fi
+
+            let signature = text(reply, "signature") ?? ""
+
+            return if signature.length > 0 then ANALYSIS_HOVER(signature, text(reply, "doc")) else null fi
+        si
+
+        /// Reads the reply to `call`. It is null if the position isn't in a call.
+        called(line: string) -> ANALYSIS_CALL? static is
+            let reply = parse(line)
+            let all = items(reply, "signatures")
+
+            if !reply? \/ all.count == 0 then
+                return null
+            fi
+
+            let best = Ghul.Math.clamp(number(reply, "best_signature_index"), 0, all.count - 1)
+
+            return ANALYSIS_CALL(
+                all |> Ghul.Pipes.map(s => text(s, "label") ?? "") |> LIST(),
+                texts(all[best], "parameters"),
+                best,
+                number(reply, "current_parameter_index"))
+        si
+
+        /// Reads the reply to `complete`: every name that the position can have. The overloads of a function each have the
+        /// same name.
+        names(line: string) -> LIST[ANALYSIS_COMPLETION] static is
+            let result = LIST[ANALYSIS_COMPLETION]()
+
+            for item in items(parse(line), "items") do
+                result.add(ANALYSIS_COMPLETION(text(item, "name") ?? "", text(item, "kind_label"), text(item, "description") ?? ""))
+            od
+
+            return result
+        si
+
+        /// Reads a line of JSON, or gives null if it isn't one.
+        parse(line: string) -> Value? static is
+            try
+                return Json.parse(line)
+            catch e: Ghul.Exception
+                return null
+            yrt
+        si
+
+        /// What an object has with a name, or null.
+        member(value: Value, name: string) -> Value? static => if isa Value.OBJECT(value) then Json.get(value, name) else null fi
+
+        /// The text that an object has with a name, or null.
+        text(value: Value, name: string) -> string? static => if let m = member(value, name) then Json.as_string(m) else null fi
+
+        /// The number that an object has with a name, or 0.
+        number(value: Value, name: string) -> int static => if let m = member(value, name) then int(Json.as_long(m) ?? 0L) else 0 fi
+
+        /// The list that an object has with a name. It is empty if the object doesn't have it.
+        items(value: Value?, name: string) -> Collections.List[Value] static =>
+            if let object = value, m = member(object, name), all = Json.as_array(m) then all else LIST[Value]() fi
+
+        /// The list of texts that an object has with a name.
+        texts(value: Value?, name: string) -> LIST[string] static =>
+            items(value, name) |> Ghul.Pipes.map(i => Json.as_string(i) ?? "") |> LIST()
+    si
+si

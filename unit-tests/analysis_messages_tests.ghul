@@ -1,0 +1,70 @@
+namespace Ghul.Cli.Tests is
+    use Ghul.Repl.ANALYSIS_MESSAGES
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    @TestClass()
+    class ANALYSIS_MESSAGES_TESTS is
+        init() is si
+
+        @Test()
+        requests__have_their_kind_and_position() is
+            assert ANALYSIS_MESSAGES.hover("a.ghul", 3, 5) =~
+                "{{\"command\":\"hover\",\"kind\":\"hover\",\"path\":\"a.ghul\",\"line\":3,\"column\":5}}"
+            assert ANALYSIS_MESSAGES.complete("a.ghul", 3, 5, true) =~
+                "{{\"command\":\"complete\",\"kind\":\"complete\",\"path\":\"a.ghul\",\"line\":3,\"column\":5,\"is_member_trigger\":true}}"
+            assert ANALYSIS_MESSAGES.call("a.ghul", 1, 2).contains("\"kind\":\"signature\"")
+            assert ANALYSIS_MESSAGES.compile() =~ "{{\"command\":\"compile\",\"kind\":\"compile\"}}"
+        si
+
+        @Test()
+        edit__has_the_text_of_each_file() is
+            assert ANALYSIS_MESSAGES.edit([(path = "a.ghul", source = "let x = \"1\"\n")]).ends_with(
+                "\"files\":[{{\"path\":\"a.ghul\",\"source\":\"let x = \\\"1\\\"\\n\"}}]}}")
+        si
+
+        @Test()
+        check__reads_the_problems_and_the_files_they_are_for() is
+            let check = ANALYSIS_MESSAGES.check(
+                "{{\"kind\":\"diagnostics\",\"diagnostics\":[{{\"path\":\"a.ghul\",\"start_line\":9,\"start_column\":5,\"end_line\":10,"
+                "\"end_column\":18,\"severity\":2,\"message\":\"odd\",\"code\":null}}],\"checked_paths\":[\"a.ghul\",\"b.ghul\"],"
+                "\"compile_needed\":true}}")
+
+            assert check.paths |> Ghul.Pipes.join() =~ "a.ghul, b.ghul"
+            assert check.problems.count == 1 /\ !check.is_complete
+
+            let problem = check.problems[0]
+
+            assert problem.path =~ "a.ghul" /\ problem.message =~ "odd" /\ problem.severity == 2
+            assert problem.start_line == 9 /\ problem.start_column == 5 /\ problem.end_line == 10 /\ problem.end_column == 18
+        si
+
+        @Test()
+        described__is_null_where_there_is_no_name() is
+            assert !ANALYSIS_MESSAGES.described("{{\"kind\":\"hover\",\"signature\":\"\",\"doc\":null}}")?
+
+            let hover = ANALYSIS_MESSAGES.described("{{\"kind\":\"hover\",\"signature\":\"x: int\",\"doc\":\"A number.\"}}")!
+
+            assert hover.signature =~ "x: int" /\ (hover.documentation ?? "") =~ "A number."
+        si
+
+        @Test()
+        called__has_the_parameters_of_the_best_signature() is
+            let call = ANALYSIS_MESSAGES.called(
+                "{{\"kind\":\"signature\",\"best_signature_index\":1,\"current_parameter_index\":0,\"signatures\":["
+                "{{\"label\":\"f()\",\"parameters\":[]}},{{\"label\":\"f(a: int)\",\"parameters\":[\"a: int\"]}}]}}")!
+
+            assert call.signatures.count == 2 /\ call.best == 1 /\ call.current == 0
+            assert call.parameters |> Ghul.Pipes.join() =~ "a: int"
+            assert !ANALYSIS_MESSAGES.called("{{\"kind\":\"signature\",\"signatures\":[]}}")?
+        si
+
+        @Test()
+        a_line_that_is_not_a_reply__reads_as_an_empty_one() is
+            assert !ANALYSIS_MESSAGES.kind_of("Unhandled exception")?
+            assert ANALYSIS_MESSAGES.names("[]").count == 0
+            assert ANALYSIS_MESSAGES.check("{{").problems.count == 0
+        si
+    si
+si
