@@ -203,7 +203,8 @@ namespace Ghul.Cli.Tests is
             od
 
             let names = (typed: string) -> string is
-                let line = "f(\"{root}/{typed}"
+                // Windows takes a slash in a path as well.
+                let line = "f(\"{root.replace('\\', '/')}/{typed}"
 
                 return PATH_NAMES.names(line, line.length)! |> Ghul.Pipes.join("|") ?? ""
             si
