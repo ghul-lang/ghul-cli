@@ -110,7 +110,7 @@ jobs:
     - name: Set up Node.js
       uses: actions/setup-node@v7
       with:
-        node-version: '24'
+        node-version: '26'
 
     - name: Run the smoke test
       run: ./tests/smoke.sh
@@ -136,7 +136,7 @@ jobs:
     - name: Set up Node.js
       uses: actions/setup-node@v7
       with:
-        node-version: '24'
+        node-version: '26'
 
     - name: Run the project test
       run: ./tests/project.sh
@@ -221,7 +221,7 @@ jobs:
     - name: Set up Node.js
       uses: actions/setup-node@v7
       with:
-        node-version: '24'
+        node-version: '26'
 
     - name: Run the Windows smoke test
       shell: pwsh
@@ -424,7 +424,7 @@ jobs:
   aot_release_archive_arm64:
     name: Build the Native AOT archive for arm64
     needs: [version]
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
 
     continue-on-error: true
 
@@ -443,7 +443,7 @@ jobs:
     - name: Set up Node.js
       uses: actions/setup-node@v7
       with:
-        node-version: '24'
+        node-version: '26'
 
     # A mirror that cannot be reached for a few minutes would otherwise cost
     # the arm64 archive, so each attempt gives up within 75 seconds and the
@@ -602,7 +602,7 @@ jobs:
     - name: Set up Node.js
       uses: actions/setup-node@v7
       with:
-        node-version: '24'
+        node-version: '26'
 
     - name: Restore local tools
       run: dotnet tool restore
