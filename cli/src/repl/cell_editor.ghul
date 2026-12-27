@@ -60,8 +60,13 @@ namespace Ghul.Cli.Repl is
         /// ghūl name before the cursor.
         completion_start: (string, int) -> int public
 
+        /// Text to show in front of the cell's number in the prompt, such
+        /// as the current directory and a space. It is empty at first.
+        prompt_prefix: string public
+
         init(..) is
             _prompt = "> "
+            prompt_prefix = ""
             _continuation = "| "
             _history = if let kept = _kept then LINE_HISTORY(kept) else LINE_HISTORY() fi
             _buffer = CELL_BUFFER()
@@ -92,7 +97,7 @@ namespace Ghul.Cli.Repl is
         // As read_cell(number), starting from `text` rather than an empty
         // cell: an earlier cell brought back to edit.
         read_cell(number: int, text: string?) -> CELL_READ? is
-            _prompt = "{number}> "
+            _prompt = "{prompt_prefix}{number}> "
             _continuation = "{string(' ', _prompt.length - 2)}| "
             _initial = text
 

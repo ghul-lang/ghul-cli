@@ -107,6 +107,32 @@ namespace Ghul.Cli.Tests is
         _one(input: EditorInput) -> LIST[EditorInput] => LIST[EditorInput]([input])
 
         @Test()
+        prompt_prefix__is_shown_before_the_number_and_moves_later_lines() is
+            let typed = _text("if a then")
+
+            typed.add(_key(KeyCode.ENTER))
+            typed.add_range(_text("b"))
+
+            let terminal = TYPED_TERMINAL(typed)
+
+            let editor = CELL_EDITOR(
+                (text: string, line: int, column: int) -> Collections.List[string]? => null,
+                (text: string, line: int, column: int) -> string? => null,
+                null,
+                CELL_END((text: string) -> CHECK_ANSWER => CHECK_ANSWER(Completeness.INCOMPLETE, null)),
+                terminal,
+                null)
+
+            editor.prompt_prefix = "/a ";
+
+            let _ = editor.read_cell(3)
+            let written = terminal.written.to_string()
+
+            assert written.contains("/a 3> if a then") else written;
+            assert written.contains("    |     b") else written;
+        si
+
+        @Test()
         enter__submits_a_finished_cell() is
             let cells = _cells([_text("1 + 2"), _one(_key(KeyCode.ENTER))], [])
 
