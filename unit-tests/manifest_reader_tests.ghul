@@ -373,6 +373,66 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        a_program_describes_the_functions_a_shell_calls_it_by() is
+            for functions in [
+                "{{ \"name\": \"clock\" }}",
+                "{{ \"name\": \"clock\", \"description\": \"shows the time\" }}, {{ \"name\": \"clock\", \"parameters\": [{{ \"name\": \"hours\", \"type\": \"double\", \"description\": \"ahead\" }}], \"arguments\": [\"--offset={{hours}}\", \"{{{{x}}}}\"] }}",
+                "{{ \"name\": \"words\", \"parameters\": [{{ \"name\": \"path\", \"type\": \"file\", \"access\": \"write\" }}, {{ \"name\": \"rest\", \"type\": \"strings\" }}], \"arguments\": [\"{{path}}\", \"{{rest}}\"] }}"
+            ] do
+                assert _read("{{ \"name\": \"app\", \"shell\": {{ \"opens\": \"window\", \"functions\": [{functions}] }} }}")? else functions
+            od
+        si
+
+        @Test()
+        a_shell_section__reports_what_is_wrong_with_it() is
+            let parameter = (members: string) => "\"functions\": [{{ \"name\": \"f\", \"parameters\": [{members}] }}]"
+            let arguments = (list: string) => "\"functions\": [{{ \"name\": \"f\", \"parameters\": [{{ \"name\": \"a\", \"type\": \"strings\" }}], \"arguments\": {list} }}]"
+
+            for (section, problem) in [
+                ("", "shell.functions: missing or empty"),
+                ("\"functions\": {{}}", "shell.functions: not a list"),
+                ("\"functions\": [1]", "shell.functions[0]: not an object"),
+                ("\"functions\": [{{}}]", "shell.functions[0].name: missing"),
+                ("\"functions\": [{{ \"name\": \"f\", \"result\": 1 }}]", "shell.functions[0].result: unknown key"),
+                ("\"functions\": [{{ \"name\": \"f\", \"description\": 1 }}]", "shell.functions[0].description: not a string"),
+                ("\"functions\": [{{ \"name\": \"f\" }}], \"opens\": \"tab\"", "shell.opens: must be console, window or terminal"),
+                ("\"functions\": [{{ \"name\": \"f\" }}], \"open\": \"window\"", "shell.open: unknown key"),
+                ("\"functions\": [{{ \"name\": \"Clock\" }}]", "shell.functions[0].name: not a function or parameter name: 'Clock'"),
+                ("\"functions\": [{{ \"name\": \"while\" }}]", "shell.functions[0].name: a word that ghūl reserves: 'while'"),
+                (parameter("{{ \"name\": \"a\" }}"), "shell.functions[0].parameters[0].type: missing"),
+                (parameter("{{ \"name\": \"a\", \"type\": \"date\" }}"), "parameters[0].type: must be string, int"),
+                (parameter("{{ \"name\": \"a\", \"type\": \"int\" }}, {{ \"name\": \"a\", \"type\": \"int\" }}"), "parameters[1].name: declared more than once: a"),
+                (parameter("{{ \"name\": \"a\", \"type\": \"strings\" }}, {{ \"name\": \"b\", \"type\": \"int\" }}"), "parameters[0].type: strings only valid for the last parameter"),
+                (parameter("{{ \"name\": \"a\", \"type\": \"file\" }}, {{ \"name\": \"b\", \"type\": \"directory\" }}"), "parameters[1].type: only one parameter can be"),
+                (parameter("{{ \"name\": \"a\", \"type\": \"int\", \"access\": \"write\" }}"), "parameters[0].access: only valid for a file or a directory"),
+                (parameter("{{ \"name\": \"a\", \"type\": \"file\", \"access\": \"all\" }}"), "parameters[0].access: must be read or write"),
+                (arguments("[1]"), "shell.functions[0].arguments[0]: not a string"),
+                (arguments("[\"{{b}}\"]"), "arguments[0]: no parameter is named 'b'"),
+                (arguments("[\"{{a\"]"), "arguments[0]: unmatched brace: write {{{{ or }}}} for a brace itself"),
+                (arguments("[\"-{{a}}\"]"), "arguments[0]: 'a' is a list, so it must be the whole argument"),
+                (arguments("[]"), "shell.functions[0].arguments: doesn't use the parameter 'a'")
+            ] do
+                let problems = _problems("{{ \"name\": \"app\", \"shell\": {{ {section} }} }}")
+
+                assert problems.count == 1 /\ problems[0].contains(problem) else "{problem}, but got {problems |> join("; ")}"
+            od
+        si
+
+        @Test()
+        functions_with_the_same_name_need_parameters_of_other_types() is
+            let problems = _problems("{{ \"name\": \"app\", \"shell\": {{ \"functions\": [{{ \"name\": \"f\", \"parameters\": [{{ \"name\": \"a\", \"type\": \"string\" }}] }}, {{ \"name\": \"f\", \"parameters\": [{{ \"name\": \"b\", \"type\": \"file\" }}] }}] }} }}")
+
+            assert problems.count == 1 /\ problems[0].contains("shell.functions[1]: the same name and parameter types as an earlier function: f(string)") else problems |> join("; ")
+        si
+
+        @Test()
+        only_a_program_has_a_shell_section() is
+            let problems = _problems("{{ \"name\": \"app\", \"kind\": \"library\", \"shell\": {{ \"functions\": [{{ \"name\": \"f\" }}] }} }}")
+
+            assert problems.count == 1 /\ problems[0].contains("shell: only valid for a program") else problems |> join("; ")
+        si
+
+        @Test()
         an_object_names_the_program_its_build_links() is
             assert _read("{{ \"name\": \"query\", \"kind\": \"object\", \"runs\": \"out/native/query\" }}")!.runs =~ "out/native/query"
             assert !_read("{{ \"name\": \"query\", \"kind\": \"object\" }}")!.runs?

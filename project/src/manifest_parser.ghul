@@ -71,6 +71,8 @@ namespace Ghul.Project is
             let runs = _runs(root, kind)
             let built_by = _built_by(root)
 
+            _shell(root, kind)
+
             // A manifest with anything wrong with it is not a manifest,
             // so anything the walk found rules the whole thing out - the
             // problems having been reported as it went.
@@ -126,6 +128,22 @@ namespace Ghul.Project is
             fi
 
             return command
+        si
+
+        // `shell`: the functions a shell can call to run the program. Only
+        // checked here: a shell reads the manifest for itself.
+        _shell(root: JsonElement, kind: ManifestKind) is
+            let value: JsonElement mut
+
+            if !root.try_get_property("shell", value ref) then
+                return
+            elif kind != ManifestKind.PROGRAM then
+                _report("shell", "only valid for a program")
+            elif value.value_kind != JsonValueKind.OBJECT then
+                _report("shell", "not an object")
+            else
+                SHELL_SECTION_CHECKER((key, message) => _report(key, message)).check(value)
+            fi
         si
 
         // The commands under `key`: a list of commands, each a list of strings
@@ -1291,6 +1309,7 @@ namespace Ghul.Project is
             keys.add("requires")
             keys.add("runs")
             keys.add("built-by")
+            keys.add("shell")
             keys.add("sources")
             keys.add("targets")
             keys.add("test")

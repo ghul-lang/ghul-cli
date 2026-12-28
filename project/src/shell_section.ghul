@@ -1,0 +1,305 @@
+namespace Ghul.Project is
+    use Collections.LIST
+    use System.Text.Json.JsonElement
+    use System.Text.Json.JsonValueKind
+
+    // Checks the `shell` section, which describes the functions that a shell
+    // can call to run the program. ghul itself doesn't use the section.
+    class SHELL_SECTION_CHECKER(report: (string, string) -> void) is
+        // The words that can't name a function or a parameter.
+        RESERVED: ARRAY[string] static => [
+            "namespace", "use", "class", "trait", "struct", "union", "enum", "partial", "impl", "is", "si",
+            "let", "mut", "in", "if", "then", "else", "elif", "fi", "for", "while", "do", "od", "case", "when", "default", "esac",
+            "try", "catch", "finally", "yrt", "break", "continue", "return", "yield", "await", "throw", "assert",
+            "public", "protected", "private", "static", "field", "abstract", "open", "pure", "stable", "innate", "const", "init",
+            "cast", "isa", "typeof", "ref", "ptr", "rec", "new", "self", "super", "null", "true", "false", "void"
+        ]
+
+        // Each type a parameter can have, and the ghūl type it is in a call.
+        TYPES: ARRAY[(name: string, in_call: string)] static => [
+            ("string", "string"), ("int", "int"), ("long", "long"), ("double", "double"), ("bool", "bool"),
+            ("file", "string"), ("directory", "string"), ("strings", "string[]")
+        ]
+
+        check(section: JsonElement) is
+            _check_keys("shell", section, ["functions", "opens"])
+
+            if let opens = _text("shell", section, "opens") then
+                if !(["console", "window", "terminal"] |> Ghul.Pipes.any(o => o =~ opens)) then
+                    report("shell.opens", "must be console, window or terminal")
+                fi
+            fi
+
+            let functions = _list("shell", section, "functions")
+
+            if !functions? then
+                return
+            elif functions.count == 0 then
+                report("shell.functions", "missing or empty")
+            fi
+
+            let seen = Collections.SET[string]()
+
+            for (i, function) in functions |> Ghul.Pipes.index() do
+                let key = "shell.functions[{i}]"
+
+                if let signature = _function(key, function) then
+                    if !seen.add(signature) then
+                        report(key, "the same name and parameter types as an earlier function: {signature}")
+                    fi
+                fi
+            od
+        si
+
+        // Checks one function. Returns its name and the types of its
+        // parameters, or null if they can't be told.
+        _function(key: string, function: JsonElement) -> string? is
+            if !_is_object(key, function) then
+                return null
+            fi
+
+            _check_keys(key, function, ["arguments", "description", "name", "parameters"])
+            _text(key, function, "description")
+
+            let name = _name(key, function)
+            let names = LIST[string]()
+            let types = LIST[string]()
+            let lists = LIST[string]()
+            let parameters = _list(key, function, "parameters")
+
+            if !parameters? then
+                return null
+            fi
+
+            let paths mut = 0
+            let is_known mut = true
+
+            for (i, parameter) in parameters |> Ghul.Pipes.index() do
+                let at = "{key}.parameters[{i}]"
+
+                if !_is_object(at, parameter) then
+                    is_known = false
+                    continue
+                fi
+
+                _check_keys(at, parameter, ["access", "description", "name", "type"])
+                _text(at, parameter, "description")
+
+                let type_name = _required(at, parameter, "type")
+
+                if let parameter_name = _name(at, parameter) then
+                    if names.contains(parameter_name) then
+                        report("{at}.name", "declared more than once: {parameter_name}")
+                    fi
+
+                    names.add(parameter_name)
+
+                    if type_name =~ "strings" then
+                        lists.add(parameter_name)
+                    fi
+                else
+                    is_known = false
+                fi
+
+                let in_call = if type_name? then TYPES |> Ghul.Pipes.filter(t => t.name =~ type_name) |> Ghul.Pipes.first() else null fi
+
+                if in_call? then
+                    types.add(in_call.in_call)
+                else
+                    is_known = false
+
+                    if type_name? then
+                        report("{at}.type", "must be string, int, long, double, bool, file, directory or strings")
+                    fi
+                fi
+
+                if type_name =~ "strings" /\ i < parameters.count - 1 then
+                    report("{at}.type", "strings only valid for the last parameter")
+                fi
+
+                let is_path = type_name =~ "file" \/ type_name =~ "directory"
+
+                if is_path then
+                    paths = paths + 1
+
+                    if paths == 2 then
+                        report("{at}.type", "only one parameter can be a file or a directory")
+                    fi
+                fi
+
+                if let access = _text(at, parameter, "access") then
+                    if !is_path then
+                        report("{at}.access", "only valid for a file or a directory")
+                    elif !(access =~ "read") /\ !(access =~ "write") then
+                        report("{at}.access", "must be read or write")
+                    fi
+                fi
+            od
+
+            if is_known then
+                _arguments(key, function, names, lists)
+            fi
+
+            return if name? /\ is_known then "{name}({types |> Ghul.Pipes.join(", ")})" else null fi
+        si
+
+        // Checks `arguments`: every {name} is a parameter, and every
+        // parameter is used. Without the key, the arguments are the
+        // parameters in order.
+        _arguments(key: string, function: JsonElement, names: LIST[string], lists: LIST[string]) is
+            let value: JsonElement mut
+
+            if !function.try_get_property("arguments", value ref) then
+                return
+            fi
+
+            let arguments = _list(key, function, "arguments")
+
+            if !arguments? then
+                return
+            fi
+
+            let used = Collections.SET[string]()
+
+            for (i, argument) in arguments |> Ghul.Pipes.index() do
+                let at = "{key}.arguments[{i}]"
+
+                if argument.value_kind != JsonValueKind.STRING then
+                    report(at, "not a string")
+                    return
+                fi
+
+                let text = argument.get_string() ?? ""
+                let places = _places(text)
+
+                if !places? then
+                    report(at, "unmatched brace: write {{{{ or }}}} for a brace itself")
+                    return
+                fi
+
+                for name in places do
+                    if !names.contains(name) then
+                        report(at, "no parameter is named '{name}'")
+                        return
+                    elif lists.contains(name) /\ text.length != name.length + 2 then
+                        report(at, "'{name}' is a list, so it must be the whole argument")
+                    fi
+
+                    used.add(name)
+                od
+            od
+
+            for name in names do
+                if !used.contains(name) then
+                    report("{key}.arguments", "doesn't use the parameter '{name}'")
+                fi
+            od
+        si
+
+        // The names in braces in an argument, or null if a brace doesn't have
+        // its other half. Two braces together stand for one.
+        _places(text: string) -> LIST[string]? is
+            let places = LIST[string]()
+            let i mut = 0
+
+            while i < text.length do
+                let c = text[i]
+
+                if (c == '{' \/ c == '}') /\ i + 1 < text.length /\ text[i + 1] == c then
+                    i = i + 2
+                elif c == '{' then
+                    let end = text.index_of('}', i)
+
+                    if end < 0 then
+                        return null
+                    fi
+
+                    places.add(text.substring(i + 1, end - i - 1))
+                    i = end + 1
+                elif c == '}' then
+                    return null
+                else
+                    i = i + 1
+                fi
+            od
+
+            return places
+        si
+
+        _name(key: string, element: JsonElement) -> string? is
+            let name = _required(key, element, "name")
+
+            if name? /\ !_is_identifier(name) then
+                report("{key}.name", "not a function or parameter name: '{name}': use lowercase letters, digits and _")
+                return null
+            elif name? /\ (RESERVED |> Ghul.Pipes.any(r => r =~ name)) then
+                report("{key}.name", "a word that ghūl reserves: '{name}'")
+                return null
+            fi
+
+            return name
+        si
+
+        _is_identifier(text: string) -> bool =>
+            text.length > 0 /\ _is_lower(text[0]) /\
+            (text |> Ghul.Pipes.all(c => _is_lower(c) \/ (c >= '0' /\ c <= '9') \/ c == '_'))
+
+        _is_lower(c: char) -> bool static => c >= 'a' /\ c <= 'z'
+
+        _is_object(key: string, element: JsonElement) -> bool is
+            if element.value_kind != JsonValueKind.OBJECT then
+                report(key, "not an object")
+                return false
+            fi
+
+            return true
+        si
+
+        _check_keys(key: string, element: JsonElement, known: ARRAY[string]) is
+            for member in element.enumerate_object() do
+                if !(known |> Ghul.Pipes.any(k => k =~ member.name)) then
+                    report("{key}.{member.name}", "unknown key")
+                fi
+            od
+        si
+
+        _required(key: string, element: JsonElement, name: string) -> string? is
+            let value: JsonElement mut
+
+            if !element.try_get_property(name, value ref) then
+                report("{key}.{name}", "missing")
+                return null
+            fi
+
+            return _text(key, element, name)
+        si
+
+        _text(key: string, element: JsonElement, name: string) -> string? is
+            let value: JsonElement mut
+
+            if !element.try_get_property(name, value ref) then
+                return null
+            elif value.value_kind != JsonValueKind.STRING then
+                report("{key}.{name}", "not a string")
+                return null
+            fi
+
+            return value.get_string()
+        si
+
+        // The list under a key, which is empty if there is no such key, or
+        // null if the key holds something else.
+        _list(key: string, element: JsonElement, name: string) -> LIST[JsonElement]? is
+            let value: JsonElement mut
+
+            if !element.try_get_property(name, value ref) then
+                return LIST[JsonElement]()
+            elif value.value_kind != JsonValueKind.ARRAY then
+                report("{key}.{name}", "not a list")
+                return null
+            fi
+
+            return value.enumerate_array() |> LIST()
+        si
+    si
+si
