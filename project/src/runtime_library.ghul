@@ -57,6 +57,37 @@ namespace Ghul.Project is
             return result
         si
 
+        /// The problem where one of `libraries` needs a newer ghul-runtime than
+        /// the range `manifest` declares accepts, or null if there isn't one.
+        /// If there are several, it names the library that needs the newest.
+        ///
+        /// - manifest: the project being built
+        /// - libraries: the other libraries the build compiles in
+        too_old_problem(manifest: MANIFEST, libraries: Collections.List[SOURCE_LIBRARY]) -> string? static is
+            let declared: DEPENDENCY mut
+
+            if !manifest.dependencies.try_get_value(NAME, declared ref) then
+                return null
+            fi
+
+            let result: string? mut = null
+            let newest mut = System.Version(0, 0, 0)
+
+            if let git: DEPENDENCY.GIT = declared, range = git.version then
+                for library in libraries do
+                    if
+                        let runtime = library.runtime /\ runtime.url =~ git.url,
+                            needed = runtime.version /\ needed.lower > range.lower /\ needed.lower > newest /\ !range.admits(needed.lower)
+                    then
+                        newest = needed.lower
+                        result = "{NAME}: {manifest.name} needs {range}, but {library.name} {library.version} needs {needed}; raise {NAME} in {manifest.name}, or use an older {library.name}"
+                    fi
+                od
+            fi
+
+            return result
+        si
+
         /// The runtime library for `manifest`, fetching it into `cache` if it
         /// is not there already. For the runtime's own manifest it is the
         /// manifest's directory with no files listed: the project's own

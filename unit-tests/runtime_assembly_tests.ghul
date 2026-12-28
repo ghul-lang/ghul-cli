@@ -154,6 +154,34 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        a_range_too_old_for_a_library__is_a_problem_naming_both_and_what_to_change() is
+            let make_library = (name: string, version: string, runtime: string) is
+                let library = Ghul.Project.SOURCE_LIBRARY(name, version, "/{name}", LIST[string]())
+
+                library.runtime = cast DEPENDENCY.GIT(_ranged(runtime))
+
+                return library
+            si
+
+            let libraries = LIST[Ghul.Project.SOURCE_LIBRARY]([
+                make_library("gui", "1.6.0", ">=63.11.0"),
+                make_library("raster", "2.0.0", ">=64.8.0"),
+                make_library("sound", "1.0.0", ">=64.7.4")
+            ])
+
+            let problem_for = (range: string) => RUNTIME_LIBRARY.too_old_problem(_manifest("app", _ranged(range)), libraries)
+
+            let exact = problem_for("64.7.3") ?? "none"
+
+            assert exact =~ "ghul-runtime: app needs 64.7.3, but raster 2.0.0 needs >=64.8.0; raise ghul-runtime in app, or use an older raster" else exact
+            assert problem_for("^63.0.0")?
+            assert problem_for("~64.7.0")?
+            assert !problem_for(">=60.0.0")?
+            assert !problem_for("^64.0.0")?
+            assert !problem_for("65.0.0")?
+        si
+
+        @Test()
         a_runtime_on_a_path__names_no_release() is
             let scratch = _scratch()
 

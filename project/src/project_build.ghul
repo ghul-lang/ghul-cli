@@ -129,6 +129,11 @@ namespace Ghul.Project is
                 return null
             fi
 
+            if let problem = RUNTIME_LIBRARY.too_old_problem(project.manifest, dependencies!) then
+                say(problem)
+                return null
+            fi
+
             if project.target != BuildTarget.DOTNET then
                 let runtime = RUNTIME_LIBRARY.find(project.manifest, project.directory, cache, dependencies!)
 

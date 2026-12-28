@@ -112,6 +112,40 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        write_replaces_the_copy_of_a_read_only_module() is
+            let scratch = _scratch()
+
+            try
+                let output_directory = Path.combine(scratch, "out")
+                let module = Path.combine(scratch, "externs.mjs")
+                let copy = Path.combine(output_directory, "externs.mjs")
+                let modules = LIST[EXTERNS_MODULE]([EXTERNS_MODULE("lib", module)])
+
+                Directory.create_directory(output_directory)
+                File.write_all_text(module, "export function one() {{ return 1; }}\n")
+                File.set_attributes(module, IO.FileAttributes.READ_ONLY)
+
+                // A copy that is read-only itself, as earlier versions left it.
+                File.copy(module, copy)
+
+                for i in 1::2 do
+                    let written = WASM_EXTERNS.write(Path.combine(output_directory, "app.wasm"), modules)
+
+                    assert written? else (cast Result.ERROR(written)).error
+                od
+
+                assert File.read_all_text(copy) =~ File.read_all_text(module)
+                assert !File.get_attributes(copy).has_flag(IO.FileAttributes.READ_ONLY)
+
+                File.set_attributes(module, IO.FileAttributes.NORMAL)
+            finally
+                if Directory.exists(scratch) then
+                    Directory.delete(scratch, true)
+                fi
+            yrt
+        si
+
+        @Test()
         write_refuses_a_module_that_does_not_exist() is
             let scratch = _scratch()
 

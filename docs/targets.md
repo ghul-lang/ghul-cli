@@ -149,6 +149,15 @@ If the ghul-runtime on the machine is older than one of the project's
 libraries needs, and the project's own range includes a new enough release,
 the build uses that one instead.
 
+If the project's range doesn't include a new enough release, `ghul` stops:
+
+```text
+ghul-runtime: my-game needs 64.7.3, but ghul-raster 2.0.0 needs >=64.8.0; raise ghul-runtime in my-game, or use an older ghul-raster
+```
+
+To use an older release of a library that another library depends on, add it to
+your project's own `dependencies` with the version you want.
+
 If the project and its libraries declare the same library, or several of the
 libraries do, the build uses one release for all of them. That release has to
 be in every one of the ranges. For example, if your project has
