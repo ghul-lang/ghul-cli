@@ -192,7 +192,18 @@ namespace Ghul.Project is
             let names = copy_names(output, modules)
 
             for entry in names do
-                File.copy(entry.module.path, Path.join([directory, entry.name]), true)
+                let copy = Path.join([directory, entry.name])
+                let bytes = File.read_all_bytes(entry.module.path)
+
+                // The files of a fetched library are read-only. File.copy would
+                // make the copy read-only too, and the next build couldn't
+                // replace it.
+                if File.exists(copy) then
+                    File.set_attributes(copy, IO.FileAttributes.NORMAL)
+                    File.delete(copy)
+                fi
+
+                File.write_all_bytes(copy, bytes)
             od
 
             File.write_all_text(index, index_text(names |> Ghul.Pipes.map(entry => entry.name)))
