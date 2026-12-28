@@ -95,6 +95,8 @@ Only `name` is required. The other keys are:
   project, as described in [objects for C](#objects-for-c).
 - `built-by`: the command that builds the project, if `ghul` can't build it,
   as described in [projects that `ghul` can't build](#projects-that-ghul-cant-build).
+- `shell`: the functions that call the program from ghūl OS's shell, as
+  described in [functions for a shell](#functions-for-a-shell).
 - `wasm`, `native` and `dotnet`: settings that only that target reads.
   `native` was called `llvm` before ghul-cli 13, and `ghul` still accepts
   [the old name](targets.md#the-old-name-llvm).
@@ -378,6 +380,65 @@ the project, and other projects can still use it as a library.
 
 Versions of `ghul` before 13.5 report `built-by` as an unknown key.
 
+## functions for a shell
+
+In the shell of [ghūl OS](https://github.com/ghul-lang/ghul-os), you type lines
+of ghūl. A program's `shell` section describes the functions that call the
+program from there:
+
+```json
+{
+    "name": "clock",
+    "shell": {
+        "opens": "window",
+        "functions": [
+            { "name": "clock", "description": "shows the time" },
+            {
+                "name": "clock",
+                "description": "shows the time in another time zone",
+                "parameters": [
+                    { "name": "hours", "type": "double", "description": "hours ahead of UTC" }
+                ],
+                "arguments": ["--offset", "{hours}"]
+            }
+        ]
+    }
+}
+```
+
+- `opens` is `console`, the default, `window` or `terminal`:
+  - `console`: the shell waits for the program, which uses the shell's console.
+  - `window`: the program opens its own window, and the shell doesn't wait.
+  - `terminal`: the program runs in a new terminal window, or in the shell's
+    console if there isn't a screen.
+- `functions` lists the functions. Two functions can have the same name if
+  their parameters have different types.
+- `name` has lowercase letters, digits and `_`, and starts with a letter.
+- `description` is optional, for a function or for a parameter.
+- `parameters` lists the parameters. Each one has a `name` and a `type`:
+
+| `type` | In a call | The program's argument |
+| --- | --- | --- |
+| `string` | `string` | the same text |
+| `int`, `long`, `double` | the same type | the number |
+| `bool` | `bool` | `true` or `false` |
+| `file`, `directory` | `string` | a path |
+| `strings` | `string[]` | one argument for each string |
+
+- Only the last parameter can be `strings`.
+- Only one parameter can be a `file` or a `directory`. The program can read that
+  directory, or the directory that the file is in. To let the program change
+  what is there, add `"access": "write"` to the parameter.
+- `arguments` lists the arguments that the program gets. `{hours}` stands for the
+  parameter `hours`. For a brace itself, write `{{` or `}}`. If you leave
+  `arguments` out, the program gets the parameters in order.
+
+`ghul` only checks this section. It doesn't change how `ghul` builds or runs the
+program. Only a program can have a `shell` section, and a collection's `defaults`
+can't.
+
+Versions of `ghul` before 13.14 report `shell` as an unknown key.
+
 ## objects for C
 
 A project whose `kind` is `object` builds one object file that a C or C++
@@ -482,8 +543,8 @@ so you write them once instead of in each project:
 ```
 
 `defaults` takes any key a project's manifest takes, except `name`, `kind`,
-`version`, `members`, `inherit`, `pre-build`, `post-build`, `runs` and
-`built-by`, which each project writes for itself. If
+`version`, `members`, `inherit`, `pre-build`, `post-build`, `runs`,
+`built-by` and `shell`, which each project writes for itself. If
 a project under the collection doesn't give a `name`, `ghul` names it after
 its folder, so the project's manifest can be just `{}`. The project still
 needs that manifest: the manifest is what makes the folder a project.
