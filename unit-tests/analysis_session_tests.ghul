@@ -4,6 +4,7 @@ namespace Ghul.Cli.Tests is
     use Ghul.Repl.CELL_REPLY
     use Ghul.Repl.LOADED_CELL
     use Ghul.Repl.SESSION
+    use Ghul.Repl.Host.ANALYSER_PROCESS
     use Ghul.Repl.Host.ANALYSIS_SESSION
     use Ghul.Repl.Host.AnalyserConnection
 
@@ -64,6 +65,16 @@ namespace Ghul.Cli.Tests is
 
         _field(line: string, name: string) -> int =>
             System.Text.Json.JsonDocument.parse(line, _).root_element.get_property(name).get_int32()
+
+        @Test()
+        an_analyser_given_cells__is_not_given_a_submission_too() is
+            let of_cells = LIST[string](ANALYSER_PROCESS.arguments_for(["--target", "llvm", "--cells"]))
+            let of_submission = LIST[string](ANALYSER_PROCESS.arguments_for(["--target", "dotnet"]))
+
+            assert of_cells.contains("--cells")
+            assert !of_cells.contains("--submission")
+            assert of_submission.contains("--submission")
+        si
 
         @Test()
         complete__moves_the_position_past_the_prelude() is

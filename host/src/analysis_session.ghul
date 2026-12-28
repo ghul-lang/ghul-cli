@@ -47,23 +47,10 @@ namespace Ghul.Repl.Host is
                 start_info.argument_list.add(argument)
             od
 
-            start_info.argument_list.add("--analyse")
-
-            for argument in extra_arguments do
+            for argument in arguments_for(extra_arguments) do
                 start_info.argument_list.add(argument)
             od
 
-            for argument in REPL_COMPILER_ARGUMENTS.quieted do
-                start_info.argument_list.add(argument)
-            od
-
-            for argument in REPL_COMPILER_ARGUMENTS.cell_value do
-                start_info.argument_list.add(argument)
-            od
-            start_info.argument_list.add("--submission")
-            start_info.argument_list.add(ANALYSIS_SESSION.INPUT_NAME)
-            start_info.argument_list.add("--analysis-idle-timeout")
-            start_info.argument_list.add("0")
             start_info.use_shell_execute = false
             start_info.redirect_standard_input = true
             start_info.redirect_standard_output = true
@@ -79,6 +66,26 @@ namespace Ghul.Repl.Host is
             _process = process
 
             _process.begin_error_read_line()
+        si
+
+        // The analyser's arguments, with `extra_arguments` among them. With
+        // `--cells`, each cell has a namespace of its own, and a later
+        // definition hides an earlier one. `--submission` would put all the
+        // cells in one namespace instead, so it is left out.
+        arguments_for(extra_arguments: Collections.List[string]) -> Collections.List[string] static is
+            let result = Collections.LIST[string](["--analyse"])
+
+            result.add_range(extra_arguments)
+            result.add_range(REPL_COMPILER_ARGUMENTS.quieted)
+            result.add_range(REPL_COMPILER_ARGUMENTS.cell_value)
+
+            if !result.contains("--cells") then
+                result.add_range(["--submission", ANALYSIS_SESSION.INPUT_NAME])
+            fi
+
+            result.add_range(["--analysis-idle-timeout", "0"])
+
+            return result
         si
 
         capabilities(timeout_ms: int) -> Collections.List[string]? is

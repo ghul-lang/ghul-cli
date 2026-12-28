@@ -552,6 +552,34 @@ if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") "$scratch/repl-native-expe
     exit 1
 fi
 
+echo "smoke: 'ghul repl --target native' gives the types of the latest definitions..." >&2
+cat > "$repl_native_in" <<'REPL'
+struct PAIR(left: int public, right: int public)
+struct PAIR(first: string public)
+let q = PAIR("a")
+f(n: int) -> int => n
+f(n: int) -> string => "s{n}"
+:type q.first
+:type f(1)
+:complete q.l
+REPL
+cat > "$scratch/repl-native-expected.txt" <<'REPL'
+ghūl repl; :help for commands
+> > > > > > string
+> string
+> >
+REPL
+dotnet "$cli" repl --target native < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
+    echo "smoke: ghul repl --target native exited non-zero after a cell redefined a function:" >&2
+    cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
+    exit 1
+}
+if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") "$scratch/repl-native-expected.txt" >&2; then
+    echo "smoke: ghul repl --target native used an earlier definition (< shown, > expected)" >&2
+    cat "$scratch/repl-native.err" >&2
+    exit 1
+fi
+
 echo "smoke: 'ghul repl --target native' ends with the status a cell gives exit..." >&2
 cat > "$repl_native_in" <<'REPL'
 let x = 5
