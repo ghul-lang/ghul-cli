@@ -65,6 +65,36 @@ namespace Ghul.Cli.Tests is
             return result
         si
 
+        // What the terminal shows after `typed`, where hovering gives the
+        // position it was asked about.
+        _hovered(typed: Collections.List[EditorInput]) -> string is
+            let terminal = TYPED_TERMINAL(typed)
+
+            let editor = CELL_EDITOR(
+                (text: string, line: int, column: int) -> Ghul.Repl.COMPLETIONS? => null,
+                (text: string, line: int, column: int) -> string? => "hover {text} {line} {column}",
+                null,
+                CELL_END((text: string) -> CHECK_ANSWER => CHECK_ANSWER(Completeness.COMPLETE, null)),
+                terminal,
+                null)
+
+            while editor.read_cell(1)? do od
+
+            return terminal.written.to_string()
+        si
+
+        @Test()
+        f1_and_shift_tab__show_what_the_name_at_the_cursor_is() is
+            let f1 = _text("answer")
+            f1.add(_key(KeyCode.F1))
+
+            let shift_tab = _text("answer")
+            shift_tab.add(EditorInput.KEY(Key(KeyCode.TAB, '\u0000', true, false, false)))
+
+            assert _hovered(f1).contains("hover answer 1 ")
+            assert _hovered(f1) =~ _hovered(shift_tab)
+        si
+
         // The cells read from what is typed, until it ends.
         _cells(typed: ARRAY[Collections.List[EditorInput]], offered: ARRAY[string]) -> LIST[CELL_READ] => _cells(typed, offered, null)
 

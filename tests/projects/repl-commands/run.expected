@@ -7,8 +7,6 @@
 :run N..         run cell N and the later cells that completed; stop on failure
 :replay N        go back to before cell N, then run it and the later cells that completed (native)
 :edit N          replace cell N's text, then run it
-:complete TEXT   completions after TEXT
-:hover TEXT      hover at end of TEXT
 :type EXPR       type of EXPR, not run
 :types on|off    show value types (default on)
 :save FILE       write every cell to FILE

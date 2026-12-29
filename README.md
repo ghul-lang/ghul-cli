@@ -330,13 +330,14 @@ exits with a non-zero status. `ghul update --check` reports what has a newer
 release, and doesn't change anything.
 
 Sometimes a release doesn't have an arm64 archive, because its arm64 build
-failed. On arm64, `ghul update` then says so and keeps the `ghul` you have,
-and `install.sh` installs the newest release that does have an arm64
-archive.
+failed. On arm64, `ghul update` and `install.sh` then install the newest
+release that does have an arm64 archive. If you already have that release,
+`ghul update` keeps it, and tells you that the latest release doesn't have a
+build for your machine.
 
 To use a mirror, set `GHUL_CLI_API` and `GHUL_CLI_RELEASES`, as for
 `install.sh`. `GHUL_CLI_RELEASES_INDEX` names the list of recent releases
-that `install.sh` looks through. `GHUL_CLI_LATEST` names the page that
+that `ghul update` and `install.sh` read. `GHUL_CLI_LATEST` names the page that
 redirects to the latest release, which `ghul` reads when the API refuses.
 
 Every message `ghul` prints about its own work begins with `ghul: `.

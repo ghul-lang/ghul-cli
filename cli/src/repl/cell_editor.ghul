@@ -26,7 +26,7 @@ namespace Ghul.Cli.Repl is
     // a word, Ctrl-U and Ctrl-K delete to either end of the line, Ctrl-W
     // deletes the word before the cursor, Ctrl-L clears the screen, Tab
     // completes and then offers a menu, or in a call without anything typed
-    // shows what the call takes, Shift-Tab shows what the name at
+    // shows what the call takes, F1 or Shift-Tab shows what the name at
     // the cursor is, a paste is taken as it is, and Ctrl-D in an empty
     // cell ends the input.
     // Ctrl-C abandons the cell to history and starts it again.
@@ -277,6 +277,8 @@ namespace Ghul.Cli.Repl is
                     else
                         _complete_at(was_listed)
                     fi
+                when KeyCode.F1 then
+                    _hover_at()
                 else
                     if is_control /\ key.character == 'a' then
                         _buffer.home()

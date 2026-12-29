@@ -553,7 +553,7 @@ namespace Ghul.Cli.Repl is
             Std.write_line("Ctrl-W           delete word before cursor")
             Std.write_line("Ctrl-L           clear screen")
             Std.write_line("Tab              complete, or show what a call takes; again to choose")
-            Std.write_line("Shift-Tab        hover at cursor")
+            Std.write_line("F1, Shift-Tab    hover at cursor")
             Std.write_line("Ctrl-C           interrupt a running cell; at the prompt, move input to history")
             Std.write_line("Ctrl-D           exit, on an empty cell")
             Std.write_line("")

@@ -85,6 +85,7 @@ namespace Ghul.Cli.Repl is
                 when System.ConsoleKey.RIGHT_ARROW then KeyCode.RIGHT
                 when System.ConsoleKey.HOME then KeyCode.HOME
                 when System.ConsoleKey.END then KeyCode.END
+                when System.ConsoleKey.F1 then KeyCode.F1
                 else KeyCode.CHARACTER
                 esac
 

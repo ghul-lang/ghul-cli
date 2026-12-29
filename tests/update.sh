@@ -46,6 +46,7 @@ export HOME="$scratch/home"
 export XDG_CACHE_HOME="$scratch/cache"
 export GHUL_CLI_API="file://$mirror/api"
 export GHUL_CLI_RELEASES="file://$mirror/download"
+export GHUL_CLI_RELEASES_INDEX="file://$mirror/api/index.json"
 # The component sweep `ghul update` runs reads the compiler feed; pointed at
 # the mirror it stays off the network, and the one version it lists is the
 # one the releases below ship, so nothing is ever stale.
@@ -117,6 +118,21 @@ cp "$repo_root/install.sh" "$mirror/download/v$lacking/ghul-cli-install.sh"
 
 latest "v$lacking"
 
+# The list of recent releases, newest first: the one with no build, then those
+# named, which have one.
+index() {
+    local tag
+
+    printf '[{"tag_name": "v%s", "assets": []}' "$lacking"
+    for tag in "$@"; do
+        printf ', {"tag_name": "v%s", "assets": [{"browser_download_url": "https://github.com/ghul-lang/ghul-cli/releases/download/v%s/ghul-cli-%s.tar.gz"}]}' \
+            "$tag" "$tag" "$rid"
+    done
+    printf ']\n'
+}
+
+index "$running" > "$mirror/api/index.json"
+
 # A compiler the machine holds, at the version the feed lists, which the
 # component sweep checks once ghul itself has been dealt with.
 held="$XDG_CACHE_HOME/ghul-cli/compilers/native/0.0.0"
@@ -124,7 +140,7 @@ mkdir -p "$held"
 printf '#!/bin/sh\n' > "$held/ghul-compiler"
 chmod +x "$held/ghul-compiler"
 
-echo "update: a latest release with no build for this platform leaves the tool as it is..." >&2
+echo "update: with no newer release built for this platform, it leaves the tool as it is..." >&2
 out="$("$installed" update 2>&1)" || fail "'ghul update' failed: $out"
 grep -q "no build for $rid" <<< "$out" || fail "expected update to report no build for $rid, got: $out"
 "$installed" version | grep -q "ghul $running" || fail "an update to a release with no build changed the installed tool"
@@ -132,11 +148,14 @@ grep -q "no build for $rid" <<< "$out" || fail "expected update to report no bui
 echo "update: ...and still refreshes the components the machine holds..." >&2
 grep -q "0.0.0 up to date" <<< "$out" || fail "expected update to check the held compiler after finding no build, got: $out"
 
+echo "update: a newer release that has a build is used in place of a latest one that doesn't..." >&2
+index "$newer" "$running" > "$mirror/api/index.json"
+out="$("$installed" update --check 2>&1)" || fail "'ghul update --check' failed: $out"
+grep -q "$newer available" <<< "$out" || fail "expected --check to name v$newer, got: $out"
+index "$running" > "$mirror/api/index.json"
+
 echo "update: install.sh installs the newest release that has a build for this platform..." >&2
-index="$scratch/releases-index.json"
-printf '[{"tag_name": "v%s", "assets": []}, {"tag_name": "v%s", "assets": [{"browser_download_url": "https://github.com/ghul-lang/ghul-cli/releases/download/v%s/ghul-cli-%s.tar.gz"}]}]\n' \
-    "$lacking" "$running" "$running" "$rid" > "$index"
-GHUL_CLI_RELEASES_INDEX="file://$index" sh "$repo_root/install.sh" --dir "$scratch/fallback" > "$scratch/fallback.out" 2>&1 || {
+sh "$repo_root/install.sh" --dir "$scratch/fallback" > "$scratch/fallback.out" 2>&1 || {
     cat "$scratch/fallback.out" >&2
     fail "install.sh could not fall back from a release with no build for $rid"
 }
