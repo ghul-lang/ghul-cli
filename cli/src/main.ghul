@@ -913,7 +913,7 @@ namespace Ghul.Cli is
             return 1
         fi
 
-        let tag = latest!
+        let tag mut = latest!
 
         if SELF_UPDATE.is_running_version(tag, running) then
             LOG.say("ghul {LOG.version(running)} up to date")
@@ -921,9 +921,22 @@ namespace Ghul.Cli is
             return 0
         fi
 
+        // The latest release can lack this platform's archive. An earlier
+        // one that has it can still be newer than the running tool.
         if let rid: string = Host.HOST.rid() /\ !update.has_archive(tag, rid) then
-            LOG.say("ghul {LOG.version(tag)}: no build for {rid}")
-            return 0
+            let built = update.newest_with_archive(rid)
+
+            if let problem: ERROR = built then
+                LOG.say("ghul {LOG.version(tag)}: no build for {rid}; cannot find an earlier one: {problem.error}")
+                return 1
+            fi
+
+            if !SELF_UPDATE.is_newer(built!, running) then
+                LOG.say("ghul {LOG.version(tag)}: no build for {rid}; {LOG.version(running)} kept")
+                return 0
+            fi
+
+            tag = built!
         fi
 
         if check_only then

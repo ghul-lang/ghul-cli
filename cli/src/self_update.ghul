@@ -17,7 +17,8 @@ namespace Ghul.Cli is
     ///
     /// - api: the releases API base, which `GHUL_CLI_API` overrides
     /// - releases: the release download base, which `GHUL_CLI_RELEASES` overrides
-    class SELF_UPDATE(api: string, releases: string) is
+    /// - index: the list of recent releases, which `GHUL_CLI_RELEASES_INDEX` overrides
+    class SELF_UPDATE(api: string, releases: string, index: string) is
         REPOSITORY: string static => "ghul-lang/ghul-cli"
 
         /// The name the install script is published under in a release: a
@@ -42,12 +43,17 @@ namespace Ghul.Cli is
 
         /// An update reading releases from where `install.sh` reads them:
         /// GitHub, or the mirror `GHUL_CLI_API` and `GHUL_CLI_RELEASES` name.
-        from_environment() -> SELF_UPDATE static =>
-            SELF_UPDATE(
-                System.Environment.get_environment_variable("GHUL_CLI_API") ??
-                    "https://api.github.com/repos/{REPOSITORY}",
+        from_environment() -> SELF_UPDATE static is
+            let api = System.Environment.get_environment_variable("GHUL_CLI_API") ??
+                "https://api.github.com/repos/{REPOSITORY}"
+
+            return SELF_UPDATE(
+                api,
                 System.Environment.get_environment_variable("GHUL_CLI_RELEASES") ??
-                    "https://github.com/{REPOSITORY}/releases/download")
+                    "https://github.com/{REPOSITORY}/releases/download",
+                System.Environment.get_environment_variable("GHUL_CLI_RELEASES_INDEX") ??
+                    "{api}/releases?per_page=30")
+        si
 
         /// Whether this process is the Native AOT build, which is the only
         /// build `install.sh` installs.
@@ -138,6 +144,63 @@ namespace Ghul.Cli is
             return null
         si
 
+        /// The tag of the first release in a list that has the archive for
+        /// `rid`, or null if none has. The releases API lists the newest
+        /// release first.
+        ///
+        /// - body: the JSON a `releases` request answered with
+        /// - rid: the runtime identifier the archive is built for
+        tag_with_archive(body: string, rid: string) -> string? static is
+            let ending = "/{archive_name(rid)}"
+
+            try
+                let document = JsonDocument.parse(body, _)
+
+                try
+                    if document.root_element.value_kind != JsonValueKind.ARRAY then
+                        return null
+                    fi
+
+                    for release in document.root_element.enumerate_array() do
+                        let assets: JsonElement mut
+
+                        if release.value_kind != JsonValueKind.OBJECT \/
+                            !release.try_get_property("assets", assets ref) \/
+                            assets.value_kind != JsonValueKind.ARRAY
+                        then
+                            continue
+                        fi
+
+                        for asset in assets.enumerate_array() do
+                            let url: JsonElement mut
+
+                            if asset.value_kind == JsonValueKind.OBJECT /\
+                                asset.try_get_property("browser_download_url", url ref) /\
+                                url.value_kind == JsonValueKind.STRING /\
+                                (url.get_string() ?? "").ends_with(ending)
+                            then
+                                return tag_of_release(release.get_raw_text())
+                            fi
+                        od
+                    od
+                finally
+                    document.dispose()
+                yrt
+            catch e: System.Text.Json.JsonException
+                return null
+            yrt
+
+            return null
+        si
+
+        /// Whether a release tag names a newer version than the one the
+        /// running tool reports.
+        ///
+        /// - tag: a release tag, such as `v0.48.8`
+        /// - running: the version the running tool reports
+        is_newer(tag: string, running: string) -> bool static =>
+            Ghul.Project.NODE_RUNTIME.compare_versions(tag, running.split(['+'])[0]) > 0
+
         /// Whether `content` has the SHA-256 a published `.sha256` file
         /// gives. The file is `sha256sum` output: the digest, then the name.
         ///
@@ -181,6 +244,24 @@ namespace Ghul.Cli is
         /// - rid: the runtime identifier the archive is named by
         has_archive(tag: string, rid: string) -> bool =>
             fetch("{releases}/{tag}/{archive_name(rid)}.sha256")?
+
+        /// The tag of the newest recent release that has the archive built
+        /// for `rid`, or the reason there isn't one.
+        ///
+        /// - rid: the runtime identifier the archive is named by
+        newest_with_archive(rid: string) -> Result[string, string] is
+            let fetched = fetch(index)
+
+            if let (error): ERROR = fetched then
+                return ERROR(error)
+            fi
+
+            if let tag: string = tag_with_archive(Text.Encoding.utf8.get_string(fetched!), rid) then
+                return OK(tag)
+            fi
+
+            return ERROR("{index}: no release has {archive_name(rid)}")
+        si
 
         /// The install script published with `tag`, checked against its
         /// published SHA-256, or the reason it could not be had. A script

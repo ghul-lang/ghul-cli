@@ -55,6 +55,35 @@ namespace Ghul.Cli.Tests is
             assert !SELF_UPDATE.tag_of_release("not json")?
         si
 
+        _release(tag: string, rids: string) -> string static =>
+            "{{\"tag_name\": \"{tag}\", \"assets\": [{rids}]}}"
+
+        _asset(tag: string, rid: string) -> string static =>
+            "{{\"browser_download_url\": \"https://example.com/download/{tag}/{SELF_UPDATE.archive_name(rid)}\"}}"
+
+        @Test()
+        tag_with_archive__is_the_first_release_with_one_for_the_platform() is
+            let body = "[{_release("v3.0.0", _asset("v3.0.0", "linux-x64"))}, {_release("v2.0.0", "{_asset("v2.0.0", "linux-x64")}, {_asset("v2.0.0", "osx-arm64")}")}, {_release("v1.0.0", _asset("v1.0.0", "osx-arm64"))}]"
+
+            assert SELF_UPDATE.tag_with_archive(body, "linux-x64") =~ "v3.0.0"
+            assert SELF_UPDATE.tag_with_archive(body, "osx-arm64") =~ "v2.0.0"
+            assert !SELF_UPDATE.tag_with_archive(body, "win-x64")?
+        si
+
+        @Test()
+        tag_with_archive__is_null_if_the_body_is_not_a_list_of_releases() is
+            assert !SELF_UPDATE.tag_with_archive("{{\"message\": \"Not Found\"}}", "linux-x64")?
+            assert !SELF_UPDATE.tag_with_archive("[1, {{}}]", "linux-x64")?
+            assert !SELF_UPDATE.tag_with_archive("not json", "linux-x64")?
+        si
+
+        @Test()
+        is_newer__compares_versions_by_number() is
+            assert SELF_UPDATE.is_newer("v0.48.10", "0.48.9+4280d9c")
+            assert !SELF_UPDATE.is_newer("v0.48.9", "0.48.9+4280d9c")
+            assert !SELF_UPDATE.is_newer("v0.48.9", "0.48.10")
+        si
+
         @Test()
         archive_name__is_a_zip_for_windows_and_a_tarball_elsewhere() is
             assert SELF_UPDATE.archive_name("win-x64") =~ "ghul-cli-win-x64.zip"
@@ -199,7 +228,7 @@ namespace Ghul.Cli.Tests is
             let server = _mirror(_bytes(""), null)
 
             try
-                let update = SELF_UPDATE("{server.url()}/api", "{server.url()}/download")
+                let update = SELF_UPDATE("{server.url()}/api", "{server.url()}/download", "{server.url()}/api/releases")
                 let tag = update.latest_tag()
 
                 assert tag? else (cast Result.ERROR(tag)).error
@@ -215,7 +244,7 @@ namespace Ghul.Cli.Tests is
             let server = _mirror(script, _sha256_line(script, "ghul-cli-install.sh"))
 
             try
-                let update = SELF_UPDATE("{server.url()}/api", "{server.url()}/download")
+                let update = SELF_UPDATE("{server.url()}/api", "{server.url()}/download", "{server.url()}/api/releases")
                 let fetched = update.install_script("v1.2.3")
 
                 assert fetched? else (cast Result.ERROR(fetched)).error
@@ -231,7 +260,7 @@ namespace Ghul.Cli.Tests is
             let server = _mirror(script, _sha256_line(_bytes("something else"), "ghul-cli-install.sh"))
 
             try
-                let update = SELF_UPDATE("{server.url()}/api", "{server.url()}/download")
+                let update = SELF_UPDATE("{server.url()}/api", "{server.url()}/download", "{server.url()}/api/releases")
                 let fetched = update.install_script("v1.2.3")
 
                 assert !fetched?
@@ -246,7 +275,7 @@ namespace Ghul.Cli.Tests is
             let server = _mirror(script, null)
 
             try
-                let update = SELF_UPDATE("{server.url()}/api", "{server.url()}/download")
+                let update = SELF_UPDATE("{server.url()}/api", "{server.url()}/download", "{server.url()}/api/releases")
                 let fetched = update.install_script("v1.2.3")
 
                 assert !fetched?

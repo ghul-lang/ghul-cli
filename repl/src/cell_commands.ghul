@@ -148,7 +148,9 @@ namespace Ghul.Repl is
             return CellOutcome.COMPLETED
         si
 
-        /// The lines that `:help` shows, one for each command.
+        /// The lines that `:help` shows, one for each command. `:complete`
+        /// and `:hover` are left out: they are for tests, which can't press
+        /// Tab or F1.
         help() -> LIST[string] is
             let all = [
                 (use_ = ":help", does = "this list"),
@@ -159,8 +161,6 @@ namespace Ghul.Repl is
                 (use_ = ":run N..", does = "run cell N and the later cells that completed; stop on failure"),
                 (use_ = ":replay N", does = "go back to before cell N, then run it and the later cells that completed (native)"),
                 (use_ = ":edit N", does = "replace cell N's text, then run it"),
-                (use_ = ":complete TEXT", does = "completions after TEXT"),
-                (use_ = ":hover TEXT", does = "hover at end of TEXT"),
                 (use_ = ":type EXPR", does = "type of EXPR, not run"),
                 (use_ = ":types on|off", does = "show value types (default on)"),
                 (use_ = ":ref FILE", does = "reference an assembly"),

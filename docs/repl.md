@@ -254,7 +254,7 @@ At a terminal you edit the whole cell in place, however many lines it has.
 | Ctrl-W | delete the word before the cursor |
 | Ctrl-L | clear the screen |
 | Tab | complete the name or the path at the cursor. At the start of an argument, show what the call takes |
-| Shift-Tab | show what the name at the cursor is, as `:hover` does |
+| F1, Shift-Tab | show what the name at the cursor is |
 | Ctrl-D in an empty cell | leave the session |
 
 The session indents each new line for you. A line that opens a block makes
@@ -348,21 +348,11 @@ next prompt with everything the earlier cells defined.
 With ghul-llvm older than 1.21.0, the session restarts instead, and the
 definitions and values from that cell and earlier ones are gone.
 
-`:complete TEXT` lists what could follow TEXT. `:hover TEXT` shows what the
-end of TEXT names. Both know everything the session has defined:
+`:type EXPRESSION` shows the type of an expression without running it:
 
 ```plaintext
 1> let answer = 41
  |
-2> :complete ans
-answer
-2> :hover answer
-answer: int
-```
-
-`:type EXPRESSION` shows the type of an expression without running it:
-
-```plaintext
 2> :type [answer, 1] |> map(n => "{n}")
 Pipe[string]
 ```
@@ -382,12 +372,11 @@ int: 5
 again. When the analyzer can't answer, the session shows the value without
 its type.
 
-`:complete`, `:hover` and `:type` need `ghul.compiler` 59.9.0 or newer. With
-an older compiler, each one says that it isn't available, and the session
-shows values without their types.
+Tab, F1 and `:type` need `ghul.compiler` 59.9.0 or newer. With an older
+compiler, the session shows values without their types.
 
-The first time you use one of these commands, or the first time a submission
-ends on a value, the session starts a compiler in analysis mode.
+The first time you use Tab, F1 or `:type`, or the first time a submission ends
+on a value, the session starts a compiler in analysis mode.
 
 In the .NET session, `:ref FILE` makes a .NET assembly available to every
 later cell. `:nuget PACKAGE` does the same for a NuGet package and everything
