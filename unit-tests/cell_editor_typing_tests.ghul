@@ -210,6 +210,16 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        tab__puts_a_quote_before_what_is_typed() is
+            let cells = _cells(
+                [_text(":cd tw"), _one(_key(KeyCode.TAB)), _one(_key(KeyCode.ENTER))],
+                ["\"two words/\""],
+                (line, column) => 4)
+
+            assert cells[0].source =~ ":cd \"two words/\"" else cells[0].source
+        si
+
+        @Test()
         tab__chooses_from_a_menu_from_where_text_is_said_to_start() is
             let cells = _cells(
                 [_text("run(\"a-"), _one(_key(KeyCode.TAB)), _one(_key(KeyCode.TAB)), _text("\")"), _one(_key(KeyCode.ENTER))],

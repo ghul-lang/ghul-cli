@@ -251,7 +251,11 @@ namespace Ghul.Repl is
 
             if let parameter = WORD_CALL.text_parameter(host.functions_named(name), word.index) then
                 if let offered = await host.complete_word(parameter, word.text) then
-                    return COMPLETIONS(offered |> Ghul.Pipes.map(o => WORD_CALL.quoted(o)) |> LIST(), Collections.SET[string]())
+                    // If one needs quotes, all get them, so that they start in the same way.
+                    let is_quoted = offered |> Ghul.Pipes.any(o => o.contains(' '))
+
+                    return COMPLETIONS(
+                        offered |> Ghul.Pipes.map(o => if is_quoted then "\"{o}\"" else o fi) |> LIST(), Collections.SET[string]())
                 fi
             fi
 

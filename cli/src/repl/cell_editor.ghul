@@ -360,6 +360,20 @@ namespace Ghul.Cli.Repl is
 
             let start = Ghul.Math.clamp(completion_start(_buffer.line, _buffer.column), 0, _buffer.column)
             let typed = _buffer.line.substring(start, _buffer.column - start)
+            let shared = COMPLETION_QUERY.shared(offered)
+
+            // A path with a space in it gets a quote before what is typed.
+            if shared.length > typed.length /\ !COMPLETION_QUERY.extends(shared, typed) then
+                _buffer.replace_before_cursor(start, shared)
+
+                if offered.count > 1 then
+                    _show_below(COMPLETION_QUERY.columns(offered, _width, 6))
+                    _is_listed = true
+                fi
+
+                return
+            fi
+
             let extension = COMPLETION_QUERY.extension(typed, offered)
             let is_function = answer.functions.contains("{typed}{extension}")
 

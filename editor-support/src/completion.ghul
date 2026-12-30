@@ -61,6 +61,13 @@ namespace Ghul.Repl is
         // on offer: as much as every one of them agrees on beyond what is
         // typed, which is the whole of the rest when there is only one.
         extension(typed: string, names: Collections.List[string]) -> string static is
+            let common = shared(names)
+
+            return if common.length > typed.length then common.substring(typed.length) else "" fi
+        si
+
+        // The text that every name starts with.
+        shared(names: Collections.List[string]) -> string static is
             if names.count == 0 then
                 return ""
             fi
@@ -77,7 +84,7 @@ namespace Ghul.Repl is
                 common = common.substring(0, length)
             od
 
-            return if common.length > typed.length then common.substring(typed.length) else "" fi
+            return common
         si
 
         // `names` laid out in columns across `width`, at most `rows` rows,

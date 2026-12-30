@@ -211,11 +211,11 @@ ends()
 :| [blah, cd, cells, change, complete, copy, ends, f, help, hover, load, mixed, quit, redo, replay, reset, save, type, types] from null
 :c| [cd, cells, change, complete, copy] from null
 :cd| [cd] from null
-:cd | [+p0, "two words"] from 4
-:cd a| [a+p0, "two words"] from 4
+:cd | ["+p0", "two words"] from 4
+:cd a| ["a+p0", "two words"] from 4
 :cd "a b| ["a b+p0", "two words"] from 4
-:blah x "y z" w| [w+p0, "two words"] from 14
-:f | [+p0, "two words"] from 3
+:blah x "y z" w| ["w+p0", "two words"] from 14
+:f | ["+p0", "two words"] from 3
 :ends | null from 6
 :type po| [points, port] from null
 :redo | [POINT, points, port] from null

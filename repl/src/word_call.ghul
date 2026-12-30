@@ -49,11 +49,6 @@ namespace Ghul.Repl is
             return result
         si
 
-        /// A word as you would type it, in quotes if it has a space.
-        ///
-        /// - text: the word
-        quoted(text: string) -> string static => if text.contains(' ') then "\"{text}\"" else text fi
-
         /// The different calls that the words can mean, as ghūl source. If there
         /// is more than one, they give the function different arguments. A
         /// function with a sequence as its last parameter takes all the words
