@@ -179,12 +179,10 @@ namespace Ghul.Cli is
                 return OK(current)
             fi
 
-            let download = Host.COMPILER_DOWNLOAD.of(store)
-
             let wanted mut = version
 
             if !wanted? then
-                let newest = download.latest_release()
+                let newest = Host.COMPILER_RELEASES(store).latest()
 
                 if let (error): ERROR = newest then
                     return ERROR(error)
@@ -423,7 +421,7 @@ namespace Ghul.Cli is
         if let installed = compiler then
             compiler_version = installed.version
         else
-            let newest = Host.COMPILER_DOWNLOAD.of(COMPILER_PLAN.store(COMPILER_PLAN.order(machine, null)![0])).latest_release()
+            let newest = Host.COMPILER_RELEASES(COMPILER_PLAN.store(COMPILER_PLAN.order(machine, null)![0])).latest()
 
             if newest? then
                 compiler_version = newest!
@@ -860,9 +858,7 @@ namespace Ghul.Cli is
             "ghul: waiting for lock: compiler install")
 
         try
-            let download = Host.COMPILER_DOWNLOAD.of(store)
-
-            let newest = download.latest_release()
+            let newest = Host.COMPILER_RELEASES(store).latest()
 
             if let (error): ERROR = newest then
                 return ERROR(error)

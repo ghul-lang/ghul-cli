@@ -258,8 +258,12 @@ namespace Ghul.Cli.Tests is
         _listener: System.Net.Sockets.TcpListener
         _thread: System.Threading.Thread?
 
+        // Where each path in it is redirected to.
+        redirects: MAP[string, string]
+
         init(handler: (string) -> ARRAY[ubyte]?) is
             _handler = handler
+            redirects = MAP[string, string]()
             _listener = System.Net.Sockets.TcpListener(System.Net.IPAddress.loopback, 0)
             _listener.start()
         si
@@ -323,6 +327,8 @@ namespace Ghul.Cli.Tests is
                 if let body: ARRAY[ubyte] = _handler(path) then
                     status = "200 OK"
                     answered = body
+                elif redirects.contains_key(path) then
+                    status = "302 Found\r\nLocation: {redirects[path]}"
                 fi
 
                 let head = _bytes(

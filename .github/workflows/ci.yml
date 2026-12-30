@@ -241,6 +241,8 @@ jobs:
       # for a publishing key. Nothing here holds a NuGet secret.
       contents: read
       id-token: write
+      # Lets the job push to this organization's package feed on GitHub.
+      packages: write
 
     steps:
     - uses: actions/checkout@v7
@@ -250,6 +252,13 @@ jobs:
       with:
         name: package
         path: nupkg
+
+    # Our own workflows read the packages from this feed, which has them as
+    # soon as they are pushed; nuget.org can take hours to list them.
+    - name: Publish package to GitHub
+      run: dotnet nuget push "./nupkg/*.nupkg" -k "$GITHUB_TOKEN" -s https://nuget.pkg.github.com/ghul-lang/index.json --skip-duplicate --no-symbols
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
     # Trusted publishing: nuget.org trades a token GitHub signs for this
     # workflow for a publishing key that lasts an hour and is spent once. No

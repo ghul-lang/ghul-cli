@@ -279,8 +279,14 @@ is already installed, it doesn't install anything. You can't choose a version he
 project gives the versions of the libraries it uses in its manifest's
 `dependencies`, and [which version a build uses](https://github.com/ghul-lang/ghul-cli/blob/main/docs/targets.md#which-version-a-build-uses)
 says how `ghul` chooses among them.
-`GHUL_COMPILER_FEED` names a different feed to download the compiler from,
-for a mirror or an offline network.
+
+`ghul` downloads the native and wasm-built compilers from the
+[compiler's GitHub releases](https://github.com/ghul-lang/ghul/releases), and
+installs the newest release that has a compiler for this machine. It downloads
+the managed compiler from nuget.org, which can list a new version some hours
+later. To use a mirror or an offline network, set `GHUL_COMPILER_FEED` to the
+URL of another NuGet feed. `ghul` then reads the newest version of every
+compiler from that feed.
 
 `ghul install compiler --llvm` installs the native compiler, whatever
 `defaults.compiler-host` is set to. That compiler builds only for the `wasm` and

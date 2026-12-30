@@ -1,0 +1,196 @@
+namespace Ghul.Project is
+    use System.Text.Json.JsonDocument
+    use System.Text.Json.JsonElement
+    use System.Text.Json.JsonValueKind
+
+    use Result.*
+
+    /// The releases of a GitHub repository, read without a token.
+    ///
+    /// - page: the repository's releases page
+    /// - api: the repository's releases in GitHub's API
+    class RELEASES(page: string, api: string) is
+        GITHUB: string static => "https://github.com/"
+
+        DOWNLOADS: string static => "/releases/download"
+
+        /// The releases that are downloaded from `base`, or null if it isn't
+        /// the release download base of a GitHub repository.
+        ///
+        /// - base: a base such as `https://github.com/ghul-lang/ghul/releases/download`
+        downloaded_from(base: string) -> RELEASES? static is
+            if !base.starts_with(GITHUB) \/ !base.ends_with(DOWNLOADS) then
+                return null
+            fi
+
+            let repository = base.substring(GITHUB.length, base.length - GITHUB.length - DOWNLOADS.length)
+
+            return RELEASES("{GITHUB}{repository}/releases", "https://api.github.com/repos/{repository}/releases")
+        si
+
+        /// The tag of the newest release that has the file `asset`, or why it
+        /// can't be found out. A draft or a prerelease is never the newest.
+        ///
+        /// GitHub's API is asked only if the latest release doesn't have the
+        /// file, since it allows an address few requests without a token.
+        ///
+        /// - asset: a file that a release has with a `.sha256` file beside it
+        newest_with(asset: string) -> Result[string, string] is
+            // The latest release's page is read from the redirect to it.
+            let client = System.Net.Http.HttpClient(_without_redirects())
+
+            try
+                // GitHub's API refuses a request that names no client.
+                client.default_request_headers.user_agent.parse_add("ghul-cli")
+
+                let latest = "{page}/latest"
+                let answer = TRANSFER.get(client, latest)
+
+                if let tag = tag_of_page(answer.location) then
+                    // A release that has the file answers with a redirect to
+                    // where the file is stored.
+                    let found = TRANSFER.get(client, "{page}/download/{tag}/{asset}.sha256")
+
+                    if found.is_success \/ found.location? then
+                        return OK(tag)
+                    elif found.status != 404 then
+                        return ERROR("{page}/download/{tag}/{asset}.sha256: HTTP {found.status}")
+                    fi
+                elif answer.status != 404 then
+                    return ERROR("{latest}: HTTP {answer.status}")
+                fi
+
+                let index = "{api}?per_page=30"
+                let listed = TRANSFER.get(client, index)
+
+                if !listed.is_success then
+                    return ERROR("{index}: HTTP {listed.status}")
+                fi
+
+                if let tag = tag_with_asset(listed.text, asset) then
+                    return OK(tag)
+                fi
+
+                return ERROR("{page}: no release has {asset}")
+            catch e: Ghul.Exception
+                return ERROR("{page}: {e.get_type().name}")
+            finally
+                client.dispose()
+            yrt
+        si
+
+        _without_redirects() -> System.Net.Http.HttpClientHandler static is
+            let handler = System.Net.Http.HttpClientHandler()
+
+            handler.allow_auto_redirect = false
+
+            return handler
+        si
+
+        /// The tag in the URL of a release's own page, or null if it isn't
+        /// one.
+        ///
+        /// - url: a URL such as `https://github.com/ghul-lang/ghul/releases/tag/v98.2.0`
+        tag_of_page(url: string?) -> string? static is
+            let marker = "/releases/tag/"
+
+            if !url? then
+                return null
+            fi
+
+            let at = url.index_of(marker)
+
+            return if at >= 0 /\ at + marker.length < url.length then url.substring(at + marker.length) else null fi
+        si
+
+        /// The tag a release from the releases API names, or null where it
+        /// names none.
+        ///
+        /// - body: the JSON of the release
+        tag_of_release(body: string) -> string? static is
+            try
+                let document = JsonDocument.parse(body, _)
+
+                try
+                    let tag: JsonElement mut
+
+                    let root = document.root_element
+
+                    if root.value_kind == JsonValueKind.OBJECT /\
+                        root.try_get_property("tag_name", tag ref) /\
+                        tag.value_kind == JsonValueKind.STRING
+                    then
+                        let name = tag.get_string()
+
+                        if name? /\ name.length > 0 then
+                            return name
+                        fi
+                    fi
+                finally
+                    document.dispose()
+                yrt
+            catch e: System.Text.Json.JsonException
+                return null
+            yrt
+
+            return null
+        si
+
+        /// The tag of the first release in a list that has the file `asset`,
+        /// leaving out drafts and prereleases, or null if none has. The
+        /// releases API lists the newest release first.
+        ///
+        /// - body: the JSON a `releases` request answered with
+        /// - asset: the name of the file
+        tag_with_asset(body: string, asset: string) -> string? static is
+            let ending = "/{asset}"
+
+            try
+                let document = JsonDocument.parse(body, _)
+
+                try
+                    if document.root_element.value_kind != JsonValueKind.ARRAY then
+                        return null
+                    fi
+
+                    for release in document.root_element.enumerate_array() do
+                        let assets: JsonElement mut
+
+                        if release.value_kind != JsonValueKind.OBJECT \/
+                            _is_set(release, "draft") \/
+                            _is_set(release, "prerelease") \/
+                            !release.try_get_property("assets", assets ref) \/
+                            assets.value_kind != JsonValueKind.ARRAY
+                        then
+                            continue
+                        fi
+
+                        for file in assets.enumerate_array() do
+                            let url: JsonElement mut
+
+                            if file.value_kind == JsonValueKind.OBJECT /\
+                                file.try_get_property("browser_download_url", url ref) /\
+                                url.value_kind == JsonValueKind.STRING /\
+                                (url.get_string() ?? "").ends_with(ending)
+                            then
+                                return tag_of_release(release.get_raw_text())
+                            fi
+                        od
+                    od
+                finally
+                    document.dispose()
+                yrt
+            catch e: System.Text.Json.JsonException
+                return null
+            yrt
+
+            return null
+        si
+
+        _is_set(release: JsonElement, name: string) -> bool static is
+            let value: JsonElement mut
+
+            return release.try_get_property(name, value ref) /\ value.value_kind == JsonValueKind.TRUE
+        si
+    si
+si

@@ -1,0 +1,121 @@
+namespace Ghul.Cli.Tests is
+    use Collections.LIST
+
+    use Ghul.Project.RELEASES
+
+    use TestClass = Microsoft.VisualStudio.TestTools.UnitTesting.TestClassAttribute;
+    use Test = Microsoft.VisualStudio.TestTools.UnitTesting.TestMethodAttribute;
+
+    // Finding the newest release that has a file, against a local HTTP
+    // server standing in for GitHub.
+    @TestClass()
+    class RELEASES_TESTS is
+        init() is si
+
+        _index() -> string static =>
+            "[{_release("v5.0.0", "true", "tool.tar.gz")}, {_release("v4.0.0", "false", "other.tar.gz")}, {_release("v3.0.0", "false", "tool.tar.gz")}]"
+
+        _release(tag: string, prerelease: string, file: string) -> string static =>
+            "{{\"tag_name\": \"{tag}\", \"draft\": false, \"prerelease\": {prerelease}, \"assets\": [{{\"browser_download_url\": \"https://example.test/{tag}/{file}\"}}]}}"
+
+        // A server whose latest release is v4.0.0, with `files` at the paths
+        // given, and the paths it is asked for.
+        _serve(files: string[], index: string?) -> (server: FEED_SERVER, asked: LIST[string]) static is
+            let asked = LIST[string]()
+
+            let server =
+                FEED_SERVER(
+                    (path: string) -> ARRAY[ubyte]? is
+                        asked.add(path)
+
+                        if files |> Ghul.Pipes.any(f => f =~ path) then
+                            return Text.Encoding.utf8.get_bytes("sum")
+                        fi
+
+                        if path =~ "/api?per_page=30" /\ index? then
+                            return Text.Encoding.utf8.get_bytes(index)
+                        fi
+
+                        return null
+                    si)
+
+            server.redirects["/releases/latest"] = "https://example.test/releases/tag/v4.0.0"
+            server.start()
+
+            return (server = server, asked = asked)
+        si
+
+        @Test()
+        newest_with__is_the_latest_release_where_that_has_the_file__with_no_api_request() is
+            let (server, asked) = _serve(["/releases/download/v4.0.0/tool.tar.gz.sha256"], _index())
+
+            try
+                let newest = RELEASES("{server.url()}/releases", "{server.url()}/api").newest_with("tool.tar.gz")
+
+                assert newest?
+                assert newest! =~ "v4.0.0"
+                assert asked.count == 2
+            finally
+                server.stop()
+            yrt
+        si
+
+        @Test()
+        newest_with__follows_a_redirected_file() is
+            let (server, asked) = _serve([], null)
+
+            server.redirects["/releases/download/v4.0.0/tool.tar.gz.sha256"] = "https://example.test/stored"
+
+            try
+                let newest = RELEASES("{server.url()}/releases", "{server.url()}/api").newest_with("tool.tar.gz")
+
+                assert newest?
+                assert newest! =~ "v4.0.0"
+            finally
+                server.stop()
+            yrt
+        si
+
+        @Test()
+        newest_with__passes_over_releases_without_the_file_and_prereleases() is
+            let (server, asked) = _serve([], _index())
+
+            try
+                let newest = RELEASES("{server.url()}/releases", "{server.url()}/api").newest_with("tool.tar.gz")
+
+                assert newest?
+                assert newest! =~ "v3.0.0"
+            finally
+                server.stop()
+            yrt
+        si
+
+        @Test()
+        newest_with__fails__where_no_release_has_the_file_or_the_list_cannot_be_read() is
+            let (server, asked) = _serve([], _index())
+            let (refusing, _) = _serve([], null)
+
+            try
+                assert !RELEASES("{server.url()}/releases", "{server.url()}/api").newest_with("absent.tar.gz")?
+                assert !RELEASES("{refusing.url()}/releases", "{refusing.url()}/api").newest_with("tool.tar.gz")?
+            finally
+                server.stop()
+                refusing.stop()
+            yrt
+        si
+
+        @Test()
+        downloaded_from__is_null_for_a_mirror() is
+            assert RELEASES.downloaded_from("https://github.com/ghul-lang/ghul/releases/download")?
+            assert !RELEASES.downloaded_from("https://mirror.test/releases/download")?
+            assert !RELEASES.downloaded_from("https://github.com/ghul-lang/ghul")?
+        si
+
+        @Test()
+        tag_of_page__is_the_last_part_of_a_release_page() is
+            assert RELEASES.tag_of_page("https://github.com/ghul-lang/ghul/releases/tag/v98.2.0") =~ "v98.2.0"
+            assert !RELEASES.tag_of_page("https://github.com/ghul-lang/ghul/releases")?
+            assert !RELEASES.tag_of_page(null)?
+        si
+    si
+si
