@@ -377,7 +377,9 @@ namespace Ghul.Cli.Tests is
             for functions in [
                 "{{ \"name\": \"clock\" }}",
                 "{{ \"name\": \"clock\", \"description\": \"shows the time\" }}, {{ \"name\": \"clock\", \"parameters\": [{{ \"name\": \"hours\", \"type\": \"double\", \"description\": \"ahead\" }}], \"arguments\": [\"--offset={{hours}}\", \"{{{{x}}}}\"] }}",
-                "{{ \"name\": \"words\", \"parameters\": [{{ \"name\": \"path\", \"type\": \"file\", \"access\": \"write\" }}, {{ \"name\": \"rest\", \"type\": \"strings\" }}], \"arguments\": [\"{{path}}\", \"{{rest}}\"] }}"
+                "{{ \"name\": \"words\", \"parameters\": [{{ \"name\": \"path\", \"type\": \"file\", \"access\": \"write\" }}, {{ \"name\": \"rest\", \"type\": \"strings\" }}], \"arguments\": [\"{{path}}\", \"{{rest}}\"] }}",
+                "{{ \"name\": \"finds\", \"returns\": {{ \"each\": \"Commands.Match\" }} }}",
+                "{{ \"name\": \"counts\", \"returns\": {{ \"one\": \"int\" }}, \"takes\": {{ \"each\": \"People.Name_2\" }} }}"
             ] do
                 assert _read("{{ \"name\": \"app\", \"shell\": {{ \"opens\": \"window\", \"functions\": [{functions}] }} }}")? else functions
             od
@@ -399,6 +401,13 @@ namespace Ghul.Cli.Tests is
                 ("\"functions\": [{{ \"name\": \"f\" }}], \"open\": \"window\"", "shell.open: unknown key"),
                 ("\"functions\": [{{ \"name\": \"Clock\" }}]", "shell.functions[0].name: not a function or parameter name: 'Clock'"),
                 ("\"functions\": [{{ \"name\": \"while\" }}]", "shell.functions[0].name: a word that ghūl reserves: 'while'"),
+                ("\"functions\": [{{ \"name\": \"f\", \"returns\": \"int\" }}]", "shell.functions[0].returns: not an object"),
+                ("\"functions\": [{{ \"name\": \"f\", \"returns\": {{}} }}]", "shell.functions[0].returns: must have either each or one"),
+                ("\"functions\": [{{ \"name\": \"f\", \"returns\": {{ \"each\": \"int\", \"one\": \"int\" }} }}]", "shell.functions[0].returns: must have either each or one"),
+                ("\"functions\": [{{ \"name\": \"f\", \"takes\": {{}} }}]", "shell.functions[0].takes: must have each"),
+                ("\"functions\": [{{ \"name\": \"f\", \"returns\": {{ \"one\": 1 }} }}]", "shell.functions[0].returns.one: not a string"),
+                ("\"functions\": [{{ \"name\": \"f\", \"returns\": {{ \"one\": \"Maps..Point\" }} }}]", "shell.functions[0].returns.one: not the name of a type: 'Maps..Point'"),
+                ("\"functions\": [{{ \"name\": \"f\", \"takes\": {{ \"each\": \"int[]\" }} }}]", "shell.functions[0].takes.each: not the name of a type: 'int[]'"),
                 (parameter("{{ \"name\": \"a\" }}"), "shell.functions[0].parameters[0].type: missing"),
                 (parameter("{{ \"name\": \"a\", \"type\": \"date\" }}"), "parameters[0].type: must be string, int"),
                 (parameter("{{ \"name\": \"a\", \"type\": \"int\" }}, {{ \"name\": \"a\", \"type\": \"int\" }}"), "parameters[1].name: declared more than once: a"),

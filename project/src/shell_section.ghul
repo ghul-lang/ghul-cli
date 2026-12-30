@@ -58,8 +58,10 @@ namespace Ghul.Project is
                 return null
             fi
 
-            _check_keys(key, function, ["arguments", "description", "name", "parameters"])
+            _check_keys(key, function, ["arguments", "description", "name", "parameters", "returns", "takes"])
             _text(key, function, "description")
+            _values(key, function, "takes", ["each"])
+            _values(key, function, "returns", ["each", "one"])
 
             let name = _name(key, function)
             let names = LIST[string]()
@@ -142,6 +144,43 @@ namespace Ghul.Project is
 
             return if name? /\ is_known then "{name}({types |> Ghul.Pipes.join(", ")})" else null fi
         si
+
+        // Checks `takes` or `returns`, which say what type of values the program
+        // reads or writes. It has one key: `each` for a sequence of values, or
+        // `one` for a single one. The key's value is the name of the type.
+        _values(key: string, function: JsonElement, name: string, known: ARRAY[string]) is
+            let value: JsonElement mut
+            let at = "{key}.{name}"
+
+            if !function.try_get_property(name, value ref) \/ !_is_object(at, value) then
+                return
+            fi
+
+            _check_keys(at, value, known)
+
+            let given = known |> Ghul.Pipes.filter(k => _has(value, k)) |> LIST()
+
+            if given.count != 1 then
+                report(at, "must have {if known.count > 1 then "either " else "" fi}{known |> Ghul.Pipes.join(" or ")}")
+                return
+            fi
+
+            if let type_name = _text(at, value, given[0]) /\ !_is_type_name(type_name) then
+                report("{at}.{given[0]}", "not the name of a type: '{type_name}'")
+            fi
+        si
+
+        _has(element: JsonElement, name: string) -> bool static is
+            let value: JsonElement mut
+
+            return element.try_get_property(name, value ref)
+        si
+
+        // Whether each part between dots is an identifier.
+        _is_type_name(text: string) -> bool static =>
+            text.split(['.']) |> Ghul.Pipes.all(part =>
+                part.length > 0 /\ !part[0].is_ascii_digit /\
+                (part |> Ghul.Pipes.all(c => c.is_ascii_letter_or_digit \/ c == '_')))
 
         // Checks `arguments`: every {name} is a parameter, and every
         // parameter is used. Without the key, the arguments are the
