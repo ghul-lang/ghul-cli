@@ -1,0 +1,28 @@
+namespace Ghul.Repl is
+    /// A parameter of a function, as the compiler's report on a cell describes it.
+    ///
+    /// - name: its name
+    /// - type_name: `string`, `object`, `bool`, `int`, `long`, `single`,
+    ///   `double`, `decimal`, or `other` for any other type
+    /// - is_sequence: whether it takes an array literal, with elements of that type
+    /// - attributes: the class names of the attributes on it
+    class FUNCTION_PARAMETER(
+        name: string public,
+        type_name: string public,
+        is_sequence: bool public,
+        attributes: Collections.List[string] public
+    );
+
+    /// One overload of a function that a line can call.
+    ///
+    /// - name: the function's name
+    /// - label: its signature, as ghūl writes it
+    /// - doc: its `///` comment, or null
+    /// - parameters: its parameters, in order
+    class FUNCTION_SIGNATURE(
+        name: string public,
+        label: string public,
+        doc: string? public,
+        parameters: Collections.List[FUNCTION_PARAMETER] public
+    );
+si

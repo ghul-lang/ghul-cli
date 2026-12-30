@@ -376,6 +376,10 @@ namespace Ghul.Repl.Host is
 
         complete(text: string, line: int, column: int) -> Collections.List[ANALYSIS_COMPLETION]? => _analysis.complete(text, line, column)
 
+        functions_named(name: string) -> Collections.List[Ghul.Repl.FUNCTION_SIGNATURE] => _session.functions_named(name)
+
+        function_names: Collections.List[string] => _session.function_names
+
         hover(text: string, line: int, column: int) -> string? is
             let started = Time.Stopwatch.start_new()
             let result = _analysis.hover(text, line, column)
@@ -529,7 +533,7 @@ namespace Ghul.Repl.Host is
 
             let loaded =
                 if compiled.shared_object? then
-                    LOADED_CELL(compiled.report.exports, compiled.report.functions, null)
+                    _loaded(compiled.report)
                 else
                     null
                 fi
@@ -1032,6 +1036,14 @@ namespace Ghul.Repl.Host is
             arguments.add_range(cells)
 
             return arguments
+        si
+
+        _loaded(report: CELL_REPORT) -> LOADED_CELL static is
+            let loaded = LOADED_CELL(report.exports, report.functions, null)
+
+            loaded.signatures = report.signatures
+
+            return loaded
         si
 
         // What the compiler's report says of cell `name`.

@@ -133,6 +133,7 @@ namespace Ghul.Repl is
             _function_imports = Collections.SET[string]()
             _wildcards = LIST[string]()
             _type_sources = Collections.MAP[string, LIST[string]]()
+            _signatures = Collections.MAP[string, Collections.List[FUNCTION_SIGNATURE]]()
             _labels = Collections.MAP[int, int]()
             _units = Collections.MAP[int, int]()
         si
@@ -204,6 +205,56 @@ namespace Ghul.Repl is
         bind(name: string, directive: string) is
             _bind(name, directive)
         si
+
+        /// Binds a name as `bind(name, directive)` does, for a function of the
+        /// host's, so that a line can call it by `:name`.
+        ///
+        /// - name: the function's name
+        /// - directive: the `use` that imports it
+        /// - signatures: its overloads
+        bind(name: string, directive: string, signatures: Collections.List[FUNCTION_SIGNATURE]) is
+            _bind(name, directive)
+            _signatures[directive] = signatures
+        si
+
+        /// The overloads of a function that a new cell can call, as far as the
+        /// compiler or the host has described them. Those of the newest cell are
+        /// first.
+        ///
+        /// - name: the function's name
+        functions_named(name: string) -> Collections.List[FUNCTION_SIGNATURE] is
+            let result = LIST[FUNCTION_SIGNATURE]()
+
+            if _bindings.contains_key(name) then
+                let directives = LIST[string]([_bindings[name]])
+
+                if _earlier_functions.contains_key(name) then
+                    directives.add_range(_earlier_functions[name] |> Ghul.Pipes.reverse())
+                fi
+
+                for directive in directives do
+                    if _signatures.contains_key(directive) then
+                        result.add_range(_signatures[directive])
+                    fi
+                od
+            fi
+
+            return result
+        si
+
+        /// The names that `functions_named` knows, in order.
+        function_names: Collections.List[string] is
+            let names = _bindings |> Ghul.Pipes.filter(b => _signatures.contains_key(b.value)) |> Ghul.Pipes.map(b => b.key) |> LIST()
+
+            names.sort()
+
+            return names
+        si
+
+        // The overloads that each import of a function gives, by its directive.
+        // A directive names a cell, and no two cells have the same name, so an
+        // entry stays right when the session goes back to an earlier state.
+        _signatures: Collections.MAP[string, Collections.List[FUNCTION_SIGNATURE]]
 
         // Every name a new cell can see, and the cell that last defined
         // it. Later cells win, which is what makes a redefinition take
@@ -456,6 +507,10 @@ namespace Ghul.Repl is
                         _bind_function(name, directive)
                     else
                         _bind(name, directive)
+                    fi
+
+                    if functions.contains(name) /\ loaded.signatures.count > 0 then
+                        _signatures[directive] = loaded.signatures |> Ghul.Pipes.filter(s => s.name =~ name) |> LIST()
                     fi
                 od
 

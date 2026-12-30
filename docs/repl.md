@@ -119,24 +119,24 @@ line, how the cell last ended (`ok`, `failed`, `threw` or `interrupted`),
 and `edited` if you have changed its text. `:cells 3` shows the whole of the
 third cell.
 
-`:run 3` runs the third cell again, as it now stands, on the session as it
+`:redo 3` runs the third cell again, as it now stands, on the session as it
 is. What it defines replaces what it defined before. Later cells keep what
 they used when they ran, until you run them again.
 
-`:run 3..` runs the third cell, then every later cell whose last run went to
+`:redo 3..` runs the third cell, then every later cell whose last run went to
 the end, in order. It skips the cells that failed, threw or were
 interrupted, and it stops at the first cell that doesn't run to the end this
 time. Use it after you redefine something that later cells used: it brings
 those cells up to date.
 
-`:edit 3` puts the text of the third cell at the next prompt, where you can
+`:change 3` puts the text of the third cell at the next prompt, where you can
 change it. When you submit it, it replaces the third cell and runs on the
 session as it is. It stays the third cell, and later cells aren't run again.
 If the input isn't a terminal, the session reads the next cell from the
 input, and that cell replaces the third cell.
 
 `:replay 3` brings the native session back to how it was before the third
-cell ran, then runs the third cell and the later cells as `:run 3..` does.
+cell ran, then runs the third cell and the later cells as `:redo 3..` does.
 The cells before the third aren't run again, so whatever they printed or
 wrote isn't repeated. The session keeps the state after each of the last 20
 cells. If it doesn't have the state from before the third cell, for example
@@ -162,6 +162,41 @@ cell. This applies if a cell crashes, or if you press Ctrl-C or use `:replay`.
 `Net` and `Process` start a thread the first time a cell uses them, and that
 thread doesn't end, so the session can't go back past that cell.
 
+## calling a function with words
+
+To call a function with words as its arguments, type `:` and the name of the
+function, then the words:
+
+```plaintext
+1> total(numbers: int{}) => numbers |> sum()
+2> :total 1 2 3
+int: 6
+3> greet(name: string) => "hello {name}"
+4> :greet "Ada Lovelace"
+string: hello Ada Lovelace
+```
+
+Spaces separate the words. To put a space in a word, put it in quotes. The
+session reads each word by the type of its parameter:
+
+- For a `string` or an `object`, it is the text of the word.
+- For a number or a `bool`, the word has to be a value of that type.
+- If the last parameter is a sequence of these, such as `int{}` or `string[]`,
+  it takes all the words that are left.
+
+If the function has more than one overload, the session calls the one that
+takes the words. If the words can mean different calls, as `:f 5` can if there
+is an `f(int)` and an `f(string)`, the session shows the calls and doesn't run
+any of them. A word is never an expression. For anything else, write the call
+in ghūl.
+
+Tab completes the names of functions after the `:`, and the paths of files in a
+word for a `string`. F1 shows the function's signatures and its `///` comment.
+
+You can call the functions that your cells define. For a function from a
+library, write the call. If a command and a function have the same name, the
+command runs. This works in the native session only.
+
 ## an earlier cell's value
 
 When a cell ends on a value, later cells can use the value as `` `N ``.
@@ -175,7 +210,7 @@ int: 43
 ```
 
 - `` `N `` is the value cell N ended on the last time it ran. After you run
-  the cell again with `:edit`, `:run` or `:replay`, `` `N `` is the value
+  the cell again with `:change`, `:redo` or `:replay`, `` `N `` is the value
   from that run.
 - If the session goes back after a crash or Ctrl-C, each `` `N `` goes back
   with it.

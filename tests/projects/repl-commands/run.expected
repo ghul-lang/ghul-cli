@@ -3,15 +3,16 @@
 :reset           new session
 :cells           list cells
 :cells N         show cell N
-:run N           run cell N again, as it now stands
-:run N..         run cell N and the later cells that completed; stop on failure
+:redo N          run cell N again, as it now stands
+:redo N..        run cell N and the later cells that completed; stop on failure
 :replay N        go back to before cell N, then run it and the later cells that completed (native)
-:edit N          replace cell N's text, then run it
+:change N        replace cell N's text, then run it
 :type EXPR       type of EXPR, not run
 :types on|off    show value types (default on)
 :save FILE       write every cell to FILE
 :load FILE       submit cells from FILE
 :quit            exit
+:NAME WORDS      call the function NAME with words, such as :cd "my files"
 > :cells
 no cells
 > :load none
@@ -21,7 +22,7 @@ no cell 1
 > :nuget x
 unknown command: :nuget x
 > :what
-unknown command: :what
+there isn't a command :what, or a function what that you can call this way
 > :complete let a = po
 points
 port
@@ -41,9 +42,9 @@ types on
 types off
 > :types maybe
 usage: :types on, or :types off
-> :run
-usage: :run N[..]
-> :run 1
+> :redo
+usage: :redo N[..]
+> :redo 1
 no cell 1
 (ran cell 1)
 (ran cell 2)
@@ -59,13 +60,13 @@ for i in 1::2 do
     write_line(i)
 od
 COMPLETED
-> :run 2
+> :redo 2
 2> for i in 1::2 do
  |     write_line(i)
  | od
 (ran cell 2)
 COMPLETED
-> :run 1..
+> :redo 1..
 1> let a = 1
 (ran cell 1)
 2> for i in 1::2 do
@@ -93,10 +94,10 @@ ghul: the state from before cell 2 wasn't kept, so the cells run on top of this 
 3> let c = 3
 (ran cell 3)
 COMPLETED
-> :edit 2
+> :change 2
 (editing cell 2)
 COMPLETED
-> :edit 7
+> :change 7
 no cell 7
 COMPLETED
 > :save s
@@ -127,10 +128,98 @@ COMPLETED
 (ran cell 5)
 4> bad
 (ran cell 4)
-ghul: run stopped at cell 4
+ghul: redo stopped at cell 4
 STOPPED
 5> exit
 (ran cell 5)
 ENDED
 [abc  de, and 1 more]
 {"command":"edit","kind":"edit","files":[{"path":"a.ghul","source":"let \"x\"\n"}]}
+> :cd x
+(ran cell 6)
+> :cd "my files"
+(ran cell 7)
+> :cd my files
+cd doesn't take these words. You can call:
+  cd(path: string) -> void
+> :cd "my
+a " isn't closed
+> :cd {x}\
+(ran cell 8)
+> :cd
+cd doesn't take these words. You can call:
+  cd(path: string) -> void
+> :cd ""
+(ran cell 9)
+> :blah
+(ran cell 10)
+> :blah a b
+(ran cell 11)
+> :blah  "a b"c  d
+(ran cell 12)
+> :copy a 5 true
+(ran cell 13)
+> :copy a 5000000000 false
+(ran cell 14)
+> :copy a 5 yes
+(ran cell 15)
+> :f 5
+this can mean more than one call. Type one of these:
+  f(5)
+  f("5")
+> :f 2.5
+this can mean more than one call. Type one of these:
+  f(2.5)
+  f("2.5")
+> :f x
+(ran cell 16)
+> :f 99999999999
+this can mean more than one call. Type one of these:
+  f(99999999999.0)
+  f("99999999999")
+> :mixed 5 1 2.5 1 -2.5 3000000000
+(ran cell 17)
+> :mixed 5 1 2. 1
+mixed doesn't take these words. You can call:
+  mixed(a: object, b: decimal, c: single, d: double[]) -> void
+  mixed(c: char) -> void
+> :mixed a
+mixed doesn't take these words. You can call:
+  mixed(a: object, b: decimal, c: single, d: double[]) -> void
+  mixed(c: char) -> void
+> :ends
+(ran cell 18)
+> :ends x
+ends doesn't take these words. You can call:
+  ends() -> void
+> :gone
+there isn't a command :gone, or a function gone that you can call this way
+cd("x")
+cd("my files")
+cd("{{x}}\\")
+cd("")
+blah([])
+blah(["a", "b"])
+blah(["a bc", "d"])
+copy("a", 5, true)
+copy("a", 5000000000L, false)
+copy(["a", "5", "yes"])
+f("x")
+mixed("5", 1m, 2.5s, [1, -2.5, 3000000000.0])
+ends()
+
+:| [blah, cd, cells, change, complete, copy, ends, f, help, hover, load, mixed, quit, redo, replay, reset, save, type, types] from null
+:c| [cd, cells, change, complete, copy] from null
+:cd| [cd] from null
+:cd | [+p0, "two words"] from 4
+:cd a| [a+p0, "two words"] from 4
+:cd "a b| ["a b+p0", "two words"] from 4
+:blah x "y z" w| [w+p0, "two words"] from 14
+:f | [+p0, "two words"] from 3
+:ends | null from 6
+:type po| [points, port] from null
+:redo | [POINT, points, port] from null
+cd(path: string) -> void
+
+Goes to a directory.
+null

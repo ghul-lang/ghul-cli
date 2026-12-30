@@ -48,6 +48,22 @@ namespace Ghul.Cli.Tests is
         si
 
         @Test()
+        read__gives_what_each_overload_takes() is
+            let signatures = CELL_REPORT.read(
+                "{{\"cells\":[{{\"cell\":\"cell1\",\"exports\":[\"f\"],\"signatures\":[{{\"name\":\"f\",\"label\":\"f(a: string[]) -> void\",\"doc\":\"Does it.\",\"parameters\":[{{\"name\":\"a\",\"type\":\"string\",\"sequence\":true,\"attributes\":[\"PathText\"]}}]}},{{\"name\":\"f\",\"label\":\"f() -> void\",\"parameters\":[]}}]}}]}}",
+                "cell1").signatures
+
+            assert signatures.count == 2
+            assert signatures[0].label =~ "f(a: string[]) -> void"
+            assert signatures[0].doc =~ "Does it."
+            assert signatures[0].parameters[0].type_name =~ "string"
+            assert signatures[0].parameters[0].is_sequence
+            assert signatures[0].parameters[0].attributes[0] =~ "PathText"
+            assert !signatures[1].doc?
+            assert signatures[1].parameters.count == 0
+        si
+
+        @Test()
         read__gives_no_replaced_types_where_the_report_lists_none() is
             assert CELL_REPORT.read(_REPORT, "cell1").replaced.count == 0
         si

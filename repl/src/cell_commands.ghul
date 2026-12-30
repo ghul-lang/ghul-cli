@@ -75,6 +75,24 @@ namespace Ghul.Repl is
         /// Whether the compiler can be asked about text.
         is_analysis_available: bool;
 
+        /// The overloads of a function that a line can call by `:name`. The
+        /// session's `functions_named` gives them.
+        ///
+        /// - name: the function's name
+        functions_named(name: string) -> Collections.List[FUNCTION_SIGNATURE] => LIST[FUNCTION_SIGNATURE]()
+
+        /// The names of the functions that a line can call by `:name`.
+        function_names: Collections.List[string] => LIST[string]()
+
+        /// What can complete a word for a parameter of a function called by
+        /// `:name`, such as the paths of files, or null if it can't be completed.
+        ///
+        /// - parameter: the parameter
+        /// - word: the word up to the cursor, without its quotes
+        complete_word(parameter: FUNCTION_PARAMETER, word: string) -> Future[Collections.List[string]?] is
+            return null
+        si
+
         /// Reads a file of text, or gives what is wrong.
         ///
         /// - path: the file
@@ -88,6 +106,8 @@ namespace Ghul.Repl is
     si
 
     /// The commands of a session of cells, each a line that starts with `:`.
+    /// If no command has the name, the line calls the function that has it, with
+    /// the words after the name as its arguments.
     ///
     /// `:quit` ends the front end itself, and `:ref` and `:nuget` reference
     /// assemblies, so a front end handles those before it uses `run`. They are in
@@ -120,7 +140,7 @@ namespace Ghul.Repl is
             let name = if space < 0 then command else command.substring(0, space) fi
             let argument = if space < 0 then "" else command.substring(space + 1).trim() fi
 
-            if host.missing |> Ghul.Pipes.any(m => m =~ name) then
+            if host.missing |> Ghul.Pipes.any(m => m =~ name) /\ host.functions_named(name.substring(1)).count == 0 then
                 host.write("unknown command: {command}")
 
                 return CellOutcome.COMPLETED
@@ -133,16 +153,16 @@ namespace Ghul.Repl is
                 host.write("session reset")
             when ":cells" then
                 _write_lines(if argument.length == 0 then CELL_LISTING.summary(host.cells, _MOST_LISTED) else CELL_LISTING.cell(host.cells, argument) fi)
-            when ":run" then return await _run(argument)
+            when ":redo" then return await _redo(argument)
             when ":replay" then return await _replay(argument)
-            when ":edit" then _edit(argument)
+            when ":change" then _change(argument)
             when ":complete" then await _complete(argument)
             when ":hover" then await _hover(argument)
             when ":type" then await _type(argument)
             when ":types" then _types(argument)
             when ":save" then await _save(argument)
             when ":load" then return await _load(argument)
-            else host.write("unknown command: {command}")
+            else return await _call(name.substring(1), argument)
             esac
 
             return CellOutcome.COMPLETED
@@ -157,17 +177,18 @@ namespace Ghul.Repl is
                 (use_ = ":reset", does = "new session"),
                 (use_ = ":cells", does = "list cells"),
                 (use_ = ":cells N", does = "show cell N"),
-                (use_ = ":run N", does = "run cell N again, as it now stands"),
-                (use_ = ":run N..", does = "run cell N and the later cells that completed; stop on failure"),
+                (use_ = ":redo N", does = "run cell N again, as it now stands"),
+                (use_ = ":redo N..", does = "run cell N and the later cells that completed; stop on failure"),
                 (use_ = ":replay N", does = "go back to before cell N, then run it and the later cells that completed (native)"),
-                (use_ = ":edit N", does = "replace cell N's text, then run it"),
+                (use_ = ":change N", does = "replace cell N's text, then run it"),
                 (use_ = ":type EXPR", does = "type of EXPR, not run"),
                 (use_ = ":types on|off", does = "show value types (default on)"),
                 (use_ = ":ref FILE", does = "reference an assembly"),
                 (use_ = ":nuget PKG [V]", does = "reference a NuGet package"),
                 (use_ = ":save FILE", does = "write every cell to FILE"),
                 (use_ = ":load FILE", does = "submit cells from FILE"),
-                (use_ = ":quit", does = "exit")
+                (use_ = ":quit", does = "exit"),
+                (use_ = ":NAME WORDS", does = "call the function NAME with words, such as :cd \"my files\"")
             ]
             let missing = Collections.SET[string](host.missing)
 
@@ -203,6 +224,137 @@ namespace Ghul.Repl is
                 offered |> Ghul.Pipes.filter(o => o.is_function) |> Ghul.Pipes.map(o => o.name) |> Collections.SET())
         si
 
+        /// What can complete a command, or the name of a function after `:`, or a
+        /// word after it, or null if the compiler can't be asked. For a word,
+        /// each name replaces the word from where `word_start` says it starts.
+        ///
+        /// - line: the line up to the cursor
+        command_completions(line: string) -> Future[COMPLETIONS?] is
+            let name = _name_in(line)
+
+            if !name? then
+                let functions = host.function_names |> Ghul.Pipes.map(n => ":{n}")
+                let missing = Collections.SET[string](host.missing)
+                let commands = _COMMANDS |> Ghul.Pipes.filter(c => !missing.contains(c))
+                let names = COMPLETION_QUERY.narrow(commands |> Ghul.Pipes.cat(functions), line.trim_start())
+
+                return COMPLETIONS(names |> Ghul.Pipes.map(n => n.substring(1)) |> LIST(), Collections.SET[string]())
+            fi
+
+            let rest = line.substring(_words_at(line))
+
+            if _COMMANDS |> Ghul.Pipes.any(c => c =~ ":{name}") then
+                return await completions(rest, 1, rest.length + 1)
+            fi
+
+            let word = _last_word(rest)
+
+            if let parameter = WORD_CALL.text_parameter(host.functions_named(name), word.index) then
+                if let offered = await host.complete_word(parameter, word.text) then
+                    return COMPLETIONS(offered |> Ghul.Pipes.map(o => WORD_CALL.quoted(o)) |> LIST(), Collections.SET[string]())
+                fi
+            fi
+
+            return null
+        si
+
+        /// Where the word that ends at the cursor starts in a line that calls a
+        /// function by `:name`, from 0, or null if the cursor isn't in a word of
+        /// such a line.
+        ///
+        /// - line: the line up to the cursor
+        word_start(line: string) -> int? is
+            if let name = _name_in(line) /\ !(_COMMANDS |> Ghul.Pipes.any(c => c =~ ":{name}")) then
+                return _words_at(line) + _last_word(line.substring(_words_at(line))).start
+            fi
+
+            return null
+        si
+
+        /// The signatures and the comment of the function that a line calls by
+        /// `:name`, or null if there isn't one.
+        ///
+        /// - line: the line
+        describe_call(line: string) -> string? is
+            let functions = host.functions_named(_name_in("{line} ") ?? "")
+
+            if functions.count == 0 then
+                return null
+            fi
+
+            let lines = functions |> Ghul.Pipes.map(f => f.label) |> LIST()
+
+            if let doc = functions |> Ghul.Pipes.find_map(f => f.doc) then
+                lines.add("")
+                lines.add(doc)
+            fi
+
+            return lines |> Ghul.Pipes.join("\n")
+        si
+
+        // The commands, with those that `:help` leaves out.
+        _COMMANDS: string[] static => [
+            ":help", ":reset", ":cells", ":redo", ":replay", ":change", ":type", ":types", ":ref", ":nuget", ":save", ":load", ":quit",
+            ":complete", ":hover"
+        ]
+
+        // The name after the `:`, if a space follows it.
+        _name_in(line: string) -> string? static is
+            let start = line.index_of(':') + 1
+            let space = line.index_of(' ', start)
+
+            return if space < 0 then null else line.substring(start, space - start) fi
+        si
+
+        // Where the words after the name start.
+        _words_at(line: string) -> int static => line.index_of(' ', line.index_of(':') + 1) + 1
+
+        // The word that ends where some text does, which is empty after a space.
+        _last_word(text: string) -> (index: int, start: int, text: string) static is
+            let words = WORD_CALL.words(text)
+
+            if words.count == 0 \/ (text.ends_with(" ") /\ !words[words.count - 1].is_open) then
+                return (index = words.count, start = text.length, text = "")
+            fi
+
+            let last = words[words.count - 1]
+
+            return (index = words.count - 1, start = last.start, text = last.text)
+        si
+
+        // Calls a function with words, as a new cell.
+        _call(name: string, argument: string) -> Future[CellOutcome] is
+            let functions = host.functions_named(name)
+
+            if functions.count == 0 then
+                host.write("there isn't a command :{name}, or a function {name} that you can call this way")
+
+                return CellOutcome.COMPLETED
+            fi
+
+            let words = WORD_CALL.words(argument)
+
+            if words |> Ghul.Pipes.any(w => w.is_open) then
+                host.write("a \" isn't closed")
+
+                return CellOutcome.COMPLETED
+            fi
+
+            let calls = WORD_CALL.calls(functions, words |> Ghul.Pipes.map(w => w.text) |> LIST())
+
+            if calls.count == 1 then
+                return await host.submit("{calls[0]}\n")
+            elif calls.count == 0 then
+                host.write("{name} doesn't take these words. You can call:")
+                _write_lines(functions |> Ghul.Pipes.map(f => "  {f.label}"))
+            else
+                host.write("this can mean more than one call. Type one of these:")
+                _write_lines(calls |> Ghul.Pipes.map(c => "  {c}"))
+            fi
+
+            return CellOutcome.COMPLETED
+        si
+
         /// The type of an expression, or null if the compiler can't say. The
         /// expression isn't run.
         ///
@@ -227,11 +379,11 @@ namespace Ghul.Repl is
             return if int.try_parse(text, number ref) then number else null fi
         si
 
-        _edit(argument: string) is
+        _change(argument: string) is
             let number = _number_in(argument)
 
             if !number? then
-                host.write("usage: :edit N")
+                host.write("usage: :change N")
             elif let cell = _numbered(number) then
                 host.begin_edit(cell)
             else
@@ -239,14 +391,14 @@ namespace Ghul.Repl is
             fi
         si
 
-        // `:run N` runs cell N again. `:run N..` runs it and every later cell
+        // `:redo N` runs cell N again. `:redo N..` runs it and every later cell
         // that ran to its end, and stops at the first that doesn't.
-        _run(argument: string) -> Future[CellOutcome] is
+        _redo(argument: string) -> Future[CellOutcome] is
             let is_from = argument.ends_with("..")
             let number = _number_in(if is_from then argument.substring(0, argument.length - 2).trim() else argument fi)
 
             if !number? then
-                host.write("usage: :run N[..]")
+                host.write("usage: :redo N[..]")
 
                 return CellOutcome.COMPLETED
             fi
@@ -259,7 +411,7 @@ namespace Ghul.Repl is
                 return CellOutcome.COMPLETED
             fi
 
-            return await _rerun(cells, is_from, "run")
+            return await _rerun(cells, is_from, "redo")
         si
 
         // `:replay N` brings the session back to how it was before cell N ran, as

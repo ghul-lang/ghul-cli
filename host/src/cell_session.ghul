@@ -96,6 +96,13 @@ namespace Ghul.Repl.Host is
         /// arguments of, or null if it isn't in one or that cannot be answered.
         call(text: string, line: int, column: int) -> ANALYSIS_CALL? => null
 
+        /// The overloads of a function that a line can call by `:name`, which is
+        /// none if the compiler doesn't describe the functions of cells.
+        functions_named(name: string) -> Collections.List[Ghul.Repl.FUNCTION_SIGNATURE] => Collections.LIST[Ghul.Repl.FUNCTION_SIGNATURE]()
+
+        /// The names of the functions that a line can call by `:name`.
+        function_names: Collections.List[string] => Collections.LIST[string]()
+
         /// What compiling text not yet submitted would report.
         diagnostics(text: string) -> Collections.List[Ghul.Repl.CELL_DIAGNOSTIC]?;
 
