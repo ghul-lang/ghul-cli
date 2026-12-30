@@ -51,9 +51,12 @@ looks for them.
   is none, since a managed compiler cannot be started without one, the
   llvm-built compiler where the release carries one for the platform
   (`NATIVE_COMPILER_DOWNLOAD`, Linux on x64 and arm64) and the wasm-built
-  one under Node elsewhere. The version is resolved from the NuGet index either way, being an
-  HTTP document rather than a .NET one. `GHUL_COMPILER_FEED` and
-  `GHUL_COMPILER_AOT_BASE` name another feed and another release base.
+  one under Node elsewhere. `COMPILER_RELEASES` finds the newest version: of a managed
+  compiler in the NuGet index, and of the others in the GitHub releases
+  their archives come from (`Ghul.Project.RELEASES`), which takes no API
+  call unless the latest release lacks this platform's archive.
+  `GHUL_COMPILER_FEED` names another feed, which then gives the version of
+  every kind, and `GHUL_COMPILER_AOT_BASE` another release base.
   Computes a cache key from the
   script's bytes, its target and the cache format, compiles into
   `~/.cache/ghul-cli/scripts/<key>` when that cache entry doesn't already

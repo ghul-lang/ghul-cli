@@ -53,7 +53,11 @@ namespace Ghul.Project is
                     fi
 
                     if !is_transient(status) \/ attempt == attempts then
-                        return HTTP_ANSWER(status, null)
+                        let answer = HTTP_ANSWER(status, null)
+
+                        answer.location = response.headers.location?.to_string()
+
+                        return answer
                     fi
                 catch e: Ghul.Exception
                     if attempt == attempts then
@@ -113,6 +117,9 @@ namespace Ghul.Project is
     class HTTP_ANSWER(status: int public, body: ARRAY[ubyte]? public) is
         /// Whether the answer has a body: its status says it succeeded.
         is_success: bool => body?
+
+        /// The URL a redirect names, where it wasn't followed, or null.
+        location: string? public
 
         /// The body as UTF-8 text, or empty where there is none.
         text: string => if let b = body then Text.Encoding.utf8.get_string(b) else "" fi

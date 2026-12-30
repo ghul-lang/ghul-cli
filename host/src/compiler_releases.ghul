@@ -1,0 +1,60 @@
+namespace Ghul.Repl.Host is
+    use Result.*
+
+    /// Finds the newest compiler that can be installed into a store.
+    ///
+    /// - store: the store, whose kind of compiler is looked for
+    class COMPILER_RELEASES(store: COMPILER_STORE) is
+        /// The version of the newest compiler of the store's kind, or why it
+        /// can't be found out.
+        ///
+        /// A managed compiler is looked for in the NuGet feed. Every other
+        /// kind is looked for in the GitHub releases it is downloaded from,
+        /// because a release has its files hours before nuget.org may list
+        /// it. A feed that `GHUL_COMPILER_FEED` names is read for every kind,
+        /// as it is where the archives come from a mirror.
+        latest() -> Result[string, string] is
+            let feed = System.Environment.get_environment_variable("GHUL_COMPILER_FEED")
+            let releases = if feed? then null else Ghul.Project.RELEASES.downloaded_from(_base()) fi
+
+            if _is_managed() \/ !releases? then
+                return COMPILER_DOWNLOAD.of(store).latest_release()
+            fi
+
+            let archive = archive_name()
+
+            if let (error): ERROR = archive then
+                return ERROR(error)
+            fi
+
+            let tag = releases.newest_with(archive!)
+
+            if let (error): ERROR = tag then
+                return ERROR(error)
+            fi
+
+            return OK(if tag!.starts_with("v") then tag!.substring(1) else tag! fi)
+        si
+
+        /// The file a release has the store's kind of compiler in, for this
+        /// machine, or the reason there is none.
+        archive_name() -> Result[string, string] =>
+            if store.is_wasm then
+                OK(WASM_COMPILER_DOWNLOAD.ARCHIVE_NAME)
+            else
+                NATIVE_COMPILER_DOWNLOAD.of(store).archive_name()
+            fi
+
+        // The same choice `install_compiler_quietly` makes: a store that says
+        // nothing of its kind holds what this machine can run.
+        _is_managed() -> bool =>
+            store.is_managed \/ (!store.is_llvm /\ !store.is_wasm /\ !store.is_native /\ HOST.has_dotnet())
+
+        _base() -> string =>
+            if store.is_wasm then
+                WASM_COMPILER_DOWNLOAD.of(store).base()
+            else
+                NATIVE_COMPILER_DOWNLOAD.of(store).base()
+            fi
+    si
+si

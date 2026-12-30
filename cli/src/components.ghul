@@ -63,7 +63,7 @@ namespace Ghul.Cli is
         installed() -> string? => COMPILER_PLAN.store(_kind).highest_version()
 
         latest() -> Result[string, string] =>
-            Host.COMPILER_DOWNLOAD.of(COMPILER_PLAN.store(_kind)).latest_release()
+            Host.COMPILER_RELEASES(COMPILER_PLAN.store(_kind)).latest()
 
         has(version: string) -> bool => COMPILER_PLAN.store(_kind).is_installed(version)
 

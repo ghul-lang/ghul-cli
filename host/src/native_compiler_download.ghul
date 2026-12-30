@@ -50,11 +50,23 @@ namespace Ghul.Repl.Host is
         // there is none. A platform no release builds a Native AOT compiler
         // for cannot install one however much .NET is missing.
         archive_url(version: string) -> Result[string, string] is
+            let name = archive_name()
+
+            if let (error): ERROR = name then
+                return ERROR(error)
+            fi
+
+            return OK("{base()}/{ARCHIVE_TAG_PREFIX}{version}/{name!}")
+        si
+
+        /// The name every release gives the archive for this machine, or the
+        /// reason there is none.
+        archive_name() -> Result[string, string] is
             if let rid: string = HOST.rid() then
                 if !_store.is_llvm then
-                    return OK("{base()}/{ARCHIVE_TAG_PREFIX}{version}/{ARCHIVE_DIRECTORY}-{rid}.tar.gz")
+                    return OK("{ARCHIVE_DIRECTORY}-{rid}.tar.gz")
                 elif let triple: string = llvm_triple(rid) then
-                    return OK("{base()}/{ARCHIVE_TAG_PREFIX}{version}/{ARCHIVE_DIRECTORY}-llvm-{triple}.tar.gz")
+                    return OK("{ARCHIVE_DIRECTORY}-llvm-{triple}.tar.gz")
                 fi
             fi
 

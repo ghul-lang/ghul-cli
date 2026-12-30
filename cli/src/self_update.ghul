@@ -5,10 +5,6 @@ namespace Ghul.Cli is
 
     use Result.*
 
-    use System.Text.Json.JsonDocument
-    use System.Text.Json.JsonElement
-    use System.Text.Json.JsonValueKind
-
     /// Updates a ghul-cli that `install.sh` installed, by running the
     /// install script of the release being moved to. The script stages the
     /// new tool, swaps it into place by rename and rolls back on failure, so
@@ -115,34 +111,7 @@ namespace Ghul.Cli is
         /// none.
         ///
         /// - body: the JSON a `releases/latest` request answered with
-        tag_of_release(body: string) -> string? static is
-            try
-                let document = JsonDocument.parse(body, _)
-
-                try
-                    let tag: JsonElement mut
-
-                    let root = document.root_element
-
-                    if root.value_kind == JsonValueKind.OBJECT /\
-                        root.try_get_property("tag_name", tag ref) /\
-                        tag.value_kind == JsonValueKind.STRING
-                    then
-                        let name = tag.get_string()
-
-                        if name? /\ name.length > 0 then
-                            return name
-                        fi
-                    fi
-                finally
-                    document.dispose()
-                yrt
-            catch e: System.Text.Json.JsonException
-                return null
-            yrt
-
-            return null
-        si
+        tag_of_release(body: string) -> string? static => Ghul.Project.RELEASES.tag_of_release(body)
 
         /// The tag of the first release in a list that has the archive for
         /// `rid`, or null if none has. The releases API lists the newest
@@ -150,48 +119,8 @@ namespace Ghul.Cli is
         ///
         /// - body: the JSON a `releases` request answered with
         /// - rid: the runtime identifier the archive is built for
-        tag_with_archive(body: string, rid: string) -> string? static is
-            let ending = "/{archive_name(rid)}"
-
-            try
-                let document = JsonDocument.parse(body, _)
-
-                try
-                    if document.root_element.value_kind != JsonValueKind.ARRAY then
-                        return null
-                    fi
-
-                    for release in document.root_element.enumerate_array() do
-                        let assets: JsonElement mut
-
-                        if release.value_kind != JsonValueKind.OBJECT \/
-                            !release.try_get_property("assets", assets ref) \/
-                            assets.value_kind != JsonValueKind.ARRAY
-                        then
-                            continue
-                        fi
-
-                        for asset in assets.enumerate_array() do
-                            let url: JsonElement mut
-
-                            if asset.value_kind == JsonValueKind.OBJECT /\
-                                asset.try_get_property("browser_download_url", url ref) /\
-                                url.value_kind == JsonValueKind.STRING /\
-                                (url.get_string() ?? "").ends_with(ending)
-                            then
-                                return tag_of_release(release.get_raw_text())
-                            fi
-                        od
-                    od
-                finally
-                    document.dispose()
-                yrt
-            catch e: System.Text.Json.JsonException
-                return null
-            yrt
-
-            return null
-        si
+        tag_with_archive(body: string, rid: string) -> string? static =>
+            Ghul.Project.RELEASES.tag_with_asset(body, archive_name(rid))
 
         /// Whether a release tag names a newer version than the one the
         /// running tool reports.
