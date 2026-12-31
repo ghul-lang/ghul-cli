@@ -443,7 +443,7 @@ program. Only a program can have a `shell` section, and a collection's `defaults
 can't.
 
 Versions of `ghul` before 13.14 report `shell` as an unknown key, and those before
-13.16 report `returns` and `takes`.
+14.0 report `returns` and `takes`.
 
 ## objects for C
 

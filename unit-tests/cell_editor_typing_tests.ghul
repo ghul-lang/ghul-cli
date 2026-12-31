@@ -95,6 +95,18 @@ namespace Ghul.Cli.Tests is
             assert _hovered(f1) =~ _hovered(shift_tab)
         si
 
+        @Test()
+        f1__shows_what_a_command_takes_after_the_space_that_follows_its_name() is
+            let command = _text(":show ")
+            command.add(_key(KeyCode.F1))
+
+            let code = _text("show ")
+            code.add(_key(KeyCode.F1))
+
+            assert _hovered(command).contains("hover :show  1 ")
+            assert !_hovered(code).contains("hover")
+        si
+
         // The cells read from what is typed, until it ends.
         _cells(typed: ARRAY[Collections.List[EditorInput]], offered: ARRAY[string]) -> LIST[CELL_READ] => _cells(typed, offered, null)
 

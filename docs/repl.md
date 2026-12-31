@@ -185,9 +185,8 @@ session reads each word by the type of its parameter:
   it takes all the words that are left.
 
 If the function has more than one overload, the session calls the one that
-takes the words. If the words can mean different calls, as `:f 5` can if there
-is an `f(int)` and an `f(string)`, the session shows the calls and doesn't run
-any of them. A word is never an expression. For anything else, write the call
+takes the words. If there is an `f(int)` and an `f(string)`, `:f 5` can mean
+either, so the session shows both calls and doesn't run them. A word is never an expression. For anything else, write the call
 in ghūl.
 
 Tab completes the names of functions after the `:`, and the paths of files in a
@@ -195,7 +194,8 @@ word for a `string`. F1 shows the function's signatures and its `///` comment.
 
 You can call the functions that your cells define. For a function from a
 library, write the call. If a command and a function have the same name, the
-command runs. This works in the native session only.
+command runs. This works in the native session only, and needs version 98.6.0 or
+later of the compiler.
 
 ## an earlier cell's value
 

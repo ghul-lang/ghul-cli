@@ -509,11 +509,12 @@ namespace Ghul.Cli.Repl is
             return true
         si
 
-        // What the name at the cursor is, shown below the cell.
+        // What the name at the cursor is, shown below the cell. In a command it
+        // is about the whole line, wherever the cursor is.
         _hover_at() is
             let column = _buffer.hover_column
 
-            if column < 1 then
+            if column < 1 /\ !Ghul.Repl.CELL_COMMANDS.is_command(_buffer.text) then
                 return
             fi
 
