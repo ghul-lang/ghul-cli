@@ -706,19 +706,19 @@ for way in TERM KILL; do
     fi
 done
 
-echo "smoke: the native REPL's cells stay numbered: ':edit N', ':run N', ':replay N' and ':cells'..." >&2
+echo "smoke: the native REPL's cells stay numbered: ':change N', ':redo N', ':replay N' and ':cells'..." >&2
 cat > "$repl_native_in" <<'REPL'
 let x = 1
 let x = x + 10
 x
 let x = 100
-:edit 2
+:change 2
 let x = x + 20
 x
 :replay 2
 x
-:run 3
-:edit 1
+:redo 3
+:change 1
 let x = 2
 :replay 2
 :cells
@@ -766,14 +766,14 @@ if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") <(sed 's/ *$//' "$scratch/
     exit 1
 fi
 
-echo "smoke: on .NET too, ':edit N' replaces cell N in place and ':run N' runs it as it stands..." >&2
+echo "smoke: on .NET too, ':change N' replaces cell N in place and ':redo N' runs it as it stands..." >&2
 repl_notebook_in="$scratch/repl-notebook-in.txt"
 cat > "$repl_notebook_in" <<'REPL'
 let x = 1
 x
-:edit 1
+:change 1
 let x = 5
-:run 2
+:redo 2
 :replay 1
 REPL
 cat > "$scratch/repl-notebook-expected.txt" <<'REPL'
@@ -781,7 +781,7 @@ ghūl repl; :help for commands
 > > int: 1
 > > > 2> x
 int: 5
-> :replay needs the native REPL; :run 1.. runs the cells again on top of this session
+> :replay needs the native REPL; :redo 1.. runs the cells again on top of this session
 > 
 REPL
 dotnet "$cli" repl < "$repl_notebook_in" > "$scratch/repl-notebook.out" 2> "$scratch/repl-notebook.err" || {
@@ -797,7 +797,7 @@ fi
 
 echo "smoke: '\`N' is the value cell N ended on, on both hosts..." >&2
 # Cell 2 keeps no value, so cell 4 fails; cell 6's own '`5' hides cell 5's
-# value. After ':edit 1', '`1' is the edited cell's value.
+# value. After ':change 1', '`1' is the edited cell's value.
 repl_cell_value_in="$scratch/repl-cell-value-in.txt"
 cat > "$repl_cell_value_in" <<'REPL'
 20
@@ -807,13 +807,13 @@ let held = 5
 "five"
 let `5 = "mine"
 `5
-:edit 1
+:change 1
 30
 REPL
 for target in dotnet native; do
     {
         cat "$repl_cell_value_in"
-        if [ "$target" = dotnet ]; then echo ':run 3'; else echo ':replay 3'; fi
+        if [ "$target" = dotnet ]; then echo ':redo 3'; else echo ':replay 3'; fi
     } > "$scratch/repl-cell-value.txt"
     dotnet "$cli" repl --target "$target" < "$scratch/repl-cell-value.txt" > "$scratch/repl-cell-value.out" 2> "$scratch/repl-cell-value.err" || {
         echo "smoke: ghul repl --target $target exited non-zero in the cell value scenario:" >&2

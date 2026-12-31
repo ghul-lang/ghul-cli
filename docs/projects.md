@@ -432,12 +432,18 @@ program from there:
 - `arguments` lists the arguments that the program gets. `{hours}` stands for the
   parameter `hours`. For a brace itself, write `{{` or `}}`. If you leave
   `arguments` out, the program gets the parameters in order.
+- `returns` is for a program that writes values for the shell, rather than text.
+  `{ "each": "Commands.Match" }` is for a sequence of values of that type, and
+  `{ "one": "int" }` is for a single value.
+- `takes` is for a program that reads a sequence of values, as in
+  `{ "each": "People.Name" }`. `ghul` doesn't check that the type exists.
 
 `ghul` only checks this section. It doesn't change how `ghul` builds or runs the
 program. Only a program can have a `shell` section, and a collection's `defaults`
 can't.
 
-Versions of `ghul` before 13.14 report `shell` as an unknown key.
+Versions of `ghul` before 13.14 report `shell` as an unknown key, and those before
+14.0 report `returns` and `takes`.
 
 ## objects for C
 

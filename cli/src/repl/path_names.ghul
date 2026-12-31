@@ -68,17 +68,24 @@ namespace Ghul.Cli.Repl is
 
             let typed = line.substring(start, column - start)
             let slash = typed.last_index_of('/')
-            let last = typed.substring(slash + 1)
-            let result = LIST[string]()
 
-            for name in _names_in(unescaped(typed.substring(0, slash + 1))) do
-                if !name.starts_with(".") \/ last.starts_with(".") then
-                    result.add(escaped(name))
-                fi
-            od
-
-            return COMPLETION_QUERY.narrow(result, last)
+            return _matching(unescaped(typed.substring(0, slash + 1)), typed.substring(slash + 1), name => escaped(name))
         si
+
+        /// Returns the paths that a path that is partly typed can be. The names
+        /// are those that `names` gives, but not as in a string literal.
+        ///
+        /// - typed: the path as far as it is typed
+        paths(typed: string) -> Collections.List[string] static is
+            let directory = typed.substring(0, typed.last_index_of('/') + 1)
+
+            return _matching(directory, typed.substring(directory.length), name => name) |> Ghul.Pipes.map(name => "{directory}{name}") |> LIST()
+        si
+
+        _matching(directory: string, last: string, written: string -> string) -> Collections.List[string] static =>
+            COMPLETION_QUERY.narrow(
+                _names_in(directory) |> Ghul.Pipes.filter(name => !name.starts_with(".") \/ last.starts_with(".")) |> Ghul.Pipes.map(written) |> LIST(),
+                last)
 
         // The names in a directory, or none if it can't be read.
         _names_in(directory: string) -> LIST[string] static is

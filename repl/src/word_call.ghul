@@ -1,0 +1,203 @@
+namespace Ghul.Repl is
+    use Collections.LIST
+
+    /// A word of a `:name` line.
+    ///
+    /// - start: where it starts in the text, from 0, with its quote if it has one
+    /// - text: the word without its quotes
+    /// - is_open: whether it has a quote that isn't closed
+    class WORD(start: int public, text: string public, is_open: bool public);
+
+    /// Makes a call of a function from words: `cd("my files")` from `:cd "my files"`.
+    ///
+    /// Spaces separate words, and a `"` groups. There aren't any escapes. A
+    /// parameter's type decides what a word means, not what the word looks like.
+    class WORD_CALL is
+        init() is si
+
+        /// The words in some text.
+        ///
+        /// - text: what follows the function's name
+        words(text: string) -> LIST[WORD] static is
+            let result = LIST[WORD]()
+            let at mut = 0
+
+            while at < text.length do
+                if text[at] == ' ' then
+                    at = at + 1
+
+                    continue
+                fi
+
+                let start = at
+                let word = Text.StringBuilder()
+                let is_open mut = false
+
+                while at < text.length /\ (is_open \/ text[at] != ' ') do
+                    if text[at] == '"' then
+                        is_open = !is_open
+                    else
+                        word.append(text[at])
+                    fi
+
+                    at = at + 1
+                od
+
+                result.add(WORD(start, word.to_string(), is_open))
+            od
+
+            return result
+        si
+
+        /// The different calls that the words can mean, as ghūl source. If there
+        /// is more than one, they give the function different arguments. A
+        /// function with a sequence as its last parameter takes all the words
+        /// that are left, unless another overload takes the words one by one.
+        ///
+        /// - signatures: the overloads of the function
+        /// - words: the words
+        calls(signatures: Collections.Iterable[FUNCTION_SIGNATURE], words: Collections.List[string]) -> LIST[string] static is
+            let single = LIST[string]()
+            let spread = LIST[string]()
+
+            for signature in signatures do
+                let parameters = signature.parameters
+                let has_rest = parameters.count > 0 /\ parameters[parameters.count - 1].is_sequence
+
+                if let call = _call(signature, words, has_rest) then
+                    let calls = if has_rest then spread else single fi
+
+                    if !calls.contains(call) then
+                        calls.add(call)
+                    fi
+                fi
+            od
+
+            return if single.count > 0 then single else spread fi
+        si
+
+        /// The parameter that a word is for, or null if there isn't one that takes
+        /// text. One with an attribute is preferred to one without.
+        ///
+        /// - signatures: the overloads of the function
+        /// - index: the word's position, from 0
+        text_parameter(signatures: Collections.Iterable[FUNCTION_SIGNATURE], index: int) -> FUNCTION_PARAMETER? static is
+            let found: FUNCTION_PARAMETER? mut = null
+
+            for signature in signatures do
+                let parameters = signature.parameters
+                let last = parameters.count - 1
+
+                if last < 0 \/ (index > last /\ !parameters[last].is_sequence) then
+                    continue
+                fi
+
+                let parameter = parameters[Ghul.Math.min(index, last)]
+
+                if parameter.type_name =~ "string" /\ (!found? \/ (found.attributes.count == 0 /\ parameter.attributes.count > 0)) then
+                    found = parameter
+                fi
+            od
+
+            return found
+        si
+
+        // The call of one overload, or null if it doesn't take the words.
+        _call(signature: FUNCTION_SIGNATURE, words: Collections.List[string], has_rest: bool) -> string? static is
+            let parameters = signature.parameters
+            let fixed = if has_rest then parameters.count - 1 else parameters.count fi
+
+            if words.count < fixed \/ (words.count > fixed /\ !has_rest) then
+                return null
+            fi
+
+            let arguments = LIST[string]()
+
+            for i in 0..fixed do
+                if parameters[i].is_sequence then
+                    return null
+                elif let argument = _argument(parameters[i].type_name, words[i]) then
+                    arguments.add(argument)
+                else
+                    return null
+                fi
+            od
+
+            if has_rest then
+                let elements = LIST[string]()
+
+                for i in fixed..words.count do
+                    if let element = _argument(parameters[fixed].type_name, words[i]) then
+                        elements.add(element)
+                    else
+                        return null
+                    fi
+                od
+
+                arguments.add("[{elements |> Ghul.Pipes.join(", ")}]")
+            fi
+
+            return "{signature.name}({arguments |> Ghul.Pipes.join(", ")})"
+        si
+
+        // A word as a literal of a type, or null if it isn't one.
+        _argument(type_name: string, word: string) -> string? static =>
+            case type_name
+            when "string", "object" then _text(word)
+            when "bool" then if word =~ "true" \/ word =~ "false" then word else null fi
+            when "int" then if _is_int(word) then word else null fi
+            when "long" then _long(word)
+            when "single" then _number(word, "s")
+            when "double" then _number(word, "")
+            when "decimal" then if _is_number(word) then "{word}m" else null fi
+            else null
+            esac
+
+        _text(word: string) -> string static is
+            let result = Text.StringBuilder("\"")
+
+            for c in word do
+                case c
+                when '"', '\\' then result.append('\\').append(c)
+                when '{', '}' then result.append(c).append(c)
+                when '\t' then result.append("\\t")
+                else result.append(c)
+                esac
+            od
+
+            return result.append('"').to_string()
+        si
+
+        _is_int(word: string) -> bool static is
+            let value: int mut = 0
+
+            return _is_whole(word) /\ int.try_parse(word, value ref)
+        si
+
+        // An int widens to a long, a single and a double, so a word that is
+        // an int makes the same call for each of them.
+        _long(word: string) -> string? static is
+            let value: long mut = 0L
+
+            return if _is_int(word) then word elif _is_whole(word) /\ long.try_parse(word, value ref) then "{word}L" else null fi
+        si
+
+        _number(word: string, suffix: string) -> string? static =>
+            if _is_int(word) then word
+            elif !_is_number(word) then null
+            elif _is_whole(word) then "{word}.0{suffix}"
+            else "{word}{suffix}"
+            fi
+
+        _is_whole(word: string) -> bool static => _is_number(word) /\ !word.contains('.')
+
+        // Digits, with a sign before them or not, and with a point between two
+        // of them or not.
+        _is_number(word: string) -> bool static is
+            let digits = if word.starts_with("-") then word.substring(1) else word fi
+            let parts = digits.split(['.'])
+
+            return parts.count <= 2 /\ (parts |> Ghul.Pipes.all(p => p.length > 0 /\ (p |> Ghul.Pipes.all(c => c >= '0' /\ c <= '9'))))
+        si
+    si
+si

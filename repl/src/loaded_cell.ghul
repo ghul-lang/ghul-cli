@@ -11,5 +11,13 @@ namespace Ghul.Repl is
         exports: Collections.List[string],
         functions: Collections.List[string],
         globals: Ghul.Type?
-    );
+    ) is
+        /// What each overload of those functions takes, or nothing for a host
+        /// whose compiler doesn't report it.
+        signatures: Collections.List[FUNCTION_SIGNATURE] public
+
+        init(..) is
+            signatures = Collections.LIST[FUNCTION_SIGNATURE]()
+        si
+    si
 si

@@ -55,6 +55,43 @@ namespace Ghul.Cli.Tests is
             assert session.prepare("x\n").index =~ 3;
         si
 
+        _function(name: string, label: string) -> Ghul.Repl.FUNCTION_SIGNATURE =>
+            Ghul.Repl.FUNCTION_SIGNATURE(name, label, null, [])
+
+        _accept_described(session: SESSION, label: string) is
+            let loaded = LOADED_CELL(["f"], ["f"], null)
+
+            loaded.signatures = [_function("f", label)]
+            session.accept(session.prepare(""), CELL_REPLY(DIAGNOSTIC_FIXTURE.none(), loaded))
+        si
+
+        _labels(session: SESSION) -> string => session.functions_named("f") |> Ghul.Pipes.map(f => f.label) |> Ghul.Pipes.join(" ")
+
+        @Test()
+        functions_named__gives_the_overloads_of_every_cell_that_a_line_can_call() is
+            let session = _stepped()
+
+            session.bind("f", "use Library.f", [_function("f", "library")])
+            assert _labels(session) =~ "library"
+
+            // A cell's function replaces the host's, and adds to another cell's.
+            _accept_described(session, "first")
+            assert _labels(session) =~ "first"
+
+            let state = session.snapshot()
+
+            _accept_described(session, "second")
+            assert _labels(session) =~ "second first"
+            assert session.function_names |> Ghul.Pipes.join(" ") =~ "f"
+
+            session.restore(state)
+            assert _labels(session) =~ "first"
+
+            _accept(session, "let f = 5\n", LIST[string](["f"]), LIST[string]())
+            assert session.functions_named("f").count == 0
+            assert session.function_names.count == 0
+        si
+
         @Test()
         restore__brings_back_the_overloads_from_the_snapshot() is
             let session = _stepped()

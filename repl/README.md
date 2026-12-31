@@ -101,7 +101,7 @@ file that the compiler writes with `--cell-link`, and pass `null` for
 
 ## commands and completion
 
-`CELL_COMMANDS` runs the commands of `ghul repl`, such as `:cells`, `:edit` and
+`CELL_COMMANDS` runs the commands of `ghul repl`, such as `:cells`, `:change` and
 `:type`. Write a class for your front end that implements `CommandHost`. The
 class runs cells, reads and writes files, and asks the analyser:
 
@@ -120,6 +120,16 @@ if there isn't an analyser. Lines and columns count from 1. `COMPLETION_QUERY.ex
 gives what the names share after what is typed, and `COMPLETION_QUERY.columns`
 lays them out. Your front end handles `:quit`, `:ref` and `:nuget` itself. List
 the commands that it doesn't support in `missing`, and `:help` leaves them out.
+
+A line such as `:cd "my files"` calls the function `cd`. For this, set
+`LOADED_CELL.signatures` from the `signatures` of each cell in `.cells.json`, and
+return the session's `functions_named` and `function_names` from your
+`CommandHost`. To add a function of your own to the session, give its signatures to
+`SESSION.bind`. In such a line, `CELL_COMMANDS.command_completions` completes a
+command, a function's name or a word, and `word_start` gives the position of that
+word. `complete_word` in your `CommandHost` gives what a word can be, such as the
+paths of files. It gets the parameter that the word is for, with its attributes.
+`describe_call` gives the function's signatures and its comment.
 
 `ANALYSIS_REQUESTS` makes the requests for a compiler that runs with
 `--analyse --submission`, and reads its replies. `NOTEBOOK` keeps the cells. The

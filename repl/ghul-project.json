@@ -15,13 +15,15 @@
         "src/declaration_spans.ghul",
         "src/diagnostic_lines.ghul",
         "src/diagnostic_view.ghul",
+        "src/function_signature.ghul",
         "src/loaded_cell.ghul",
         "src/namespace_line.ghul",
         "src/notebook.ghul",
         "src/script_file.ghul",
         "src/session.ghul",
         "src/type_query.ghul",
-        "src/use_directives.ghul"
+        "src/use_directives.ghul",
+        "src/word_call.ghul"
     ],
     "dependencies": {
         "ghul-runtime": { "version": ">=64.0.0" },

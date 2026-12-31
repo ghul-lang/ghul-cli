@@ -168,22 +168,29 @@ namespace Ghul.Cli.Repl is
                 _colours = _palette()
                 _editor = CELL_EDITOR(
                     (text, line, column) => _names(text, line, column),
-                    (text, line, column) => _current?.hover(text, line, column),
+                    (text, line, column) =>
+                        if CELL_COMMANDS.is_command(text) then _commands.describe_call(text) else _current?.hover(text, line, column) fi,
                     _colours,
                     CELL_END(check_ending),
                     CONSOLE_TERMINAL(),
                     HISTORY_STORE(HISTORY_STORE.default_path(), 1000))
 
                 _editor!.completion_start = (line, column) =>
-                    PATH_NAMES.start(line, column) ?? column - Ghul.Repl.COMPLETION_QUERY.prefix(line, column).length
+                    _command_word_start(line, column) ?? PATH_NAMES.start(line, column) ?? column - Ghul.Repl.COMPLETION_QUERY.prefix(line, column).length
 
                 _editor!.call_at = (text, line, column) => _current?.call(text, line, column)
             fi
         si
 
-        // What Tab offers: names of files in a string, and names in code.
+        _command_word_start(line: string, column: int) -> int? =>
+            if CELL_COMMANDS.is_command(line) then _commands.word_start(line.substring(0, column)) else null fi
+
+        // What Tab offers: names of files in a string, names in code, and
+        // commands and functions after a `:`.
         _names(text: string, line: int, column: int) -> Ghul.Repl.COMPLETIONS? =>
-            if let paths = PATH_NAMES.names(text.split(['\n'])[line - 1], column - 1) then
+            if CELL_COMMANDS.is_command(text) then
+                _commands.command_completions(text.substring(0, column - 1)).result
+            elif let paths = PATH_NAMES.names(text.split(['\n'])[line - 1], column - 1) then
                 Ghul.Repl.COMPLETIONS(paths, Collections.SET[string]())
             else
                 _commands.completions(text, line, column).result
@@ -280,7 +287,7 @@ namespace Ghul.Cli.Repl is
         // with that status.
         _exit_status: int?
 
-        // The cell the next one read replaces, after `:edit N`, and in a
+        // The cell the next one read replaces, after `:change N`, and in a
         // terminal its text, to be edited at the next prompt.
         _editing: int?
         _pending_edit: string?
@@ -294,6 +301,14 @@ namespace Ghul.Cli.Repl is
         is_analysis_available: bool => _current!.is_analysis_available
 
         write(line: string) is Std.write_line(line) si
+
+        functions_named(name: string) -> Collections.List[Ghul.Repl.FUNCTION_SIGNATURE] => _current!.functions_named(name)
+
+        function_names: Collections.List[string] => _current!.function_names
+
+        complete_word(parameter: Ghul.Repl.FUNCTION_PARAMETER, word: string) -> Future[Collections.List[string]?] is
+            return PATH_NAMES.paths(word)
+        si
 
         submit(source: string) -> Future[CellOutcome] is
             let session = _current!
@@ -326,7 +341,7 @@ namespace Ghul.Cli.Repl is
             if _current!.can_restore then
                 null
             else
-                ":replay needs the native REPL; :run {number}.. runs the cells again on top of this session"
+                ":replay needs the native REPL; :redo {number}.. runs the cells again on top of this session"
             fi
 
         restore_before(number: int) -> Future[int?] is

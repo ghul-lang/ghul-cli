@@ -84,7 +84,7 @@ namespace Ghul.Repl is
         si
     si
 
-    // Which cells `:run N..` and `:replay N` run again, in order: cell N
+    // Which cells `:redo N..` and `:replay N` run again, in order: cell N
     // itself, however it ended, then every later cell whose latest run
     // went to the end.
     class REPLAY is

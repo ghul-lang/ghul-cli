@@ -95,6 +95,18 @@ namespace Ghul.Cli.Tests is
             assert _hovered(f1) =~ _hovered(shift_tab)
         si
 
+        @Test()
+        f1__shows_what_a_command_takes_after_the_space_that_follows_its_name() is
+            let command = _text(":show ")
+            command.add(_key(KeyCode.F1))
+
+            let code = _text("show ")
+            code.add(_key(KeyCode.F1))
+
+            assert _hovered(command).contains("hover :show  1 ")
+            assert !_hovered(code).contains("hover")
+        si
+
         // The cells read from what is typed, until it ends.
         _cells(typed: ARRAY[Collections.List[EditorInput]], offered: ARRAY[string]) -> LIST[CELL_READ] => _cells(typed, offered, null)
 
@@ -207,6 +219,16 @@ namespace Ghul.Cli.Tests is
                 (line, column) => _after_slash(line, column))
 
             assert cells[0].source =~ "run(\"tasks/100-doors/\")\n";
+        si
+
+        @Test()
+        tab__puts_a_quote_before_what_is_typed() is
+            let cells = _cells(
+                [_text(":cd tw"), _one(_key(KeyCode.TAB)), _one(_key(KeyCode.ENTER))],
+                ["\"two words/\""],
+                (line, column) => 4)
+
+            assert cells[0].source =~ ":cd \"two words/\"" else cells[0].source
         si
 
         @Test()

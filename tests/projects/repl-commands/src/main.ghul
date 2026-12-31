@@ -7,6 +7,24 @@ use Ghul.Repl.Host.CellStatus
 use Ghul.Repl.Host.NOTEBOOK
 use Ghul.Result
 
+one(name: string, types: string[], label: string, doc: string?) -> FUNCTION_SIGNATURE =>
+    FUNCTION_SIGNATURE(
+        name, label, doc,
+        types |> index() |> map((i, t) => FUNCTION_PARAMETER("p{i}", t.trim_end(['*']), t.ends_with("*"), if name =~ "cd" then ["DirectoryPath"] else [] fi)) |> LIST())
+
+FUNCTIONS: List[FUNCTION_SIGNATURE] => [
+    one("cd", ["string"], "cd(path: string) -> void", "Goes to a directory."),
+    one("blah", ["string*"], "blah(things: string{{}}) -> void", null),
+    one("copy", ["string", "long", "bool"], "copy(name: string, count: long, all: bool) -> void", null),
+    one("copy", ["string*"], "copy(names: string[]) -> void", null),
+    one("f", ["int"], "f(n: int) -> void", null),
+    one("f", ["double"], "f(n: double) -> void", null),
+    one("f", ["string"], "f(text: string) -> void", null),
+    one("mixed", ["object", "decimal", "single", "double*"], "mixed(a: object, b: decimal, c: single, d: double[]) -> void", null),
+    one("mixed", ["other"], "mixed(c: char) -> void", null),
+    one("ends", [], "ends() -> void", null)
+]
+
 class HOST: CommandHost is
     _notebook: NOTEBOOK
     _files: MAP[string, string]
@@ -21,6 +39,13 @@ class HOST: CommandHost is
     si
 
     write(line: string) is write_line(line) si
+
+    functions_named(name: string) -> List[FUNCTION_SIGNATURE] => FUNCTIONS |> filter(f => f.name =~ name) |> LIST()
+    function_names: List[string] => ["cd", "blah", "copy", "f", "mixed", "ends"]
+
+    complete_word(parameter: FUNCTION_PARAMETER, word: string) -> Future[List[string]?] is
+        return ["{word}+{parameter.name}", "two words"]
+    si
 
     submit(source: string) -> Future[CellOutcome] => Future.from_result(_run(_notebook.next_number, source))
     rerun(cell: CELL_RECORD) -> Future[CellOutcome] => Future.from_result(_run(cell.number, cell.source))
@@ -71,7 +96,7 @@ let commands = CELL_COMMANDS(HOST())
 
 let typed = [
     ":help", ":cells", ":load none", ":cells 1", ":nuget x", ":what", ":complete let a = po", ":complete let a = pox", ":type 1 + 2", ":type nothing",
-    ":hover abc", ":types", ":types off", ":types maybe", ":run", ":run 1"
+    ":hover abc", ":types", ":types off", ":types maybe", ":redo", ":redo 1"
 ]
 
 for line in typed do
@@ -83,14 +108,36 @@ await commands.host.submit("let a = 1\n")
 await commands.host.submit("for i in 1::2 do\n    write_line(i)\nod\n")
 await commands.host.submit("let c = 3\n")
 
-for line in [":cells", ":cells 2", ":run 2", ":run 1..", ":replay 3", ":replay 2", ":edit 2", ":edit 7", ":save s", ":reset", ":cells", ":load s", ":cells"] do
+for line in [":cells", ":cells 2", ":redo 2", ":redo 1..", ":replay 3", ":replay 2", ":change 2", ":change 7", ":save s", ":reset", ":cells", ":load s", ":cells"] do
     write_line("> {line}")
     write_line("{await commands.run(line)}")
 od
 
 await commands.host.submit("bad\n")
 await commands.host.submit("exit\n")
-write_line("{await commands.run(":run 4..")}")
-write_line("{await commands.run(":run 5")}")
+write_line("{await commands.run(":redo 4..")}")
+write_line("{await commands.run(":redo 5")}")
 write_line("{COMPLETION_QUERY.columns(["abc", "de", "f"], 10, 1)}")
 write_line(ANALYSIS_REQUESTS.edit([(path = "a.ghul", source = "let \"x\"\n")]))
+
+let calls = [
+    ":cd x", ":cd \"my files\"", ":cd my files", ":cd \"my", ":cd {{x}}\\", ":cd", ":cd \"\"", ":blah", ":blah a b", ":blah  \"a b\"c  d",
+    ":copy a 5 true", ":copy a 5000000000 false", ":copy a 5 yes", ":f 5", ":f 2.5", ":f x", ":f 99999999999", ":mixed 5 1 2.5 1 -2.5 3000000000",
+    ":mixed 5 1 2. 1", ":mixed a", ":ends", ":ends x", ":gone"
+]
+
+for line in calls do
+    write_line("> {line}")
+    await commands.run(line)
+od
+
+write_line(commands.host.cells |> skip(5) |> map(c => c.source) |> string())
+
+for line in [":", ":c", ":cd", ":cd ", ":cd a", ":cd \"a b", ":blah x \"y z\" w", ":f ", ":ends ", ":type po", ":redo "] do
+    let offered = await commands.command_completions(line)
+
+    write_line("{line}| {offered?.names} from {commands.word_start(line)}")
+od
+
+write_line("{commands.describe_call(":cd x")}")
+write_line("{commands.describe_call(":cells")}")
