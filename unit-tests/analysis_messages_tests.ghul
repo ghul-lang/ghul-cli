@@ -38,6 +38,15 @@ namespace Ghul.Cli.Tests is
 
             assert problem.path =~ "a.ghul" /\ problem.message =~ "odd" /\ problem.severity == 2
             assert problem.start_line == 9 /\ problem.start_column == 5 /\ problem.end_line == 10 /\ problem.end_column == 18
+            assert !problem.code?
+        si
+
+        @Test()
+        check__has_the_code_of_a_problem() is
+            let check = ANALYSIS_MESSAGES.check(
+                "{{\"kind\":\"diagnostics\",\"diagnostics\":[{{\"message\":\"not there\",\"code\":\"symbol-not-found\"}},{{\"message\":\"odd\"}}]}}")
+
+            assert check.problems |> Ghul.Pipes.map(p => p.code ?? "none") |> Ghul.Pipes.join() =~ "symbol-not-found, none"
         si
 
         @Test()
