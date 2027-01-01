@@ -19,8 +19,10 @@ namespace Ghul.Repl is
     /// - end_column: the column after its last character
     /// - severity: 1 for an error, 2 for a warning, and more for what matters less
     /// - message: what the compiler says
+    /// - code: a name for this kind of problem, such as `symbol-not-found`, which stays the same when the message changes. It is
+    ///   null if the compiler didn't give one
     class ANALYSIS_PROBLEM(
-        path: string, start_line: int, start_column: int, end_line: int, end_column: int, severity: int, message: string
+        path: string, start_line: int, start_column: int, end_line: int, end_column: int, severity: int, message: string, code: string?
     );
 
     /// The problems in the files that the compiler checked. It says nothing about any other file.
@@ -135,7 +137,8 @@ namespace Ghul.Repl is
                     number(item, "end_line"),
                     number(item, "end_column"),
                     number(item, "severity"),
-                    text(item, "message") ?? ""))
+                    text(item, "message") ?? "",
+                    text(item, "code")))
             od
 
             let needed = if reply? then member(reply, "compile_needed") else null fi
