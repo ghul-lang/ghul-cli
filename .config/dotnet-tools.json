@@ -10,7 +10,7 @@
       "rollForward": false
     },
     "ghul.test": {
-      "version": "13.0.0",
+      "version": "13.0.3",
       "commands": [
         "ghul-test"
       ],
