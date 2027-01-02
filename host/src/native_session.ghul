@@ -1019,6 +1019,7 @@ namespace Ghul.Repl.Host is
             let arguments = Collections.LIST[string]()
 
             arguments.add_range(["--target", "llvm", "--cell-link", "{previous}"])
+            arguments.add_range(STARTING_CELL.OPTIONS)
             arguments.add_range(REPL_COMPILER_ARGUMENTS.cell_value)
             arguments.add_range(["--suppress", "impure-function-argument"])
             arguments.add(COMPILER_DIAGNOSTICS.FLAG)
@@ -1388,7 +1389,7 @@ namespace Ghul.Repl.Host is
 
     // The cell a native session loads first: the library code every cell
     // uses, compiled once and kept in the cache under a name that the
-    // compiler, the tools and the libraries decide.
+    // compiler, the tools, the options and the libraries decide.
     class STARTING_CELL(_cached: string, _session: string) is
         NAME: string static => "start"
 
@@ -1396,16 +1397,21 @@ namespace Ghul.Repl.Host is
         // use, and defines nothing a cell can see.
         TEXT: string static => "use default\n"
 
+        /// Options that change what the starting cell compiles to, which every
+        /// cell of a session is compiled with: `--rtti-roots` describes the
+        /// types marked `@reflected()` for reflection.
+        OPTIONS: string[] static => ["--rtti-roots"]
+
         /// The starting cell for a session in `session` that compiles with
         /// `compiler` and `tool` against the libraries in `libraries`, the
         /// text of the response file naming them.
         for_session(compiler: COMPILER_COMMAND, tool: string, libraries: string, session: string) -> STARTING_CELL static =>
-            STARTING_CELL(IO.Path.join([cache_directory(), key(compiler, tool, libraries)]), session)
+            STARTING_CELL(IO.Path.join([cache_directory(), key(compiler, tool, OPTIONS, libraries)]), session)
 
         /// The name the cell is kept under: a digest of the compiler, the
-        /// tool and the libraries' response file, any of which changes what
-        /// the cell compiles to.
-        key(compiler: COMPILER_COMMAND, tool: string, libraries: string) -> string static is
+        /// tool, the options and the libraries' response file, any of which
+        /// changes what the cell compiles to.
+        key(compiler: COMPILER_COMMAND, tool: string, options: Collections.Iterable[string], libraries: string) -> string static is
             let key = Text.StringBuilder()
 
             key.append_line(compiler.file_name)
@@ -1415,6 +1421,11 @@ namespace Ghul.Repl.Host is
             od
 
             key.append_line(tool)
+
+            for option in options do
+                key.append_line(option)
+            od
+
             key.append(libraries)
 
             return Text.to_hex_lower(Crypto.sha256(Text.Encoding.utf8.get_bytes(key.to_string())))
