@@ -106,6 +106,19 @@ In a notebook, when a value offers an image through `Ghul.Renderable`, as a
 ghul.raster `IMAGE` does, the notebook shows the image beside the value's
 text.
 
+## reflection
+
+In the native session, you can use reflection on a type that you mark with
+`@reflected()`:
+
+```plaintext
+1> @reflected() class Pet(name: string public, age: int public)
+2> (typeof Pet).get_properties() |> map(p => p.name) |> join(" ")
+string: name age
+```
+
+In the .NET session, you can use reflection on every type.
+
 ## cell numbers
 
 The session is a list of numbered cells, like a notebook. The prompt shows

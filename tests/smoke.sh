@@ -580,6 +580,30 @@ if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") "$scratch/repl-native-expe
     exit 1
 fi
 
+echo "smoke: 'ghul repl --target native' can reflect on a type marked @reflected(), in the first cell and a later one..." >&2
+cat > "$repl_native_in" <<'REPL'
+@reflected() class PET(name: string public, age: int public)
+(typeof PET).get_properties() |> map(p => p.name) |> join(" ")
+@reflected() class TOY(color: string public)
+(typeof TOY).get_properties() |> map(p => p.name) |> join(" ")
+REPL
+cat > "$scratch/repl-native-expected.txt" <<'REPL'
+ghūl repl; :help for commands
+> > string: name age
+> > string: color
+>
+REPL
+dotnet "$cli" repl --target native < "$repl_native_in" > "$scratch/repl-native.out" 2> "$scratch/repl-native.err" || {
+    echo "smoke: ghul repl --target native exited non-zero after a cell reflected on a type:" >&2
+    cat "$scratch/repl-native.out" "$scratch/repl-native.err" >&2
+    exit 1
+}
+if ! diff <(sed 's/ *$//' "$scratch/repl-native.out") "$scratch/repl-native-expected.txt" >&2; then
+    echo "smoke: ghul repl --target native didn't describe a type marked @reflected() (< shown, > expected)" >&2
+    cat "$scratch/repl-native.err" >&2
+    exit 1
+fi
+
 echo "smoke: 'ghul repl --target native' ends with the status a cell gives exit..." >&2
 cat > "$repl_native_in" <<'REPL'
 let x = 5
